@@ -703,10 +703,10 @@ export default function RegisterFamille({
     const handlePhotoChange = (e, type) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
-            // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg,gif,webp|max:5120
-            const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+            // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg|max:5120
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
             if (!allowedTypes.includes(file.type)) {
-                showWarning("Format non autorisé. Formats acceptés : JPEG, PNG, JPG, GIF, WEBP");
+                showWarning("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
                 return;
             }
             if (file.size > 5 * 1024 * 1024) {
@@ -1295,7 +1295,7 @@ export default function RegisterFamille({
                                     className="file:py-1 file:px-3 file:rounded file:bg-blue-600 file:text-white file:cursor-pointer file:font-semibold file:border-0 file:hover:bg-blue-700 file:transition-colors file:text-xs"
                                 />
                                 <p className="text-xs text-gray-600 text-center">
-                                    JPEG, PNG, JPG, GIF, WEBP (max 5MB)
+                                    JPEG, PNG, JPG (max 5MB)
                                 </p>
                             </div>
                         </div>
@@ -2022,7 +2022,7 @@ export default function RegisterFamille({
                                             className="file:py-1 file:px-3 file:rounded file:bg-blue-600 file:text-white file:cursor-pointer file:font-semibold file:border-0 file:hover:bg-blue-700 file:transition-colors file:text-xs"
                                         />
                                         <p className="text-xs text-gray-600 text-center">
-                                            JPEG, PNG, JPG, GIF, WEBP (max 5MB)
+                                            JPEG, PNG, JPG (max 5MB)
                                         </p>
                                     </div>
                                 </div>

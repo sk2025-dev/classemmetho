@@ -3207,12 +3207,12 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
   const getVideoThumbnail = (url) => getYouTubeThumbnail(url) || getVimeoThumbnail(url) || null;
 
   const handleFilesSelect = (selectedFiles) => {
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
     const validFiles = selectedFiles.filter(file =>
       mediaType === 'photo' && allowedTypes.includes(file.type)
     );
     if (validFiles.length !== selectedFiles.length) {
-      showToast('Formats acceptés : JPEG, PNG, JPG, GIF, WEBP', 'error');
+      showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
     }
     setFiles(prev => [...prev, ...validFiles]);
     validFiles.forEach(file => {
@@ -4212,11 +4212,11 @@ export default function Programmes() {
   };
 
   const handleLivePhotoCapture = (e) => {
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
     const file = e.target.files[0];
     if (!file) return;
     if (!allowedTypes.includes(file.type)) {
-      showToast('Formats acceptés : JPEG, PNG, JPG, GIF, WEBP', 'error');
+      showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
       return;
     }
     const reader = new FileReader();

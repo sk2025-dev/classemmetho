@@ -77,7 +77,7 @@ class MemberController extends Controller
                 'fonction_ids'   => 'nullable|array',
                 'fonction_ids.*' => 'integer|exists:fonctions,id',
                 'relation' => 'nullable|string|max:255',
-                'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+                'photo' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
                 // Sacrements
                 'baptise' => 'nullable|in:0,1',
                 'date_bapteme' => 'nullable|date|before_or_equal:today|required_if:baptise,1',
@@ -234,7 +234,7 @@ class MemberController extends Controller
             'fonction_ids'   => 'nullable|array',
             'fonction_ids.*' => 'integer|exists:fonctions,id',
             'relation' => 'nullable|string|max:255',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
             'baptise' => 'nullable|in:0,1',
             'date_bapteme' => 'nullable|date|before_or_equal:today|required_if:baptise,1',
             'lieu_bapteme' => 'nullable|string|max:255|required_if:baptise,1',

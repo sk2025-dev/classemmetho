@@ -257,9 +257,9 @@ export default function EditMember({ member, family, villes = [] }) {
         const file = e.target.files?.[0];
         if (file) {
             // Validation type MIME
-            const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
             if (!allowedTypes.includes(file.type)) {
-                showError("Format d'image non supporté. Formats acceptés: JPEG, PNG, JPG, GIF, WEBP.");
+                showError("Format d'image non supporté. Formats acceptés: JPEG, PNG, JPG.");
                 return;
             }
             if (file.size > 5 * 1024 * 1024) {
@@ -516,7 +516,7 @@ export default function EditMember({ member, family, villes = [] }) {
                                     </label>
                                 </div>
                                 <p className="text-xs text-gray-500 italic">
-                                    Formats acceptés: JPEG, PNG, JPG, GIF, WEBP (max 5MB)
+                                    Formats acceptés: JPEG, PNG, JPG (max 5MB)
                                 </p>
                             </div>
                         </div>

@@ -3743,7 +3743,7 @@ setSelectedMember(normalized);
                                                                 onChange={(
                                                                     e,
                                                                 ) => {
-                                                                    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+                                                                    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
                                                                     const file =
                                                                         e.target
                                                                             .files &&
@@ -3751,7 +3751,7 @@ setSelectedMember(normalized);
                                                                             .files[0];
                                                                     if (file) {
                                                                         if (!allowedTypes.includes(file.type)) {
-                                                                            showToast('Formats acceptés : JPEG, PNG, JPG, GIF, WEBP', 'error');
+                                                                            showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
                                                                             return;
                                                                         }
                                                                         const preview =

@@ -20,7 +20,7 @@ class PhotoController extends Controller
         try {
             // Validation
             $validator = Validator::make($request->all(), [
-                'photo' => 'required|image|mimes:jpeg,png,jpg,gif,webp|max:5120', // 5MB max
+                'photo' => 'required|image|mimes:jpeg,png,jpg,|max:5120', // 5MB max
                 'type' => 'required|in:user,family,conducteur,inscription', // Type d'entité
                 'entity_id' => 'nullable|integer', // ID de l'entité (optionnel)
             ]);

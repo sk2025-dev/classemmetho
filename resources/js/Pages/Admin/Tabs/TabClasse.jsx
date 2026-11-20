@@ -1087,11 +1087,11 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
     };
 
     const handlePhotoChange = (e) => {
-        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
         const file = e.target.files && e.target.files[0];
         if (file) {
             if (!allowedTypes.includes(file.type)) {
-                showToast('Formats acceptés : JPEG, PNG, JPG, GIF, WEBP', 'error');
+                showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
                 return;
             }
             const preview = URL.createObjectURL(file);
@@ -2308,11 +2308,11 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
     }, [isOpen, classeData, setData]);
 
     const handleLogoChange = (e) => {
-        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
         const file = e.target.files && e.target.files[0];
         if (file) {
             if (!allowedTypes.includes(file.type)) {
-                showToast('Formats acceptés : JPEG, PNG, JPG, GIF, WEBP', 'error');
+                showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
                 return;
             }
             setLogoPreview(URL.createObjectURL(file));
@@ -2326,11 +2326,11 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
     };
 
     const handleCachetChange = (e) => {
-        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
         const file = e.target.files && e.target.files[0];
         if (file) {
             if (!allowedTypes.includes(file.type)) {
-                showToast('Formats acceptés : JPEG, PNG, JPG, GIF, WEBP', 'error');
+                showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
                 return;
             }
             setCachetPreview(URL.createObjectURL(file));

@@ -177,10 +177,10 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
     const handlePhotoChange = (e) => {
         const file = e.target.files?.[0];
         if (file) {
-            // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg,gif,webp|max:5120
-            const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+            // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg|max:5120
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
             if (!allowedTypes.includes(file.type)) {
-                alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG, GIF, WEBP");
+                alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
                 return;
             }
             if (file.size > 5 * 1024 * 1024) {
@@ -362,7 +362,7 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                                     </label>
                                 </div>
                                 <p className="text-xs text-gray-500 italic">
-                                    Formats acceptés: JPEG, PNG, JPG, GIF, WEBP (max 5MB)
+                                    Formats acceptés: JPEG, PNG, JPG (max 5MB)
                                 </p>
                             </div>
                         </div>

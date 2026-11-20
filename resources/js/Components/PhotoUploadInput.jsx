@@ -189,11 +189,11 @@ export default function PhotoUploadInput({
     };
 
     const uploadPhoto = async (file) => {
-        // Validation locale - Alignée sur backend CM-020 : mimes:jpeg,png,jpg,gif,webp|max:5120
-        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif', 'image/webp'];
+        // Validation locale - Alignée sur backend CM-020 : mimes:jpeg,png,jpg|max:5120
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
 
         if (!allowedTypes.includes(file.type)) {
-            setError("Format non autorisé. Formats acceptés : JPEG, PNG, JPG, GIF, WEBP");
+            setError("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
             return;
         }
 
@@ -484,7 +484,7 @@ export default function PhotoUploadInput({
 
             {/* Info */}
             <p className="text-xs text-gray-500 text-center">
-                JPEG, PNG, JPG, GIF, WEBP • Max 5MB
+                JPEG, PNG, JPG • Max 5MB
             </p>
 
             {showCamera && (
