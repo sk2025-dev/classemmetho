@@ -13,6 +13,9 @@ use App\Models\User;
 use App\Observers\AuditObserver;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class AppServiceProvider extends ServiceProvider
@@ -40,6 +43,23 @@ class AppServiceProvider extends ServiceProvider
         Inscription::observe(AuditObserver::class);
         Notification::observe(AuditObserver::class);
         LoginHistory::observe(AuditObserver::class);
+
+        // Rate Limiters nommés (utilisent le cache 'database' configuré via CACHE_STORE=database)
+        // API : 60 req/min pour utilisateurs authentifiés, 15 req/min pour anonymes
+        RateLimiter::for('api', function (Request $request) {
+            return $request->user()
+                ? Limit::perMinute(60)->by($request->user()->id)
+                : Limit::perMinute(15)->by($request->ip());
+        });
+
+        // Paiements : double limite - 3 req/min (anti double-clic) ET 10 req/heure (anti carding)
+        RateLimiter::for('payments', function (Request $request) {
+            $key = $request->user() ? $request->user()->id : $request->ip();
+            return [
+                Limit::perMinute(3)->by($key),
+                Limit::perHour(10)->by($key),
+            ];
+        });
 
         // Configuration Inertia pour le loading screen et les performances
         Inertia::version(fn() => md5_file(public_path('build/manifest.json')));

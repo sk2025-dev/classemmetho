@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -23,8 +24,10 @@ class LoginController extends Controller
     }
 
     /**
-     * Authentifier l'utilisateur et le connecter
-     * Accepte: code membre
+     * Authentifier l'utilisateur et le connecter avec blocage progressif
+     * Clé : code_membre|ip (normalisée)
+     * 1-2 échecs : pas de blocage, message tentatives restantes
+     * 3e échec : 30s, puis doublement (60s, 120s, 240s...), max 900s
      */
     public function login(Request $request)
     {
@@ -44,33 +47,64 @@ class LoginController extends Controller
         $normalizedLogin = mb_strtoupper($login);
         $password = $request->input('password');
 
+        // Clé de blocage : code_membre (normalisé) + IP
+        $ip = $request->ip();
+        $throttleKey = 'login_throttle:' . strtolower($normalizedLogin) . '|' . $ip;
+
+        // Vérifier si bloqué avant toute tentative
+        $blocked = $this->checkThrottle($throttleKey);
+        if ($blocked) {
+            return $this->throttleResponse($request, $blocked);
+        }
+
         // Chercher par code membre (incluant soft-deleted), en ignorant les espaces de bord et la casse
         $user = User::withTrashed()
             ->whereRaw('UPPER(TRIM(code_membre)) = ?', [$normalizedLogin])
             ->first();
 
-        // Message generique pour eviter l'enumeration d'utilisateurs
+        // Message générique pour éviter l'énumération d'utilisateurs
         $genericErrorMessage = 'Code membre ou mot de passe incorrect.';
 
         // Utilisateur non trouvé
         if (!$user) {
             Log::warning('Login attempt with non-existent member code');
+            $throttleResult = $this->recordFailedAttempt($throttleKey);
 
             if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
-                return response()->json(['message' => $genericErrorMessage], 422);
+                if ($throttleResult['is_blocked']) {
+                    return response()->json([
+                        'message' => $throttleResult['message'],
+                        'retry_after' => $throttleResult['remaining'],
+                    ], 429)->header('Retry-After', (string) $throttleResult['remaining']);
+                }
+                return response()->json(['message' => $throttleResult['message']], 422);
+            }
+
+            if ($throttleResult['is_blocked']) {
+                throw ValidationException::withMessages([
+                    'code_membre' => $throttleResult['message'],
+                ]);
             }
 
             throw ValidationException::withMessages([
-                'code_membre' => $genericErrorMessage,
+                'code_membre' => $throttleResult['message'],
             ]);
         }
 
         // Vérifier si le compte est soft-deleted
         if ($user->trashed()) {
             Log::warning('Login attempt on deleted account', ['user_id' => $user->id]);
-            $deletedMessage = 'Ce compte a ete supprime. Veuillez contacter l administrateur.';
+            $throttleResult = $this->recordFailedAttempt($throttleKey);
+
+            $deletedMessage = 'Ce compte a été supprimé. Veuillez contacter l administrateur.';
 
             if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+                if ($throttleResult['is_blocked']) {
+                    return response()->json([
+                        'message' => $throttleResult['message'],
+                        'retry_after' => $throttleResult['remaining'],
+                    ], 429)->header('Retry-After', (string) $throttleResult['remaining']);
+                }
                 return response()->json(['message' => $deletedMessage], 422);
             }
 
@@ -82,13 +116,26 @@ class LoginController extends Controller
         // Vérifier le mot de passe
         if (! $this->passwordMatches($password, (string) $user->password)) {
             Log::warning('Failed login attempt', ['user_id' => $user->id]);
+            $throttleResult = $this->recordFailedAttempt($throttleKey);
 
             if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
-                return response()->json(['message' => $genericErrorMessage], 422);
+                if ($throttleResult['is_blocked']) {
+                    return response()->json([
+                        'message' => $throttleResult['message'],
+                        'retry_after' => $throttleResult['remaining'],
+                    ], 429)->header('Retry-After', (string) $throttleResult['remaining']);
+                }
+                return response()->json(['message' => $throttleResult['message']], 422);
+            }
+
+            if ($throttleResult['is_blocked']) {
+                throw ValidationException::withMessages([
+                    'password' => $throttleResult['message'],
+                ]);
             }
 
             throw ValidationException::withMessages([
-                'password' => $genericErrorMessage,
+                'password' => $throttleResult['message'],
             ]);
         }
 
@@ -101,9 +148,17 @@ class LoginController extends Controller
 
         if ((isset($user->is_active) && $user->is_active === false) || $isInactiveByStatus) {
             Log::warning('Login attempt on inactive account', ['user_id' => $user->id]);
+            $throttleResult = $this->recordFailedAttempt($throttleKey);
+
             $inactiveMessage = 'Ce compte est inactif. Veuillez contacter l administrateur.';
 
             if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+                if ($throttleResult['is_blocked']) {
+                    return response()->json([
+                        'message' => $throttleResult['message'],
+                        'retry_after' => $throttleResult['remaining'],
+                    ], 429)->header('Retry-After', (string) $throttleResult['remaining']);
+                }
                 return response()->json(['message' => $inactiveMessage], 422);
             }
 
@@ -111,6 +166,9 @@ class LoginController extends Controller
                 'code_membre' => $inactiveMessage,
             ]);
         }
+
+        // Succès : réinitialiser le compteur de blocage
+        $this->clearThrottle($throttleKey);
 
         // Authentifier l'utilisateur
         Auth::login($user);
@@ -161,8 +219,6 @@ class LoginController extends Controller
                     'code_membre' => $user->code_membre,
                     'identifier' => $user->identifier,
                     'role' => $user->role,
-                    // URL de la vraie photo de profil, ou null si absente
-                    // (le loader de bienvenue affiche le logo dans ce cas).
                     'photo_url' => $user->profile_photo_url
                         ?: PhotoHelper::getImageUrl($user->photo_path),
                 ],
@@ -175,6 +231,121 @@ class LoginController extends Controller
             ->with('success', 'Bienvenue ' . $user->nom . '!')
             ->with('just_logged_in', true)
             ->with('user_welcome_name', $user->nom);
+    }
+
+    /**
+     * Vérifier si la clé est bloquée
+     * Retourne null si non bloqué, ou ['available_at', 'remaining_seconds'] si bloqué
+     */
+    private function checkThrottle(string $key): ?array
+    {
+        $data = Cache::get($key);
+
+        if (! $data) {
+            return null;
+        }
+
+        $availableAt = $data['available_at'] ?? 0;
+        $now = time();
+
+        // Si pas de blocage programmé (available_at = 0), pas de blocage
+        if ($availableAt === 0) {
+            return null;
+        }
+
+        // Blocage actif ?
+        if ($now < $availableAt) {
+            return [
+                'available_at' => $availableAt,
+                'remaining' => $availableAt - $now,
+            ];
+        }
+
+        // Blocage expiré : lever le blocage mais conserver le compteur attempts
+        $data['available_at'] = 0;
+        Cache::put($key, $data, 3600);
+        return null;
+    }
+
+    /**
+     * Enregistrer une tentative échouée et calculer le prochain blocage
+     * Retourne ['attempts', 'available_at', 'remaining', 'is_blocked', 'message']
+     * 1-2 échecs : pas de blocage, message avec tentatives restantes
+     * 3e+ : bloque, retourne 429 avec retry_after
+     */
+    private function recordFailedAttempt(string $key): array
+    {
+        $data = Cache::get($key, [
+            'attempts' => 0,
+            'available_at' => 0,
+        ]);
+
+        $data['attempts'] = ($data['attempts'] ?? 0) + 1;
+        $attempts = $data['attempts'];
+
+        // Blocage progressif à partir du 3e échec
+        $isBlocked = false;
+        $remaining = 0;
+        $message = '';
+
+        if ($attempts >= 3) {
+            $delay = min(30 * (2 ** ($attempts - 3)), 900);
+            $data['available_at'] = time() + $delay;
+            $isBlocked = true;
+            $remaining = $delay;
+            $message = "Identifiants incorrects. Trop de tentatives : veuillez patienter {$remaining} seconde(s) avant de réessayer.";
+        } else {
+            $remainingAttempts = 3 - $attempts;
+            $message = "Identifiants incorrects. Il vous reste {$remainingAttempts} tentative(s) avant blocage temporaire.";
+        }
+
+        Cache::put($key, $data, 3600);
+
+        return [
+            'attempts' => $attempts,
+            'available_at' => $data['available_at'] ?? 0,
+            'remaining' => $remaining,
+            'is_blocked' => $isBlocked,
+            'message' => $message,
+        ];
+    }
+
+    /**
+     * Réinitialiser complètement le compteur de blocage
+     */
+    private function clearThrottle(string $key): void
+    {
+        Cache::forget($key);
+    }
+
+    /**
+     * Réponse de blocage (429) avec message clair et header Retry-After
+     */
+    private function throttleResponse(Request $request, array $blocked)
+    {
+        $remaining = $blocked['remaining'];
+        $minutes = (int) ceil($remaining / 60);
+
+        $message = "Trop de tentatives de connexion. Veuillez patienter {$remaining} seconde(s) avant de réessayer.";
+        if ($minutes > 1) {
+            $message = "Trop de tentatives de connexion. Veuillez patienter {$minutes} minute(s) avant de réessayer.";
+        }
+
+        $response = [
+            'message' => $message,
+            'retry_after' => $remaining,
+        ];
+
+        if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+            return response()->json($response, 429)
+                ->header('Retry-After', (string) $remaining)
+                ->header('X-RateLimit-Reset', (string) $blocked['available_at']);
+        }
+
+        // Pour les requêtes web classiques, on lance une ValidationException avec le message
+        throw ValidationException::withMessages([
+            'code_membre' => $message,
+        ]);
     }
 
     private function isSafeLocalRedirect(string $redirect): bool
@@ -216,4 +387,3 @@ class LoginController extends Controller
         return redirect('/')->with('success', 'Vous avez été déconnecté.');
     }
 }
-

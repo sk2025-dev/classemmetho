@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useForm, Link, router, usePage } from "@inertiajs/react";
 import { ArrowLeft } from "lucide-react";
 import WelcomeLoader from "../Components/WelcomeLoader";
@@ -18,15 +18,39 @@ export default function Login() {
     const [redirectUrl, setRedirectUrl] = useState("");
     const [postLoginRedirect, setPostLoginRedirect] = useState("");
 
+    // Countdown state for rate limiting
+    const [retryAfter, setRetryAfter] = useState(0);
+    const [isCountdown, setIsCountdown] = useState(false);
+    const countdownRef = useRef(null);
+
     const { data, setData } = useForm({
         code_membre: "",
         password: "",
     });
+
     useEffect(() => {
         const query = new URLSearchParams(window.location.search);
         const redirectTo = query.get("redirect_to") || "";
         setPostLoginRedirect(redirectTo);
     }, []);
+
+    // Countdown effect for rate limiting
+    useEffect(() => {
+        if (retryAfter > 0 && isCountdown) {
+            countdownRef.current = setInterval(() => {
+                setRetryAfter((prev) => {
+                    if (prev <= 1) {
+                        clearInterval(countdownRef.current);
+                        setIsCountdown(false);
+                        setErrorMessage("");
+                        return 0;
+                    }
+                    return prev - 1;
+                });
+            }, 1000);
+        }
+        return () => clearInterval(countdownRef.current);
+    }, [retryAfter, isCountdown]);
 
     const handleContinue = (e) => {
         e.preventDefault();
@@ -71,7 +95,7 @@ export default function Login() {
             const responseData = await response.json();
 
             if (response.ok) {
-                // Succès: construire le nom à afficher (utiliser prenom ou nom)
+                // Succès: construire le nom à afficher
                 let welcomeName = "";
                 if (
                     responseData.user?.prenom &&
@@ -88,7 +112,6 @@ export default function Login() {
                 }
 
                 const redirectUrl = responseData.redirect_url || "/dashboard";
-
                 const welcomePhoto = responseData.user?.photo_url || null;
 
                 // Stocker les données dans window pour AppLayout
@@ -103,10 +126,16 @@ export default function Login() {
                 setRedirectUrl(redirectUrl);
                 setShowWelcomeLoader(true);
             } else {
-                // Erreur: afficher le message d'erreur
-                setErrorMessage(
-                    responseData.message || "Une erreur est survenue.",
-                );
+                // Erreur: gérer 429 (rate limiting) vs autres erreurs
+                if (response.status === 429 && responseData.retry_after) {
+                    // Blocage: démarrer le compte à rebours
+                    setRetryAfter(responseData.retry_after);
+                    setIsCountdown(true);
+                    setErrorMessage(responseData.message);
+                } else {
+                    // Autre erreur
+                    setErrorMessage(responseData.message || "Une erreur est survenue.");
+                }
                 setIsLoggingIn(false);
             }
         } catch (error) {
@@ -253,23 +282,30 @@ export default function Login() {
                                         </button>
                                     </div>
 
-                                    {/* Zone d'erreur */}
+                                    {/* Zone d'erreur avec compte à rebours */}
                                     {errorMessage && (
-                                        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-sm">
+                                        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-sm animate-pulse">
                                             {errorMessage}
+                                            {isCountdown && retryAfter > 0 && (
+                                                <span className="ml-2 font-mono font-bold">
+                                                    (Réessayer dans {retryAfter}s)
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
                                     <button
                                         type="submit"
-                                        disabled={isLoggingIn}
+                                        disabled={isLoggingIn || isCountdown}
                                         className={`w-full py-3 rounded-lg font-semibold transition-all duration-300 ${
-                                            isLoggingIn
+                                            isLoggingIn || isCountdown
                                                 ? "bg-gray-400 text-gray-600 cursor-not-allowed"
                                                 : "bg-gradient-to-r from-[#f5c542] to-[#fbbf24] text-[#1e2a78] hover:shadow-lg transform hover:scale-105"
                                         }`}
                                     >
-                                        Se connecter
+                                        {isCountdown && retryAfter > 0
+                                            ? `Réessayer dans ${retryAfter}s`
+                                            : "Se connecter"}
                                     </button>
 
                                     <div className="flex justify-between items-center mt-4 text-sm text-[#1e2a78]">
@@ -277,6 +313,7 @@ export default function Login() {
                                             type="button"
                                             onClick={handleBack}
                                             className="hover:underline flex items-center"
+                                            disabled={isCountdown}
                                         >
                                             ← Retour
                                         </button>
@@ -302,6 +339,13 @@ export default function Login() {
           }
           .animate-slideFade {
             animation: slideFade 0.5s ease-out both;
+          }
+          @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+          }
+          .animate-pulse {
+            animation: pulse 1.5s ease-in-out infinite;
           }
         `}</style>
             </div>

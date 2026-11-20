@@ -47,5 +47,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Réponse JSON propre pour 429 Too Many Requests sur les routes API
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException $e, \Illuminate\Http\Request $request) {
+            if ($request->is('api/*') || $request->wantsJson()) {
+                $retryAfter = $e->getHeaders()['Retry-After'] ?? 60;
+                return response()->json([
+                    'message' => 'Trop de requêtes. Veuillez patienter avant de réessayer.',
+                    'retry_after' => (int) $retryAfter,
+                ], 429)->header('Retry-After', (string) $retryAfter);
+            }
+        });
     })->create();
