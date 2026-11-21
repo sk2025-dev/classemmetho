@@ -68,14 +68,19 @@ Route::middleware(['auth', 'role:responsable_famille'])->group(function () {
     Route::get('/responsable-famille/tresorerie', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'index'])
         ->name('responsable_famille.tresorerie.index');
     Route::post('/responsable-famille/tresorerie/paiements', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'storePaiement'])
+        ->middleware('throttle:payments')
         ->name('responsable_famille.tresorerie.paiements.store');
     Route::post('/responsable-famille/tresorerie/paiements/initiate', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'initiatePaiement'])
+        ->middleware('throttle:payments')
         ->name('responsable_famille.tresorerie.paiements.initiate');
     Route::post('/responsable-famille/tresorerie/fimeco-souscription', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'setFimecoSouscription'])
+        ->middleware('throttle:payments')
         ->name('responsable_famille.tresorerie.fimeco-souscription');
     Route::post('/responsable-famille/tresorerie/dons', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'storeDon'])
+        ->middleware('throttle:payments')
         ->name('responsable_famille.tresorerie.dons.store');
     Route::post('/responsable-famille/tresorerie/dons/initiate', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'initiateDonLibre'])
+        ->middleware('throttle:payments')
         ->name('responsable_famille.tresorerie.dons.initiate');
     Route::get('/responsable-famille/tresorerie/dons/verify', [\App\Http\Controllers\ResponsableFamille\TresorerieController::class, 'verifyDonLibre'])
         ->name('responsable_famille.tresorerie.dons.verify');

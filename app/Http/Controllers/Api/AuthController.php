@@ -27,9 +27,10 @@ class AuthController extends Controller
 
         $normalizedLogin = mb_strtoupper(trim((string) $request->input('code_membre')));
 
-        // Clé de blocage : code_membre (normalisé) + IP
+        // Clé de blocage : IP seulement + hash code_membre (anti-énumération)
         $ip = $request->ip();
-        $throttleKey = 'api_login_throttle:' . strtolower($normalizedLogin) . '|' . $ip;
+        $codeHash = hash_hmac('sha256', $normalizedLogin, config('app.key'));
+        $throttleKey = 'api_login_throttle:' . $codeHash . '|' . $ip;
 
         // Vérifier si bloqué avant toute tentative
         $blocked = $this->checkThrottle($throttleKey);

@@ -45,10 +45,13 @@ Route::middleware(['auth', 'role:membre_famille'])->group(function () {
     Route::get('/membre-famille/tresorerie', [\App\Http\Controllers\MembreFamille\FinancesController::class, 'index'])
         ->name('membre_famille.finances.index');
     Route::post('/membre-famille/finances/paiements', [\App\Http\Controllers\MembreFamille\FinancesController::class, 'storePaiement'])
+        ->middleware('throttle:payments')
         ->name('membre_famille.finances.paiements.store');
     Route::post('/membre-famille/finances/paiements/initiate', [\App\Http\Controllers\MembreFamille\FinancesController::class, 'initiatePaiement'])
+        ->middleware('throttle:payments')
         ->name('membre_famille.finances.paiements.initiate');
     Route::post('/membre-famille/finances/dons', [\App\Http\Controllers\MembreFamille\FinancesController::class, 'storeDon'])
+        ->middleware('throttle:payments')
         ->name('membre_famille.finances.dons.store');
     Route::get('/membre-famille/finances/paiement/{paiement}/verify', [\App\Http\Controllers\MembreFamille\FinancesController::class, 'verifyPaiement'])
         ->name('membre_famille.finances.paiement.verify');

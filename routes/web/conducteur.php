@@ -173,6 +173,7 @@ Route::middleware(['auth', 'role:conducteur'])->group(function () {
     Route::get('/conducteur/tresorerie/export', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'export'])
         ->name('conducteur.tresorerie.export');
     Route::post('/conducteur/tresorerie/cotisations', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'storeCotisation'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.cotisations.store');
     Route::get('/conducteur/tresorerie/cotisations/{cotisation}', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'showCotisation'])
         ->name('conducteur.tresorerie.cotisations.show');
@@ -181,18 +182,25 @@ Route::middleware(['auth', 'role:conducteur'])->group(function () {
     Route::delete('/conducteur/tresorerie/cotisations/{cotisation}', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'destroyCotisation'])
         ->name('conducteur.tresorerie.cotisations.destroy');
     Route::post('/conducteur/tresorerie/collectes', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'storeCollecte'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.collectes.store');
     Route::post('/conducteur/tresorerie/paiements', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'storePaiement'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.paiements.store');
     Route::post('/conducteur/tresorerie/dons', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'storeDon'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.dons.store');
     Route::post('/conducteur/tresorerie/rappels', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'storeRappelTresorier'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.rappels.store');
     Route::post('/conducteur/tresorerie/assign-tresorier', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'assignTresorier'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.assign-tresorier');
     Route::post('/conducteur/tresorerie/unassign-tresorier', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'unassignTresorier'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.unassign-tresorier');
     Route::post('/conducteur/tresorerie/fimeco-souscription', [\App\Http\Controllers\Conducteur\TresorerieController::class, 'setFimecoSouscription'])
+        ->middleware('throttle:payments')
         ->name('conducteur.tresorerie.fimeco-souscription');
 
     // Programmes Conducteur

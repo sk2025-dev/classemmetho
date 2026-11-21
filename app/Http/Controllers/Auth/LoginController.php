@@ -47,9 +47,11 @@ class LoginController extends Controller
         $normalizedLogin = mb_strtoupper($login);
         $password = $request->input('password');
 
-        // Clé de blocage : code_membre (normalisé) + IP
+        // Clé de blocage : IP seulement (anti-énumération code_membre)
+        // + hash code_membre pour suivi tentatives par utilisateur (sans exposer l'IP)
         $ip = $request->ip();
-        $throttleKey = 'login_throttle:' . strtolower($normalizedLogin) . '|' . $ip;
+        $codeHash = hash_hmac('sha256', $normalizedLogin, config('app.key'));
+        $throttleKey = 'login_throttle:' . $codeHash . '|' . $ip;
 
         // Vérifier si bloqué avant toute tentative
         $blocked = $this->checkThrottle($throttleKey);
