@@ -59,7 +59,7 @@ const Navbar = ({ activeSection, isScrolled, basePath }) => {
               <a
                 key={link.name}
                 href={link.href}
-                className={`text-sm font-medium transition-colors hover:text-amber-500 ${
+                className={`hidden text-sm font-medium transition-colors hover:text-amber-500 ${
                   activeSection === link.href.replace("#", "")
                     ? "text-amber-500 font-semibold"
                     : isScrolled
@@ -447,7 +447,7 @@ export default function Welcome() {
             {!paydunya_configured ? (
               <button
                 disabled
-                className="px-8 py-4 bg-slate-300 text-slate-500 rounded-full font-bold text-lg cursor-not-allowed"
+                className="hidden px-8 py-4 bg-slate-300 text-slate-500 rounded-full font-bold text-lg cursor-not-allowed"
                 title="Paiement en ligne temporairement indisponible"
               >
                 <span className="flex items-center gap-2">
@@ -458,7 +458,7 @@ export default function Welcome() {
             ) : (
               <button
                 onClick={() => setIsDonModalOpen(true)}
-                className="group px-8 py-4 bg-amber-500 text-white rounded-full font-bold text-lg transition-all hover:scale-105 hover:bg-amber-600 shadow-2xl shadow-amber-500/30"
+                className="hidden group px-8 py-4 bg-amber-500 text-white rounded-full font-bold text-lg transition-all hover:scale-105 hover:bg-amber-600 shadow-2xl shadow-amber-500/30"
               >
                 <span className="flex items-center gap-2">
                   Faire un don

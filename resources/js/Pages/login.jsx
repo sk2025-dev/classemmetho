@@ -271,7 +271,7 @@ export default function Login() {
                                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-400 focus:outline-none"
                                             required
                                         />
-                                        <button
+                                        {/* <button
                                             type="button"
                                             onClick={() =>
                                                 setShowPassword(!showPassword)
@@ -279,7 +279,7 @@ export default function Login() {
                                             className="absolute right-3 top-9 text-gray-500 hover:text-[#1e2a78]"
                                         >
                                             {showPassword ? "🙈" : "👁️"}
-                                        </button>
+                                        </button> */}
                                     </div>
 
                                     {/* Zone d'erreur avec compte à rebours */}
@@ -315,7 +315,7 @@ export default function Login() {
                                             className="hover:underline flex items-center"
                                             disabled={isCountdown}
                                         >
-                                            ← Retour
+                                            Retour
                                         </button>
                                     </div>
                                 </form>
