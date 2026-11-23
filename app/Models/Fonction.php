@@ -64,6 +64,13 @@ class Fonction extends Model
             'marqueur presence',
             'président des conducteurs',
             'president des conducteurs',
+            'conducteur',
+            'pasteur principal',
+            'secretaire',
+            'secrétaire',
+            'tresorier',
+            'trésorier',
+            'responsable fimeco'
         ];
 
         $placeholders = implode(', ', array_fill(0, count($forbiddenNames), '?'));

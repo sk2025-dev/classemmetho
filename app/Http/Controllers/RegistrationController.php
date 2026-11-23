@@ -522,6 +522,22 @@ class RegistrationController extends Controller
             $errors['general'] = ['Une famille ne peut pas avoir plus de 20 membres.'];
         }
 
+        // Filtrer selectedRoles : exclure les fonctions interdites
+        if (!empty($input['selectedRoles']) && is_array($input['selectedRoles'])) {
+            $forbiddenIds = \App\Models\Fonction::forbiddenForAssignation()->pluck('id')->toArray();
+            $filteredRoles = array_filter($input['selectedRoles'], function ($role) use ($forbiddenIds) {
+                $roleId = $role['id'] ?? $role;
+                return !in_array($roleId, $forbiddenIds, true);
+            });
+
+            if (count($filteredRoles) !== count($input['selectedRoles'])) {
+                $forbiddenNames = \App\Models\Fonction::forbiddenForAssignation()->pluck('nom')->toArray();
+                $errors['selectedRoles'] = ['Certains rôles sélectionnés sont réservés et ne peuvent pas être auto-attribués : ' . implode(', ', $forbiddenNames)];
+            }
+
+            $input['selectedRoles'] = array_values($filteredRoles);
+        }
+
         if (!empty($errors)) {
             return [
                 'success'              => false,
@@ -666,7 +682,7 @@ class RegistrationController extends Controller
                 'familyData.ville' => 'nullable|string|max:100',
                 'familyData.ville_id' => 'nullable|integer|exists:villes,id',
                 'selectedRoles'    => 'nullable|array',
-                'selectedRoles.*.id' => 'nullable|integer|exists:fonctions,id',
+                'selectedRoles.*.id' => 'nullable|integer|exists:fonctions,id|not_in:' . implode(',', \App\Models\Fonction::forbiddenForAssignation()->pluck('id')->toArray()),
                 'responsable.lienParente' => 'nullable|string|max:255',
             ], [
                 'dateNaissance.before_or_equal' => 'La date de naissance ne peut pas être dans le futur',
