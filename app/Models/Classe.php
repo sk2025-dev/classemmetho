@@ -3,11 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use App\Traits\TrackModifications;
 
 class Classe extends Model
 {
-    use TrackModifications;
+    use HasFactory, TrackModifications;
 
     protected $table = 'classes';
 

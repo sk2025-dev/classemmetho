@@ -34,7 +34,7 @@ final class SacrementAccess
     public static function bureau(User $user): bool
     {
         return $user->role === 'bureau_conducteur' || ($user->role === 'conducteur'
-            && in_array(mb_strtolower(trim((string) $user->fonction?->nom)), ['président des conducteurs', 'president des conducteurs'], true));
+            && in_array(mb_strtolower(trim((string) $user->fonction()->first()?->nom)), ['président des conducteurs', 'president des conducteurs'], true));
     }
 
     public static function allowed(User $user): bool

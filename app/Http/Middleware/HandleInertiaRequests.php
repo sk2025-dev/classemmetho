@@ -148,9 +148,9 @@ class HandleInertiaRequests extends Middleware
                         'logo_url' => PhotoHelper::getImageUrl($request->user()->classe->logo_path),
                         'has_tribus' => (bool) $request->user()->classe->has_tribus,
                     ] : null,
-                    'fonction' => $request->user()->fonction ? [
-                        'id' => $request->user()->fonction->id,
-                        'nom' => $request->user()->fonction->nom,
+                    'fonction' => $request->user()->fonction()->first() ? [
+                        'id' => $request->user()->fonction()->first()->id,
+                        'nom' => $request->user()->fonction()->first()->nom,
                     ] : null,
                 ] : null,
             ],
