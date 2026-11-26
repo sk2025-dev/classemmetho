@@ -46,6 +46,12 @@ class CheckRole
             return $next($request);
         }
 
+        // Un responsable de famille (rôle réel, pas effectiveRole) a aussi les droits d'un membre de famille
+        // Cela ne doit pas s'appliquer aux pasteurs qui ont effectiveRole = responsable_famille
+        if ($userRole === 'responsable_famille' && in_array('membre_famille', $roles, true)) {
+            return $next($request);
+        }
+
         // Le conducteur désigné président des conducteurs accède aussi au module Bureau des Conducteurs.
         if (in_array('bureau_conducteur', $roles, true) && $userRole === 'conducteur') {
             $fonctionNom = strtolower(trim((string) ($user->fonction?->nom ?? '')));
@@ -58,6 +64,21 @@ class CheckRole
         // Secrétariat, en plus de son espace habituel (désignation, pas un rôle exclusif).
         if (in_array('secretariat', $roles, true) && (bool) ($user->is_secretariat ?? false)) {
             return $next($request);
+        }
+
+        // Le membre/responsable de famille désigné trésorier accède aux routes trésorier (role:conducteur)
+        // Vérifie la fonction unique ET les fonctions multiples (pivot)
+        if (in_array('conducteur', $roles, true) && $userRole === 'membre_famille') {
+            $fonctionNom = strtolower(trim((string) ($user->fonction?->nom ?? '')));
+            $normalizedMultiFonctions = $user->fonctions->map(function ($f) {
+                return strtolower(trim((string) $f->nom));
+            })->toArray();
+
+            if (in_array($fonctionNom, ['trésorier', 'tresorier'], true)
+                || in_array('trésorier', $normalizedMultiFonctions, true)
+                || in_array('tresorier', $normalizedMultiFonctions, true)) {
+                return $next($request);
+            }
         }
 
         abort(403, 'Accès non autorisé pour ce rôle.');
