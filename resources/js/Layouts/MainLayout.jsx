@@ -49,12 +49,16 @@ function AppHeader({ auth, onLogout, basePath }) {
         const labels = {
             admin: "Administrateur",
             pasteur: "Pasteur",
-            bureau_conducteur: "Bureau des Conducteurs",
+            bureau_conducteur: "Bureau des conducteurs",
             conducteur: "Conducteur",
             secretariat: "Secrétariat",
             responsable: "Responsable",
-            responsable_famille: "Responsable Famille",
-            membre_famille: "Membre Famille",
+            responsable_famille: "Responsable de famille",
+            membre_famille: "Membre de famille",
+            tresorier: "Trésorier",
+            fimeco_responsable: "Responsable Fimeco",
+            fimeco_point_focal: "Point focal Fimeco",
+            president_conducteurs: "Président des conducteurs",
         };
         return labels[role?.toLowerCase()] || "Utilisateur";
     };

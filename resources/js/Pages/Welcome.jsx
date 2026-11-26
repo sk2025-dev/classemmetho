@@ -548,17 +548,23 @@ export default function Welcome() {
                 <input
                   type="tel"
                   value={donForm.numero}
-                  onChange={(e) =>
-                    setDonForm((prev) => ({
-                      ...prev,
-                      numero: e.target.value.replace(/\D/g, "").slice(0, 10),
-                    }))
-                  }
-                  inputMode="numeric"
-                  maxLength={10}
-                  pattern="[0-9]{10}"
+                  onChange={(e) => {
+                    let val = e.target.value;
+                    if (val.startsWith('+')) {
+                      val = '+' + val.slice(1).replace(/\D/g, '');
+                    } else if (val.startsWith('00')) {
+                      val = '00' + val.slice(2).replace(/\D/g, '');
+                    } else {
+                      val = val.replace(/\D/g, '');
+                    }
+                    setDonForm((prev) => ({ ...prev, numero: val.slice(0, 20) }));
+                  }}
+                  inputMode="tel"
+                  maxLength={20}
+                  pattern="(\+|00)?[0-9]{8,18}"
+                  title="Format: +225701020304 ou 0701020304 (8-18 chiffres)"
                   className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:ring-2 focus:ring-amber-300"
-                  placeholder="Ex: 0700000000"
+                  placeholder="Ex: +2250701020304 ou 0701020304"
                 />
               </div>
 

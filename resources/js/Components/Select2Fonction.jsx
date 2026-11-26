@@ -15,18 +15,16 @@ const Select2Fonction = ({
     disabled = false,
     maxSelections = null,
     menuPortalTarget,
-    excludedFunctions = [],
+    excludedFunctionIds = [],
 }) => {
     const normalizedFieldKey = String(name || id || "")
         .trim()
         .replace(/\s+/g, "_");
 
-    // Filtrer les options exclues (CM-021 : empêcher l'assignation de fonctions sensibles)
-    const excludedIds = excludedFunctions.map((f) => String(f).toLowerCase());
+    // Filtrer les options exclues par IDs (CM-021 : empêcher l'assignation de fonctions sensibles)
+    const excludedIdsSet = new Set(excludedFunctionIds.map(String));
     const filteredOptions = options.filter(
-        (option) =>
-            !excludedIds.includes(String(option.id).toLowerCase()) &&
-            !excludedIds.includes(option.nom.toLowerCase())
+        (option) => !excludedIdsSet.has(String(option.id))
     );
 
     // Transformer les options pour react-select
