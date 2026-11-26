@@ -569,6 +569,18 @@ trait TestsRoleAccess
             $table->longText('payload');
             $table->integer('last_activity')->index();
         });
+
+        if (!Schema::hasTable('prayer_message_reads')) Schema::create('prayer_message_reads', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('priere_id')->constrained('prieres')->cascadeOnDelete();
+            $table->foreignId('comment_id')->constrained('prieres')->cascadeOnDelete();
+            $table->boolean('is_read')->default(false);
+            $table->timestamp('read_at')->nullable();
+            $table->timestamps();
+
+            $table->unique(['user_id', 'priere_id', 'comment_id'], 'unique_prayer_message_read');
+        });
     }
 
     /**
