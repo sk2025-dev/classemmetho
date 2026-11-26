@@ -608,7 +608,7 @@ class AnnuaireService
             'famille'         => $user->family?->nom ?? $user->family?->code_famille ?? '-',
             'code_famille'    => $user->family?->code_famille ?? null,
             'classeMethodiste' => $user->classe?->nom ?? '-',
-            'telephone'       => $user->telephone ?? '-',
+            'telephone'       => $user->telephone ?? $user->telephone2 ?? '-',
             'email'           => $user->email ?? '-',
             'numMembre'       => $user->code_membre ?? null,
             'code_membre'     => $user->code_membre ?? null,
