@@ -14,6 +14,7 @@ import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
     RELATION_OPTIONS,
+    getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
 import {
     ArrowLeft,
@@ -94,7 +95,7 @@ const SacrementSection = ({
     );
 };
 
-export default function CreateMember({ family, errors }) {
+export default function CreateMember({ family, errors, forbiddenFonctionIds = [] }) {
     // États pour les données persistantes
     const [fonctions, setFonctions] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -841,6 +842,7 @@ export default function CreateMember({ family, errors }) {
                                             }}
                                             options={fonctions}
                                             placeholder="Sélectionner une fonction..."
+                                            excludedFunctionIds={forbiddenFonctionIds}
                                             excludedFunctions={[
                                                 "Marqueur de présence",
                                                 "Président des conducteurs",
@@ -867,8 +869,9 @@ export default function CreateMember({ family, errors }) {
                                                     relation: e.target.value,
                                                 })
                                             }
-                                            options={RELATION_OPTIONS}
-                                            placeholder="Sélectionner une relation..."
+                                            options={data.genre ? getRelationsByGender(data.genre) : []}
+                                            placeholder={data.genre ? "Sélectionner une relation..." : "Choisir d'abord le genre"}
+                                            disabled={!data.genre}
                                         />
                                         {errors.relation && (
                                             <p className="text-red-500 text-xs mt-1">

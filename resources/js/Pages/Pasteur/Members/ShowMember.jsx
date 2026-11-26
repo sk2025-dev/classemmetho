@@ -231,7 +231,7 @@ export default function ShowMember({ member, family, auth }) {
                                             "",
                                             `/responsable-famille/inscriptions?family_id=${family.id}`,
                                         )}
-                                        className="inline-flex items-center justify-center gap-2 px-8 py-3 bg-white/20 hover:bg-white/30 text-white border border-white/30 font-bold rounded-xl transition-all backdrop-blur-sm"
+                                        className="inline-flex items-center justify-center gap-2 px-8 py-3 bg-white/20 hover:bg-white/30 text-slate-900 border border-white/30 font-bold rounded-xl transition-all backdrop-blur-sm"
                                     >
                                         <ArrowLeft className="w-4 h-4" />
                                         Retour

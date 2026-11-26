@@ -11,6 +11,7 @@ import {
 import { ToastContainer } from "../../../Components/Toast";
 import useToast from "../../../Hooks/useToast";
 import { withBasePath } from "../../../Utils/urlHelper";
+import { GENDER_OPTIONS, EMPLOYMENT_STATUS_OPTIONS } from "../../../Helpers/select2SingleOptions";
 
 function formatDate(dateString) {
     if (!dateString) {
@@ -152,12 +153,14 @@ export default function ResponsableFamilleSondageShow({
         (classe?.nom ? `Classe ${classe.nom}` : "Votre reponse reste anonyme.");
     const participationDate = survey?.dateParticipation || null;
 
+    // Genre: mapper M/F vers Femmes/Hommes pour compatibilité sondage
     const genreOptions = [
         { value: "", label: "Non renseigne" },
         { value: "Femmes", label: "Femmes" },
         { value: "Hommes", label: "Hommes" },
     ];
 
+    // Situation socio-pro: mapper valeurs helper vers format sondage
     const employmentStatusOptions = [
         { value: "", label: "Non renseignee" },
         { value: "Travailleurs", label: "Travailleurs" },
@@ -568,8 +571,12 @@ export default function ResponsableFamilleSondageShow({
                                 {question.type === "rating" ? (
                                     <div className="mt-5 flex flex-wrap gap-3">
                                         {(question.options || []).map((option, optionIndex) => {
+                                            const selectedValue = answers[question.id];
+                                            const selectedIndex = selectedValue !== undefined
+                                                ? (question.options || []).indexOf(selectedValue)
+                                                : -1;
                                             const isActive =
-                                                answers[question.id] === option;
+                                                selectedIndex !== -1 && optionIndex <= selectedIndex;
 
                                             return (
                                                 <button

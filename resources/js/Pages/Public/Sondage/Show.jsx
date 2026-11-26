@@ -7,10 +7,9 @@ export default function PublicSondageShow(props) {
     return (
         <ResponsableFamilleSondageShow
             {...props}
-            publicMode
             backHref={withBasePath("", "/")}
             headerTitle="Repondre au sondage"
-            headerSubtitle="Acces public sans connexion. Votre participation reste anonyme."
+            headerSubtitle="Vous etes connecte. Votre participation est liee a votre compte."
             badgeLabel="Lien public"
             submitUrl={
                 publicToken

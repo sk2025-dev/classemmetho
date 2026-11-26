@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
 use App\Models\ClassTransferRequest;
 use App\Models\Priere;
+use App\Models\PrayerMessageRead;
 use App\Models\Sondage;
 use App\Models\SondageView;
 use Illuminate\Support\Facades\Auth;
@@ -52,6 +53,36 @@ class DashboardController extends Controller
         }
 
 
+        // Unread prayer messages for pastor: prayers addressed to pastors that are unread
+        $unreadPrayerCount = 0;
+        $unreadCommentCount = 0;
+
+        $receivedPrayers = \App\Support\PriereTargeting::filterVisibleForUser(
+            \App\Models\Priere::query()->with('requester')->where('user_id', '!=', $user->id)->get(),
+            $user
+        );
+        $unreadPrayerCount = \App\Models\PrayerMessageRead::where('user_id', $user->id)
+            ->where('is_read', false)
+            ->whereNull('comment_id')
+            ->whereIn('priere_id', collect($receivedPrayers)->pluck('id'))
+            ->count();
+
+        $userPrayerIds = \App\Models\Priere::query()
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhereJsonContains('destinataires_data', ['user_id' => $user->id])
+                  ->orWhereJsonContains('commentaires_data', ['actor_id' => $user->id]);
+            })
+            ->pluck('id');
+
+        $unreadCommentCount = \App\Models\PrayerMessageRead::where('user_id', $user->id)
+            ->where('is_read', false)
+            ->whereNotNull('comment_id')
+            ->whereIn('priere_id', $userPrayerIds)
+            ->count();
+
+        $unreadPrayerMessagesCount = $unreadPrayerCount + $unreadCommentCount;
+
         return Inertia::render('Pasteur/Dashboard', [
             'role' => $user->role,
             'pendingLiturgieCount' => ActeLiturgique::query()
@@ -66,9 +97,8 @@ class DashboardController extends Controller
                         ->select('sondage_id'),
                 )
                 ->count(),
-            'prayerBadgeCount' => Priere::query()
-                ->where('statut', 'Nouvelle')
-                ->count(),
+            'prayerBadgeCount' => $unreadPrayerMessagesCount,
+            'unreadPrayerMessagesCount' => $unreadPrayerMessagesCount,
             'pendingExternalTransfersCount' => ClassTransferRequest::where('statut', 'EN_ATTENTE_PASTEUR')
                 ->where('mode_transfert', 'external')
                 ->count(),

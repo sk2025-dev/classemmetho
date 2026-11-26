@@ -568,8 +568,12 @@ export default function MembreFamilleSondageShow({
                                 {question.type === "rating" ? (
                                     <div className="mt-5 flex flex-wrap gap-3">
                                         {(question.options || []).map((option, optionIndex) => {
+                                            const selectedValue = answers[question.id];
+                                            const selectedIndex = selectedValue !== undefined
+                                                ? (question.options || []).indexOf(selectedValue)
+                                                : -1;
                                             const isActive =
-                                                answers[question.id] === option;
+                                                selectedIndex !== -1 && optionIndex <= selectedIndex;
 
                                             return (
                                                 <button

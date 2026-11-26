@@ -20,7 +20,9 @@ import {
     GENDER_OPTIONS,
     MARITAL_STATUS_OPTIONS,
     RELATION_OPTIONS,
+    getRelationsByGender,
 } from "../../Helpers/select2SingleOptions";
+import { validateBusinessRules, validateFamilyForm } from "../../Helpers/validationRules";
 import {
     Home,
     User,
@@ -225,6 +227,7 @@ const MultiSelectDropdown = ({
 // --- Main Component ---
 export default function RegisterFamille({
     labels = ["Famille", "Responsable", "Membres", "Vérification"],
+    forbiddenFonctionIds = [],
 }) {
     const { auth, classId } = usePage().props;
 
@@ -831,6 +834,13 @@ export default function RegisterFamille({
 
         if (!consentement) {
             showWarning("Veuillez accepter le consentement.");
+            return;
+        }
+
+        // Validation métier pour le responsable et tous les membres
+        const businessErrors = validateFamilyForm({ responsable, membres });
+        if (Object.keys(businessErrors).length > 0) {
+            showError(Object.values(businessErrors).join("\n"), 8000);
             return;
         }
 
@@ -1470,8 +1480,9 @@ export default function RegisterFamille({
                                             lienParente: e.target.value,
                                         })
                                     }
-                                    options={RELATION_OPTIONS}
-                                    placeholder="Sélectionner un lien de parenté"
+                                    options={responsable.genre ? getRelationsByGender(responsable.genre) : []}
+                                    placeholder={responsable.genre ? "Sélectionner un lien de parenté..." : "Choisir d'abord le genre"}
+                                    disabled={!responsable.genre}
                                 />
                             </FormField>
                         </div>
@@ -1563,6 +1574,7 @@ export default function RegisterFamille({
                                     }}
                                     options={churchRoles}
                                     placeholder="Sélectionner des fonctions..."
+                                    excludedFunctionIds={forbiddenFonctionIds}
                                     excludedFunctions={[
                                         "Marqueur de présence",
                                         "Président des conducteurs",
@@ -2295,8 +2307,9 @@ export default function RegisterFamille({
                                                     relation: e.target.value,
                                                 })
                                             }
-                                            options={RELATION_OPTIONS}
-                                            placeholder="Sélectionner un lien de parenté"
+                                            options={membreTemp.genre ? getRelationsByGender(membreTemp.genre) : []}
+                                            placeholder={membreTemp.genre ? "Sélectionner un lien de parenté..." : "Choisir d'abord le genre"}
+                                            disabled={!membreTemp.genre}
                                         />
                                         {errors["membre.relation"] && (
                                             <p className="text-red-500 text-xs mt-1">

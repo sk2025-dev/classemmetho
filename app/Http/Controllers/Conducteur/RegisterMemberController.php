@@ -10,6 +10,7 @@ use App\Models\Classe;
 use App\Models\Fonction;
 use App\Mail\SendCredentials;
 use App\Traits\GeneratesIdentifier;
+use App\Helpers\PhoneHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
+use Illuminate\Validation\ValidationException;
 
 class RegisterMemberController extends Controller
 {
@@ -33,10 +35,13 @@ class RegisterMemberController extends Controller
             abort(403, 'Accès non autorisé');
         }
 
+        $forbiddenFonctionIds = Fonction::forbiddenForAssignation()->pluck('id')->toArray();
+
         return Inertia::render('Conducteur/create_member', [
             'className' => $user->getManagedClasses()->first()?->nom ?? 'Classe non définie',
             'classe_id' => $user->classe_id,
             'auth' => $user,
+            'forbiddenFonctionIds' => $forbiddenFonctionIds,
         ]);
     }
 
@@ -51,88 +56,92 @@ class RegisterMemberController extends Controller
             // 1. VALIDER LES DONNÉES - Structure imbriquée famille/responsable/membres
             $validated = $request->validate([
                 // Famille
-                'famille.nom' => 'required|string|max:255',
-                'famille.adresse' => 'nullable|string|max:1000',
-                'famille.quartier' => 'nullable|string|max:255',
-                'famille.ville' => 'nullable|string|max:255',
-                'famille.classe_id' => 'nullable|exists:classes,id',
-                'famille.telephone' => 'nullable|string|max:20',
+                'famille.nom' => ['required', 'string', 'min:2', 'max:50', 'regex:/^[\p{L}\s\'-]+$/u'],
+                'famille.adresse' => ['nullable', 'string', 'max:1000'],
+                'famille.quartier' => ['nullable', 'string', 'max:255'],
+                'famille.ville' => ['nullable', 'string', 'max:255'],
+                'famille.classe_id' => ['nullable', 'exists:classes,id'],
+                'famille.telephone' => ['nullable', 'string', 'max:20', 'regex:/^(\+|00)?[0-9]{8,15}$/'],
 
                 // Responsable
-                'responsable.nom' => 'required|string|max:255',
-                'responsable.prenom' => 'required|string|max:255',
-                'responsable.email' => 'required|email|unique:users,email',
-                'responsable.tel' => 'nullable|string|max:20',
-                'responsable.telephone2' => 'nullable|string|max:20',
-                'responsable.dateNaissance' => 'nullable|date|before_or_equal:today',
-                'responsable.genre' => 'nullable|in:M,F,Masculin,Féminin',
-                'responsable.profession' => 'nullable|string|max:255',
-                'responsable.employment_status' => 'nullable|string|in:TRAVAILLEUR,RETRAITE,ETUDIANT,SANS_EMPLOI',
-                'responsable.fonction_professionnelle' => 'nullable|string|max:255',
-                'responsable.fonction_ids' => 'nullable|array|max:10',
+                'responsable.nom' => ['required', 'string', 'min:2', 'max:50', 'regex:/^[\p{L}\s\'-]+$/u'],
+                'responsable.prenom' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[\p{L}\s\'-]+$/u'],
+                'responsable.email' => ['required', 'email:rfc', 'unique:users,email'],
+                'responsable.tel' => ['nullable', 'string', 'max:20', 'regex:/^(\+|00)?[0-9]{8,15}$/'],
+                'responsable.telephone2' => ['nullable', 'string', 'max:20', 'regex:/^(\+|00)?[0-9]{8,15}$/'],
+                'responsable.dateNaissance' => ['nullable', 'date', 'before_or_equal:today'],
+                'responsable.genre' => ['required', 'in:M,F'],
+                'responsable.lieuNaissance' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'responsable.numeroCni' => ['nullable', 'string', 'max:50', 'regex:/^[A-Z0-9\s-]{6,20}$/i'],
+                'responsable.profession' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'responsable.employment_status' => ['nullable', 'in:TRAVAILLEUR,ETUDIANT,RETRAITE,SANS_EMPLOI'],
+                'responsable.fonction_professionnelle' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'responsable.fonction_ids' => ['nullable', 'array', 'max:10'],
                 'responsable.fonction_ids.*' => ['integer', 'exists:fonctions,id', function ($attribute, $value, $fail) {
                     if (Fonction::isForbidden($value)) {
                         $fail('Vous n\'êtes pas autorisé à accorder la fonction « ' . Fonction::getForbiddenName($value) . ' ».');
                     }
                 }],
-                'responsable.adresse' => 'nullable|string|max:1000',
-                'responsable.ville_id' => 'nullable|exists:villes,id',
-                'responsable.statutMarital' => 'nullable|string|max:255',
-                'responsable.dateMariage' => 'nullable|date|before_or_equal:today',
-                'responsable.lieuMariage' => 'nullable|string|max:255',
-                'responsable.dateDivorce' => 'nullable|date|before_or_equal:today',
-                'responsable.lieuDivorce' => 'nullable|string|max:255',
-                'responsable.dateDeces' => 'nullable|date|before_or_equal:today',
-                'responsable.lieuDeces' => 'nullable|string|max:255',
-                'responsable.baptise' => 'nullable|in:true,false,1,0',
-                'responsable.dateBapteme' => 'nullable|date|before_or_equal:today',
-                'responsable.lieuBapteme' => 'nullable|string|max:255',
-                'responsable.premiereCommunion' => 'nullable|in:true,false,1,0',
-                'responsable.datePremiereCommunion' => 'nullable|date|before_or_equal:today',
-                'responsable.lieuPremiereCommunion' => 'nullable|string|max:255',
-                'responsable.marieReligieusement' => 'nullable|in:true,false,1,0',
-                'responsable.dateMariageReligieux' => 'nullable|date|before_or_equal:today',
-                'responsable.lieuMariageReligieux' => 'nullable|string|max:255',
-                'responsable.photo' => 'nullable',
+                'responsable.adresse' => ['nullable', 'string', 'max:1000'],
+                'responsable.ville_id' => ['nullable', 'exists:villes,id'],
+                'responsable.statutMarital' => ['nullable', 'string', 'max:50'],
+                'responsable.dateMariage' => ['nullable', 'date', 'before_or_equal:today'],
+                'responsable.lieuMariage' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'responsable.dateDivorce' => ['nullable', 'date', 'before_or_equal:today'],
+                'responsable.lieuDivorce' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'responsable.dateDeces' => ['nullable', 'date', 'before_or_equal:today'],
+                'responsable.lieuDeces' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'responsable.baptise' => ['nullable', 'in:true,false,1,0'],
+                'responsable.dateBapteme' => ['nullable', 'date', 'before_or_equal:today', 'required_if:responsable.baptise,1'],
+                'responsable.lieuBapteme' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u', 'required_if:responsable.baptise,1'],
+                'responsable.premiereCommunion' => ['nullable', 'in:true,false,1,0'],
+                'responsable.datePremiereCommunion' => ['nullable', 'date', 'before_or_equal:today', 'required_if:responsable.premiereCommunion,1'],
+                'responsable.lieuPremiereCommunion' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u', 'required_if:responsable.premiereCommunion,1'],
+                'responsable.marieReligieusement' => ['nullable', 'in:true,false,1,0'],
+                'responsable.dateMariageReligieux' => ['nullable', 'date', 'before_or_equal:today', 'required_if:responsable.marieReligieusement,1'],
+                'responsable.lieuMariageReligieux' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u', 'required_if:responsable.marieReligieusement,1'],
+                'responsable.photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:5120'],
 
                 // Membres (tableau)
-                'membres' => 'nullable|array',
-                'membres.*.nom' => 'required|string|max:255',
-                'membres.*.prenom' => 'required|string|max:255',
-                'membres.*.email' => 'nullable|email',
-                'membres.*.telephone' => 'nullable|string|max:20',
-                'membres.*.relation' => 'nullable|string|max:255',
-                'membres.*.genre' => 'nullable|in:M,F,Masculin,Féminin',
-                'membres.*.dateNaissance' => 'nullable|date|before_or_equal:today',
-                'membres.*.statutMarital' => 'nullable|string|max:255',
-                'membres.*.dateMariage' => 'nullable|date|before_or_equal:today',
-                'membres.*.lieuMariage' => 'nullable|string|max:255',
-                'membres.*.dateDivorce' => 'nullable|date|before_or_equal:today',
-                'membres.*.lieuDivorce' => 'nullable|string|max:255',
-                'membres.*.dateDeces' => 'nullable|date|before_or_equal:today',
-                'membres.*.lieuDeces' => 'nullable|string|max:255',
-                'membres.*.baptise' => 'nullable|in:true,false,1,0',
-                'membres.*.dateBapteme' => 'nullable|date|before_or_equal:today',
-                'membres.*.lieuBapteme' => 'nullable|string|max:255',
-                'membres.*.premiereCommunion' => 'nullable|in:true,false,1,0',
-                'membres.*.datePremiereCommunion' => 'nullable|date|before_or_equal:today',
-                'membres.*.lieuPremiereCommunion' => 'nullable|string|max:255',
-                'membres.*.marieReligieusement' => 'nullable|in:true,false,1,0',
-                'membres.*.dateMariageReligieux' => 'nullable|date|before_or_equal:today',
-                'membres.*.lieuMariageReligieux' => 'nullable|string|max:255',
-                'membres.*.fonction' => 'nullable|string|max:255',
-                'membres.*.fonction_ids' => 'nullable|array|max:10',
+                'membres' => ['nullable', 'array'],
+                'membres.*.nom' => ['required', 'string', 'min:2', 'max:50', 'regex:/^[\p{L}\s\'-]+$/u'],
+                'membres.*.prenom' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[\p{L}\s\'-]+$/u'],
+                'membres.*.email' => ['nullable', 'email:rfc', 'unique:users,email'],
+                'membres.*.telephone' => ['nullable', 'string', 'max:20', 'regex:/^(\+|00)?[0-9]{8,15}$/'],
+                'membres.*.relation' => ['nullable', 'string', 'max:100'],
+                'membres.*.genre' => ['required', 'in:M,F'],
+                'membres.*.dateNaissance' => ['nullable', 'date', 'before_or_equal:today'],
+                'membres.*.lieuNaissance' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'membres.*.numeroCni' => ['nullable', 'string', 'max:50', 'regex:/^[A-Z0-9\s-]{6,20}$/i'],
+                'membres.*.statutMarital' => ['nullable', 'string', 'max:50'],
+                'membres.*.dateMariage' => ['nullable', 'date', 'before_or_equal:today'],
+                'membres.*.lieuMariage' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'membres.*.dateDivorce' => ['nullable', 'date', 'before_or_equal:today'],
+                'membres.*.lieuDivorce' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'membres.*.dateDeces' => ['nullable', 'date', 'before_or_equal:today'],
+                'membres.*.lieuDeces' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'membres.*.baptise' => ['nullable', 'in:true,false,1,0'],
+                'membres.*.dateBapteme' => ['nullable', 'date', 'before_or_equal:today', 'required_if:membres.*.baptise,1'],
+                'membres.*.lieuBapteme' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u', 'required_if:membres.*.baptise,1'],
+                'membres.*.premiereCommunion' => ['nullable', 'in:true,false,1,0'],
+                'membres.*.datePremiereCommunion' => ['nullable', 'date', 'before_or_equal:today', 'required_if:membres.*.premiereCommunion,1'],
+                'membres.*.lieuPremiereCommunion' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u', 'required_if:membres.*.premiereCommunion,1'],
+                'membres.*.marieReligieusement' => ['nullable', 'in:true,false,1,0'],
+                'membres.*.dateMariageReligieux' => ['nullable', 'date', 'before_or_equal:today', 'required_if:membres.*.marieReligieusement,1'],
+                'membres.*.lieuMariageReligieux' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u', 'required_if:membres.*.marieReligieusement,1'],
+                'membres.*.fonction' => ['nullable', 'string', 'max:255'],
+                'membres.*.fonction_ids' => ['nullable', 'array', 'max:10'],
                 'membres.*.fonction_ids.*' => ['integer', 'exists:fonctions,id', function ($attribute, $value, $fail) {
                     if (Fonction::isForbidden($value)) {
                         $fail('Vous n\'êtes pas autorisé à accorder la fonction « ' . Fonction::getForbiddenName($value) . ' ».');
                     }
                 }],
-                'membres.*.profession' => 'nullable|string|max:255',
-                'membres.*.employment_status' => 'nullable|string|in:TRAVAILLEUR,RETRAITE,ETUDIANT,SANS_EMPLOI',
-                'membres.*.photo' => 'nullable',
+                'membres.*.profession' => ['nullable', 'string', 'max:100', 'regex:/^[\p{L}\p{N}\s\'-]+$/u'],
+                'membres.*.employment_status' => ['nullable', 'in:TRAVAILLEUR,ETUDIANT,RETRAITE,SANS_EMPLOI'],
+                'membres.*.photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:5120'],
 
-                'type' => 'nullable|string',
-                'consentement' => 'nullable',
+                'type' => ['nullable', 'string'],
+                'consentement' => ['nullable'],
             ]);
 
             // 2. VÉRIFIER QUE LE CONDUCTEUR EXISTE
@@ -383,6 +392,82 @@ class RegisterMemberController extends Controller
                 'message' => 'Une erreur est survenue lors de l\'enregistrement.',
                 'error' => $e->getMessage(),
             ], 500);
+        }
+    }
+
+    /**
+     * Validations métier : cohérence genre/relation, dates sacrements
+     * Appliqué aux données du responsable et de chaque membre
+     */
+    private function validateBusinessRules(array $validated): void
+    {
+        // Valider le responsable
+        if (isset($validated['responsable'])) {
+            $this->validatePersonRules($validated['responsable'], 'responsable');
+        }
+
+        // Valider chaque membre
+        if (isset($validated['membres']) && is_array($validated['membres'])) {
+            foreach ($validated['membres'] as $index => $membre) {
+                try {
+                    $this->validatePersonRules($membre, "membres.{$index}");
+                } catch (ValidationException $e) {
+                    // Re-throw with prefix
+                    $prefixedErrors = [];
+                    foreach ($e->errors() as $field => $messages) {
+                        $prefixedErrors["membres.{$index}.{$field}"] = $messages;
+                    }
+                    throw ValidationException::withMessages($prefixedErrors);
+                }
+            }
+        }
+    }
+
+    /**
+     * Validations pour une personne (responsable ou membre)
+     */
+    private function validatePersonRules(array $data, string $prefix): void
+    {
+        $errors = [];
+
+        // 1. Cohérence genre ↔ relation
+        $genre = $data['genre'] ?? $data['responsable.genre'] ?? $data['genre'] ?? null;
+        $relation = $data['relation'] ?? $data['responsable.relation'] ?? $data['relation'] ?? null;
+
+        $masculineRelations = ['Père', 'Grand-père', 'Fils', 'Frère', 'Oncle', 'Cousin', 'Époux', 'Beau-père', 'Beau-fils', 'Tuteur', 'Neveu', 'Demi-frère', 'Petit-fils', 'Arrière-grand-père', 'Beau-frère', 'Gendre', 'Parrain'];
+        $feminineRelations = ['Mère', 'Grand-mère', 'Fille', 'Sœur', 'Tante', 'Cousine', 'Épouse', 'Belle-mère', 'Belle-fille', 'Tutrice', 'Nièce', 'Demi-sœur', 'Petite-fille', 'Arrière-grand-mère', 'Belle-sœur', 'Marraine'];
+
+        if ($genre === 'M' && $relation && in_array($relation, $feminineRelations, true)) {
+            $errors[$prefix . '.relation'] = "La relation « {$relation} » est incompatible avec le genre Masculin.";
+        } elseif ($genre === 'F' && $relation && in_array($relation, $masculineRelations, true)) {
+            $errors[$prefix . '.relation'] = "La relation « {$relation} » est incompatible avec le genre Féminin.";
+        }
+
+        // 2. Cohérence dates sacrements : baptême <= première communion <= mariage religieux
+        $dateBapteme = $data['dateBapteme'] ?? $data['date_bapteme'] ?? null;
+        $datePremiereCommunion = $data['datePremiereCommunion'] ?? $data['date_premiere_communion'] ?? null;
+        $dateMariageReligieux = $data['dateMariageReligieux'] ?? $data['date_mariage_religieux'] ?? null;
+
+        if ($dateBapteme && $datePremiereCommunion && $dateBapteme > $datePremiereCommunion) {
+            $errors[$prefix . '.datePremiereCommunion'] = 'La date de la première communion doit être postérieure ou égale à la date du baptême.';
+        }
+
+        // 3. Date baptême <= date naissance
+        $dateNaissance = $data['dateNaissance'] ?? $data['date_naissance'] ?? null;
+        if ($dateBapteme && $dateNaissance && $dateBapteme < $dateNaissance) {
+            $errors[$prefix . '.dateBapteme'] = 'La date du baptême ne peut pas être antérieure à la date de naissance.';
+        }
+
+        if ($datePremiereCommunion && $dateNaissance && $datePremiereCommunion < $dateNaissance) {
+            $errors[$prefix . '.datePremiereCommunion'] = 'La date de la première communion ne peut pas être antérieure à la date de naissance.';
+        }
+
+        if ($dateMariageReligieux && $dateNaissance && $dateMariageReligieux < $dateNaissance) {
+            $errors[$prefix . '.dateMariageReligieux'] = 'La date du mariage religieux ne peut pas être antérieure à la date de naissance.';
+        }
+
+        if (!empty($errors)) {
+            throw ValidationException::withMessages($errors);
         }
     }
 

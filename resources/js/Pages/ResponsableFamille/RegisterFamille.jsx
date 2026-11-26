@@ -25,6 +25,7 @@ import {
     buildClasseOptions,
     buildVilleOptions,
 } from "../../Helpers/select2SingleOptions";
+import { validateFamilyForm } from "../../Helpers/validationRules";
 import {
     Home,
     User,
@@ -968,6 +969,13 @@ export default function RegisterFamille({
             return;
         }
 
+        // Validation métier pour le responsable et tous les membres
+        const businessErrors = validateFamilyForm({ responsable, membres: membresList });
+        if (Object.keys(businessErrors).length > 0) {
+            showError(Object.values(businessErrors).join("\n"), 8000);
+            return;
+        }
+
         setLoading(true);
 
         const formData = new FormData(); /*  */
@@ -1719,6 +1727,7 @@ export default function RegisterFamille({
                                     }}
                                     options={churchRoles}
                                     placeholder="Sélectionner des fonctions..."
+                                    excludedFunctionIds={forbiddenFonctionIds}
                                     excludedFunctions={[
                                         "Marqueur de présence",
                                         "Président des conducteurs",
@@ -2418,6 +2427,7 @@ export default function RegisterFamille({
                                                 }}
                                                 options={churchRoles}
                                                 placeholder="Sélectionner des fonctions..."
+                                                excludedFunctionIds={forbiddenFonctionIds}
                                                 excludedFunctions={[
                                                     "Marqueur de présence",
                                                     "Président des conducteurs",

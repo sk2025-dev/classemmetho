@@ -65,7 +65,7 @@ class InscriptionsController extends Controller
                         'nom' => $member->nom,
                         'prenom' => $member->prenom,
                         'email' => $member->email,
-                        'telephone' => $member->telephone,
+                        'telephone' => $member->telephone ?? $member->telephone2,
                         'code_famille' => $family->code_famille,
                         'code_membre' => $member->code_membre,
                         'genre' => $member->genre,
@@ -91,6 +91,7 @@ class InscriptionsController extends Controller
                 'family' => $familyData,
                 'members' => $members,
                 'familyStats' => $familyStats,
+                'currentUserClasse' => $user->classe?->nom ?? null,
             ]);
         } catch (\Exception $e) {
             Log::error('Error in MembreFamille/Inscriptions: ' . $e->getMessage() . '\n' . $e->getTraceAsString());

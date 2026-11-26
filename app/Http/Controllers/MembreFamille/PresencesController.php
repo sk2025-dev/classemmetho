@@ -5,6 +5,7 @@ namespace App\Http\Controllers\MembreFamille;
 use App\Http\Controllers\Controller;
 use App\Models\Presence;
 use App\Models\SpecialEvent;
+use App\Models\Fonction;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -15,7 +16,9 @@ class PresencesController extends Controller
     public function index(): Response
     {
         $user = Auth::user();
-        $user->loadMissing('classe.conducteur');
+        $user->loadMissing('classe.conducteur', 'fonction', 'fonctions');
+
+        $isPresenceMarker = $this->isPresenceMarker($user);
 
         $historique = Presence::query()
             ->where('membre_famille_id', $user->id)
@@ -119,9 +122,10 @@ class PresencesController extends Controller
         }
 
         return Inertia::render('MembreFamille/Presences/Index', [
-            'membre'    => $membre,
-            'historique' => $historique,
-            'activites'  => $activites,
+            'membre'           => $membre,
+            'historique'       => $historique,
+            'activites'        => $activites,
+            'isPresenceMarker' => $isPresenceMarker,
         ]);
     }
 
@@ -161,5 +165,38 @@ class PresencesController extends Controller
         }
 
         return $date->toDateTimeString();
+    }
+
+    private function isPresenceMarker($user): bool
+    {
+        $fonctionNom = $this->normalizeLabel((string) ($user->fonction?->nom ?? ''));
+        $normalizedMultiFonctions = $user->fonctions->map(function ($f) {
+            return $this->normalizeLabel((string) $f->nom);
+        })->toArray();
+
+        return in_array($fonctionNom, ['marqueur de presence', 'marqueur presence'], true)
+            || in_array('marqueur de presence', $normalizedMultiFonctions, true)
+            || in_array('marqueur presence', $normalizedMultiFonctions, true);
+    }
+
+    private function normalizeLabel(string $value): string
+    {
+        $normalized = mb_strtolower(trim($value));
+
+        return strtr($normalized, [
+            'é' => 'e',
+            'è' => 'e',
+            'ê' => 'e',
+            'ë' => 'e',
+            'à' => 'a',
+            'â' => 'a',
+            'ù' => 'u',
+            'û' => 'u',
+            'î' => 'i',
+            'ï' => 'i',
+            'ô' => 'o',
+            'ö' => 'o',
+            'ç' => 'c',
+        ]);
     }
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import PresenceSelfScan from "../../../Components/PresenceSelfScan";
+import { withBasePath } from "../../../Utils/urlHelper";
 
 const STATUT_CONFIG = {
     present: {
@@ -196,7 +197,7 @@ function ActiviteRow({ titre, date_debut, date_fin, heure, lieu, statut }) {
 }
 
 // ─── Composant principal ─────────────────────────────────────────────────────
-export default function MembreFamilleView({ membre = {}, historique = [], activites = [] }) {
+export default function MembreFamilleView({ membre = {}, historique = [], activites = [], isPresenceMarker = false }) {
     const [showAll, setShowAll] = useState(false);
     const [activeTab, setActiveTab] = useState("presences");
     const [activiteFilter, setActiviteFilter] = useState("a_venir");
@@ -260,49 +261,92 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
             }}
         >
             {/* Topbar */}
-            <div style={{ padding: "14px 24px 0" }}>
-                <div
-                    style={{
-                        fontSize: 11,
-                        opacity: 0.5,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.1em",
-                        marginBottom: 10,
-                    }}
-                >
-                    Vue membre de famille
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div
+                style={{
+                    background: "rgba(0,0,0,0.2)",
+                    padding: "14px 24px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 12,
+                    borderBottom: "1px solid rgba(255,255,255,0.08)",
+                }}
+            >
+                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                     <button
                         style={{
-                            background: "none",
-                            border: "none",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            background: "rgba(255,255,255,0.14)",
+                            border: "1px solid rgba(255,255,255,0.24)",
                             color: "white",
-                            fontSize: 15,
-                            cursor: "pointer",
-                            opacity: 0.8,
+                            borderRadius: 10,
+                            padding: "9px 14px",
+                            fontSize: 13,
+                            fontWeight: 600,
+                            textDecoration: "none",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
                         }}
                         onClick={() => window.history.back()}
                     >
-                        ‹ Retour
+                        <span aria-hidden="true">←</span>
+                        <span>Retour</span>
                     </button>
-                    <div style={{ fontSize: 26, fontWeight: 700 }}>
-                        Mes présences
+                    <div>
+                        <div
+                            style={{
+                                fontSize: 11,
+                                opacity: 0.6,
+                                textTransform: "uppercase",
+                                letterSpacing: "0.08em",
+                            }}
+                        >
+                            Classe : {membre.classe}
+                        </div>
+                        <div style={{ fontSize: 20, fontWeight: 600 }}>
+                            Gestion des présences
+                        </div>
                     </div>
-                    <span
-                        style={{
-                            background: "rgba(255,255,255,0.15)",
-                            color: "white",
-                            borderRadius: 20,
-                            padding: "4px 16px",
-                            fontSize: 13,
-                        }}
-                    >
-                        Mon historique personnel
-                    </span>
                 </div>
-                <div style={{ marginTop: 14 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <PresenceSelfScan />
+                    {isPresenceMarker ? (
+                        <a
+                            href={withBasePath("", "/membre-famille/presences/marquage")}
+                            style={{
+                                background: "#c6a800",
+                                border: "1px solid #c6a800",
+                                color: "white",
+                                borderRadius: 10,
+                                padding: "8px 14px",
+                                fontSize: 12,
+                                fontWeight: 700,
+                                textDecoration: "none",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 6,
+                            }}
+                        >
+                            Marquer les présences
+                        </a>
+                    ) : (
+                        <div
+                            style={{
+                                background: "rgba(255,255,255,0.12)",
+                                border: "1px solid rgba(255,255,255,0.25)",
+                                color: "white",
+                                borderRadius: 10,
+                                padding: "8px 12px",
+                                fontSize: 12,
+                                fontWeight: 600,
+                            }}
+                        >
+                            Pointage reserve au marqueur de présence
+                        </div>
+                    )}
                 </div>
             </div>
 

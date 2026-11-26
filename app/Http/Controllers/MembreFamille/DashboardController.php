@@ -5,6 +5,7 @@ namespace App\Http\Controllers\MembreFamille;
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
 use App\Models\Priere;
+use App\Models\PrayerMessageRead;
 use App\Services\SondageService;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -18,7 +19,7 @@ class DashboardController extends Controller
     public function index()
     {
         $user = Auth::user();
-        $user->loadMissing('family', 'classe', 'fonction');
+        $user->loadMissing('family', 'classe', 'fonction', 'fonctions');
         $isClassTresorier = in_array(
             mb_strtolower(trim((string) ($user->fonction?->nom ?? ''))),
             ['trésorier', 'tresorier'],
@@ -42,11 +43,25 @@ class DashboardController extends Controller
                 'ç' => 'c',
             ],
         );
+        // Vérifier aussi les fonctions multiples (pivot table)
+        $normalizedMultiFonctions = $user->fonctions->map(function ($f) {
+            return strtr(
+                mb_strtolower(trim((string) $f->nom)),
+                [
+                    'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+                    'à' => 'a', 'â' => 'a', 'ù' => 'u', 'û' => 'u',
+                    'î' => 'i', 'ï' => 'i', 'ô' => 'o', 'ö' => 'o', 'ç' => 'c',
+                ]
+            );
+        })->toArray();
         $isClassPresenceMarker = in_array(
             $normalizedFonction,
             ['marqueur de presence', 'marqueur presence'],
-            true,
-        );
+            true
+        ) || in_array('marqueur de presence', $normalizedMultiFonctions, true) || in_array('marqueur presence', $normalizedMultiFonctions, true);
+
+        // Trésorier : vérifier aussi les fonctions multiples (pivot)
+        $isClassTresorier = $isClassTresorier || in_array('trésorier', $normalizedMultiFonctions, true) || in_array('tresorier', $normalizedMultiFonctions, true);
         $surveyBadgeCount = $user
             ? $this->sondageService
             ->getVisibleSondagesForUser($user)
@@ -65,12 +80,46 @@ class DashboardController extends Controller
             ->count()
             : 0;
 
+        $unreadPrayerCount = 0;
+        $unreadCommentCount = 0;
+        if ($user) {
+            // Unread prayers: user is recipient (not author) and prayer is visible to them
+            $receivedPrayers = \App\Support\PriereTargeting::filterVisibleForUser(
+                \App\Models\Priere::query()->with('requester')->where('user_id', '!=', $user->id)->get(),
+                $user
+            );
+            $unreadPrayerCount = \App\Models\PrayerMessageRead::where('user_id', $user->id)
+                ->where('is_read', false)
+                ->whereNull('comment_id') // Only direct prayer messages, not comments
+                ->whereIn('priere_id', collect($receivedPrayers)->pluck('id'))
+                ->count();
+
+            // Unread comments in threads where user participates
+            // Use JSON queries since destinataires_data and commentaires_data are JSON columns, not Eloquent relationships
+            $userPrayerIds = \App\Models\Priere::query()
+                ->where(function ($q) use ($user) {
+                    $q->where('user_id', $user->id)
+                      ->orWhereJsonContains('destinataires_data', ['user_id' => $user->id])
+                      ->orWhereJsonContains('commentaires_data', ['actor_id' => $user->id]);
+                })
+                ->pluck('id');
+
+            $unreadCommentCount = \App\Models\PrayerMessageRead::where('user_id', $user->id)
+                ->where('is_read', false)
+                ->whereNotNull('comment_id')
+                ->whereIn('priere_id', $userPrayerIds)
+                ->count();
+        }
+
+        $unreadPrayerMessagesCount = $unreadPrayerCount + $unreadCommentCount;
+
         return Inertia::render('MembreFamille/Dashboard', [
             'role' => $user->role,
             'isClassTresorier' => $isClassTresorier,
             'isClassPresenceMarker' => $isClassPresenceMarker,
             'surveyBadgeCount' => $surveyBadgeCount,
             'prayerBadgeCount' => $prayerBadgeCount,
+            'unreadPrayerMessagesCount' => $unreadPrayerMessagesCount,
             'familyName' => $user->family?->nom,
             'classeLabel' => $user->classe?->nom,
             'flashAnnouncements' => ActeLiturgique::query()

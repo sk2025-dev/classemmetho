@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
 use App\Models\Family;
 use App\Models\Priere;
+use App\Models\PrayerMessageRead;
 use App\Services\SondageService;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -78,15 +79,36 @@ class DashboardController extends Controller
             ->getVisibleSondagesForUser($user)
             ->filter(fn (array $survey) => ($survey['statut'] ?? null) === 'Actif' && !($survey['aDejaRepondu'] ?? false))
             ->count();
-        $prayerBadgeCount = Priere::query()
-            ->where('user_id', $user->id)
-            ->where(function ($query) {
-                $query->whereIn('statut', ['Transmise', 'En priere', 'Exaucement partage'])
-                    ->orWhereNotNull('vue_le')
-                    ->orWhereNotNull('prise_en_priere_le')
-                    ->orWhereNotNull('exaucee_le');
-            })
+
+        // Unread prayer messages: same logic as MembreFamille dashboard
+        $unreadPrayerCount = 0;
+        $unreadCommentCount = 0;
+        $receivedPrayers = \App\Support\PriereTargeting::filterVisibleForUser(
+            \App\Models\Priere::query()->with('requester')->where('user_id', '!=', $user->id)->get(),
+            $user
+        );
+        $unreadPrayerCount = \App\Models\PrayerMessageRead::where('user_id', $user->id)
+            ->where('is_read', false)
+            ->whereNull('comment_id')
+            ->whereIn('priere_id', collect($receivedPrayers)->pluck('id'))
             ->count();
+
+        $userPrayerIds = \App\Models\Priere::query()
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhereJsonContains('destinataires_data', ['user_id' => $user->id])
+                  ->orWhereJsonContains('commentaires_data', ['actor_id' => $user->id]);
+            })
+            ->pluck('id');
+
+        $unreadCommentCount = \App\Models\PrayerMessageRead::where('user_id', $user->id)
+            ->where('is_read', false)
+            ->whereNotNull('comment_id')
+            ->whereIn('priere_id', $userPrayerIds)
+            ->count();
+
+        $unreadPrayerMessagesCount = $unreadPrayerCount + $unreadCommentCount;
+        $prayerBadgeCount = $unreadPrayerMessagesCount; // backward compatibility
 
         return Inertia::render('ResponsableFamille/Dashboard', [
             'role' => $user->role,
@@ -96,6 +118,7 @@ class DashboardController extends Controller
             'flashInfoBadgeCount' => $flashInfoBadgeCount,
             'surveyBadgeCount' => $surveyBadgeCount,
             'prayerBadgeCount' => $prayerBadgeCount,
+            'unreadPrayerMessagesCount' => $unreadPrayerMessagesCount,
             'flashAnnouncements' => $this->buildFlashAnnouncements(),
         ]);
     }

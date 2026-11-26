@@ -4,6 +4,8 @@ namespace App\Http\Controllers\MembreFamille\Prieres;
 
 use App\Http\Controllers\Controller;
 use App\Models\Priere;
+use App\Models\PrayerMessageRead;
+use App\Models\User;
 use App\Support\PrierePresenter;
 use App\Support\PriereTargeting;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +35,11 @@ class PrieresController extends Controller
                     ->where('user_id', $user->id)
                     ->latest()
                     ->get()
-                    ->map(fn (Priere $request) => PrierePresenter::forOwner($request))
+                    ->map(function (Priere $request) use ($user) {
+                        $data = PrierePresenter::forOwner($request);
+                        $data['unreadMessagesCount'] = $request->unreadMessageCountForUser($user->id);
+                        return $data;
+                    })
                     ->values()
                 : [],
             'receivedPrayerRequests' => $user
@@ -46,7 +52,11 @@ class PrieresController extends Controller
                         ->values(),
                     $user,
                 )
-                    ->map(fn (Priere $request) => PrierePresenter::forRecipient($request, 'membre_famille'))
+                    ->map(function (Priere $request) use ($user) {
+                        $data = PrierePresenter::forRecipient($request, 'membre_famille');
+                        $data['unreadMessagesCount'] = $request->unreadMessageCountForUser($user->id);
+                        return $data;
+                    })
                     ->values()
                 : [],
         ]);
@@ -61,17 +71,19 @@ class PrieresController extends Controller
             'sujet' => ['required', 'string', 'max:40'],
             'demande' => ['required', 'string', 'max:5000'],
             'mode_identite' => ['required', 'in:anonymous,visible'],
-            'nom_affiche' => ['nullable', 'string', 'max:255'],
             'type_cible' => ['required', 'string'],
             'user_cible_id' => ['nullable', 'integer'],
         ]);
 
         $isAnonymous = $validated['mode_identite'] === 'anonymous';
-        $visibleName = $isAnonymous ? null : trim((string) ($validated['nom_affiche'] ?? ''));
 
+        // Si mode visible, utiliser le vrai nom de l'utilisateur connecté (non modifiable)
+        $visibleName = $isAnonymous ? null : trim((string) ($user->prenom ?? '') . ' ' . ($user->nom ?? ''));
+
+        // Si mode visible et pas de nom disponible, refuser
         if (!$isAnonymous && $visibleName === '') {
             return back()->withErrors([
-                'nom_affiche' => 'Le nom est requis lorsque vous choisissez de l afficher.',
+                'nom_affiche' => 'Votre profil ne contient pas de nom complet. Impossible d\'afficher votre nom.',
             ]);
         }
 
@@ -101,6 +113,9 @@ class PrieresController extends Controller
                 ['type_cible' => $validated['type_cible']],
             );
             $priere->save();
+
+            // Create PrayerMessageRead records for all destinataires (initial prayer message, comment_id = null)
+            $this->createInitialPrayerNotifications($priere);
         });
 
         return back()->with('success', 'Votre demande de priere a ete enregistree.');
@@ -124,6 +139,10 @@ class PrieresController extends Controller
             $this->markPrayerAsInPrayer($priere, $user);
         }
 
+        // Get the comment ID before adding the commentaire
+        $commentaires = $priere->commentaires();
+        $newCommentId = count($commentaires) + 1;
+
         $priere->addCommentaire(
             $user,
             trim($validated['temoignage']),
@@ -138,7 +157,121 @@ class PrieresController extends Controller
         );
         $priere->save();
 
+        // Create notification records for other participants in the thread
+        $this->createCommentNotifications($priere, $user, $commentaires, $validated['reply_to_comment_id'] ?? null);
+
         return back()->with('success', 'Votre commentaire a ete ajoute.');
+    }
+
+    /**
+     * Create notification records for users who should be notified of a new comment
+     */
+    private function createCommentNotifications(Priere $priere, \App\Models\User $actor, array $oldComments, ?int $replyToCommentId = null): void
+    {
+        $newCommentId = count($oldComments) + 1;
+
+        // Get all user IDs who are part of this prayer thread (author + destinataires + commenters)
+        $participantIds = $this->getPrayerThreadParticipants($priere);
+
+        // Remove the actor from the list (don't notify self)
+        $participantIds = array_diff($participantIds, [$actor->id]);
+
+        if (empty($participantIds)) {
+            return;
+        }
+
+        // Create a PrayerMessageRead record for each participant (unread)
+        $reads = [];
+        foreach ($participantIds as $userId) {
+            $reads[] = [
+                'user_id' => $userId,
+                'priere_id' => $priere->id,
+                'comment_id' => $newCommentId, // the new comment ID
+                'is_read' => false,
+                'read_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+
+        if (!empty($reads)) {
+            \App\Models\PrayerMessageRead::insert($reads);
+        }
+    }
+
+    /**
+     * Create PrayerMessageRead records for all destinataires when a prayer is created
+     * (initial message, not a comment, so comment_id = null)
+     */
+    private function createInitialPrayerNotifications(Priere $priere): void
+    {
+        $participantIds = $this->getPrayerThreadParticipants($priere);
+
+        // Remove the author (they don't need notification for their own prayer)
+        $participantIds = array_diff($participantIds, [$priere->user_id]);
+
+        if (empty($participantIds)) {
+            return;
+        }
+
+        $reads = [];
+        foreach ($participantIds as $userId) {
+            $reads[] = [
+                'user_id' => $userId,
+                'priere_id' => $priere->id,
+                'comment_id' => null, // initial prayer message
+                'is_read' => false,
+                'read_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+
+        if (!empty($reads)) {
+            \App\Models\PrayerMessageRead::insert($reads);
+        }
+    }
+
+    /**
+     * Get all user IDs who are participants in this prayer thread
+     * (author, destinataires, and commenters)
+     */
+    public function markAsRead(Request $request, Priere $priere): \Symfony\Component\HttpFoundation\Response
+    {
+        $user = $request->user();
+        abort_unless($user, 403);
+
+        // Verify user can access this prayer thread
+        abort_unless($this->canAccessReceivedPrayer($priere, $user), 403, 'Vous n\'etes pas autorise a acceder a cette priere.');
+
+        // Mark all messages as read for this user in this prayer thread
+        $priere->markMessagesAsReadForUser($user->id);
+
+        return response()->json(['success' => true]);
+    }
+
+    private function getPrayerThreadParticipants(Priere $priere): array
+    {
+        $ids = [];
+
+        // Add the author
+        $ids[] = $priere->user_id;
+
+        // Add destinataires
+        foreach ($priere->destinataires() as $dest) {
+            if (!empty($dest['user_id'])) {
+                $ids[] = $dest['user_id'];
+            }
+        }
+
+        // Add commenters
+        foreach ($priere->commentaires() as $comment) {
+            if (!empty($comment['actor_id'])) {
+                $ids[] = $comment['actor_id'];
+            }
+        }
+
+        return array_unique($ids);
     }
 
     public function updateStatus(Request $request, Priere $priere): RedirectResponse
@@ -206,8 +339,13 @@ class PrieresController extends Controller
 
     private function canAccessReceivedPrayer(Priere $priere, $user): bool
     {
-        return (int) $priere->user_id !== (int) $user->id
-            && PriereTargeting::filterVisibleForUser(collect([$priere]), $user)->isNotEmpty();
+        // L'auteur peut toujours accéder à sa propre prière
+        if ((int) $priere->user_id === (int) $user->id) {
+            return true;
+        }
+
+        // Les autres peuvent accéder si la prière leur est visible (destinataires, commentateurs, etc.)
+        return PriereTargeting::filterVisibleForUser(collect([$priere]), $user)->isNotEmpty();
     }
 
     private function markPrayerAsInPrayer(Priere $priere, $user, string $status = 'En priere'): void

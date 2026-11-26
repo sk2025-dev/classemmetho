@@ -478,7 +478,7 @@ class SondageController extends Controller
             'description' => ['nullable', 'string'],
             'objectif' => ['nullable', 'string'],
             'audience' => ['required', 'string', 'max:255'],
-            'dateEcheance' => ['nullable', 'date'],
+            'dateEcheance' => ['nullable', 'date', 'after_or_equal:today'],
             'messageFin' => ['nullable', 'string'],
             'diffusion' => ['nullable', 'string', 'max:255'],
             'questions' => ['required', 'array', 'min:1'],

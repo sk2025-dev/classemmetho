@@ -148,6 +148,9 @@ export default function MembreFamillePrieresIndex({
     const [visibleName, setVisibleName] = useState(
         [authUser?.prenom, authUser?.nom].filter(Boolean).join(" ").trim(),
     );
+
+    // Le nom affiché réel (non modifiable par l'utilisateur)
+    const realVisibleName = [authUser?.prenom, authUser?.nom].filter(Boolean).join(" ").trim();
     const [commentDrafts, setCommentDrafts] = useState({});
     const [replyTargets, setReplyTargets] = useState({});
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -422,7 +425,7 @@ export default function MembreFamillePrieresIndex({
 
         const trimmedSubject = subject.trim();
         const trimmedMessage = message.trim();
-        const trimmedVisibleName = visibleName.trim();
+        const trimmedVisibleName = realVisibleName.trim();
 
         if (
             !trimmedSubject ||
@@ -683,6 +686,11 @@ export default function MembreFamillePrieresIndex({
                                                         >
                                                             {request.status}
                                                         </span>
+                                                        {request.unreadMessagesCount > 0 && (
+                                                            <NotificationBadge
+                                                                count={request.unreadMessagesCount}
+                                                            />
+                                                        )}
                                                         <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
                                                             {request.isAnonymous ? (
                                                                 <EyeOff className="h-3.5 w-3.5" />
@@ -780,10 +788,16 @@ export default function MembreFamillePrieresIndex({
                                                 </div>
 
                                                 <div className="flex h-full w-full flex-col rounded-[20px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] p-3.5 shadow-sm">
-                                                    <div className="rounded-[18px] border border-slate-200 bg-white px-3.5 py-3.5 shadow-sm">
-                                                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-                                                            Dernier commentaire
-                                                        </p>
+                                                    <div className="flex items-center justify-between">
+                                                            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                                                Dernier commentaire
+                                                            </p>
+                                                            {request.unreadMessagesCount > 0 && (
+                                                                <NotificationBadge
+                                                                    count={request.unreadMessagesCount}
+                                                                />
+                                                            )}
+                                                        </div>
                                                         <p className="mt-2 text-sm leading-5 text-slate-600">
                                                             {request.comments.length > 0
                                                                 ? request.comments[request.comments.length - 1]?.message
@@ -804,6 +818,17 @@ export default function MembreFamillePrieresIndex({
                                                             setOpenThread({
                                                                 id: request.id,
                                                             });
+
+                                                            // Mark messages as read for this prayer thread (simple fetch, not Inertia)
+                                                            fetch(withBasePath("", `/membre-famille/prieres/${request.id}/mark-read`), {
+                                                                method: 'POST',
+                                                                headers: {
+                                                                    'Content-Type': 'application/json',
+                                                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                                                                    'Accept': 'application/json',
+                                                                },
+                                                                body: JSON.stringify({}),
+                                                            }).catch(() => {}); // Ignore errors silently
                                                         }}
                                                         className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[16px] bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
                                                     >
@@ -854,7 +879,6 @@ export default function MembreFamillePrieresIndex({
                                                         </div>
                                                     ) : null}
                                                 </div>
-                                            </div>
                                         </article>
                                     ))}
                                 </div>
@@ -1199,22 +1223,20 @@ export default function MembreFamillePrieresIndex({
                             {!isAnonymous ? (
                                 <div>
                                     <label className="text-sm font-semibold text-slate-800">
-                                        Nom
+                                        Nom affiche
                                     </label>
                                     <div className="relative mt-2">
                                         <UserRound className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-teal-600" />
                                         <input
                                             type="text"
-                                            value={visibleName}
-                                            onChange={(event) =>
-                                                setVisibleName(
-                                                    event.target.value,
-                                                )
-                                            }
-                                            placeholder="Saisissez le nom a afficher"
-                                            className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                            value={realVisibleName}
+                                            readOnly
+                                            className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-700 outline-none cursor-not-allowed"
                                         />
                                     </div>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Votre nom complet est affiche automatiquement et ne peut pas etre modifie.
+                                    </p>
                                 </div>
                             ) : null}
 
@@ -1318,7 +1340,7 @@ export default function MembreFamillePrieresIndex({
                                         <span className="font-semibold text-slate-900">
                                             {isAnonymous
                                                 ? "Anonyme"
-                                                : visibleName.trim() ||
+                                                : realVisibleName.trim() ||
                                                   visibleIdentity}
                                         </span>
                                     </p>

@@ -14,18 +14,20 @@ Route::get('/', function () {
 Route::get('/certificat/verification/{reference}', [\App\Http\Controllers\VerificationCertificatController::class, 'show'])
     ->name('certificat.verification');
 
-// Sondages publics
+// Sondages publics - accessible aux invites pour voir, authentification requise pour repondre
 Route::get('/sondages/public/{token}', [\App\Http\Controllers\Public\SondageController::class, 'show'])
     ->name('sondages.public.show');
-Route::post('/sondages/public/{token}/acces', [\App\Http\Controllers\Public\SondageController::class, 'verifyAccess'])
-    ->name('sondages.public.access');
-Route::get('/sondages/public/{token}/repondre', [\App\Http\Controllers\Public\SondageController::class, 'respond'])
-    ->name('sondages.public.respond');
-Route::post('/sondages/public/{token}/reponses', [\App\Http\Controllers\Public\SondageController::class, 'storeResponse'])
-    ->name('sondages.public.responses.store');
+
+Route::middleware(['auth', 'throttle:6,1'])->group(function () {
+    Route::get('/sondages/public/{token}/repondre', [\App\Http\Controllers\Public\SondageController::class, 'respond'])
+        ->name('sondages.public.respond');
+    Route::post('/sondages/public/{token}/reponses', [\App\Http\Controllers\Public\SondageController::class, 'storeResponse'])
+        ->name('sondages.public.responses.store');
+});
 
 // Dons anonymes
 Route::post('/dons/anonyme', [\App\Http\Controllers\Public\DonationController::class, 'storeAnonymous'])
+    ->middleware('throttle:payments')
     ->name('public.dons.anonyme.store');
 Route::get('/dons/anonyme/verify', [\App\Http\Controllers\Public\DonationController::class, 'verifyAnonymous'])
     ->name('public.dons.anonyme.verify');

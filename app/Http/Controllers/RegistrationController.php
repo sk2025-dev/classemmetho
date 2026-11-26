@@ -9,6 +9,7 @@ use App\Models\Ville;
 use App\Models\Family;
 use App\Traits\HandlesUniqueConstraintViolations;
 use App\Services\UniqueConstraintChecker;
+use App\Helpers\PhoneHelper;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -167,8 +168,8 @@ class RegistrationController extends Controller
                     'responsable_nom'                     => $data['responsable']['nom'] ?? null,
                     'responsable_prenom'                  => $data['responsable']['prenom'] ?? null,
                     'responsable_email'                   => $data['responsable']['email'] ?? null,
-                    'responsable_tel'                     => $this->formatPhone($data['responsable']['tel'] ?? ''),
-                    'responsable_telephone2'              => $this->formatPhone($data['responsable']['telephone2'] ?? ''),
+                    'responsable_tel'                     => PhoneHelper::formatPhone($data['responsable']['tel'] ?? ''),
+                    'responsable_telephone2'              => PhoneHelper::formatPhone($data['responsable']['telephone2'] ?? ''),
                     'responsable_date_naissance'          => $data['responsable']['dateNaissance'] ?? null,
                     'responsable_genre'                   => $data['responsable']['genre'] ?? null,
                     'responsable_lien_parente'            => $data['responsable']['lienParente'] ?? null,
@@ -332,7 +333,7 @@ class RegistrationController extends Controller
 
         if (empty($famille['telephone'])) {
             $errors['famille.telephone'] = ['Le numéro de téléphone principal de la famille est obligatoire.'];
-        } elseif (!$this->isValidPhone($famille['telephone'])) {
+        } elseif (!PhoneHelper::isValidPhone($famille['telephone'])) {
             $errors['famille.telephone'] = ['Le numéro de téléphone doit être exactement 10 chiffres, sans espaces ni caractères spéciaux.'];
         }
 
@@ -376,7 +377,7 @@ class RegistrationController extends Controller
 
         if (empty($responsable['tel'])) {
             $errors['responsable.tel'] = ['Le numéro de téléphone du responsable est obligatoire.'];
-        } elseif (!$this->isValidPhone($responsable['tel'])) {
+        } elseif (!PhoneHelper::isValidPhone($responsable['tel'])) {
             $errors['responsable.tel'] = ['Le numéro de téléphone doit être exactement 10 chiffres.'];
         }
 
@@ -464,7 +465,7 @@ class RegistrationController extends Controller
                     $errors["membres.{$i}.email"] = ['Le format de l\'email du membre n\'est pas valide.'];
                 }
 
-                if (!empty($membre['telephone']) && !$this->isValidPhone($membre['telephone'])) {
+                if (!empty($membre['telephone']) && !PhoneHelper::isValidPhone($membre['telephone'])) {
                     $errors["membres.{$i}.telephone"] = ['Le numéro de téléphone du membre doit être exactement 10 chiffres.'];
                 }
 
@@ -806,12 +807,12 @@ class RegistrationController extends Controller
                     'responsable_nom'  => $responsableData['nom'] ?? $validated['nom'],
                     'responsable_prenom' => $responsableData['prenom'] ?? $validated['prenom'],
                     'responsable_email' => $responsableData['email'] ?? ($validated['email'] ?? null),
-                    'responsable_tel'  => $this->formatPhone($responsableData['tel'] ?? $validated['telephone']),
+                    'responsable_tel'  => PhoneHelper::formatPhone($responsableData['tel'] ?? $validated['telephone']),
                     'responsable_employment_status' => $responsableData['employment_status'] ?? null,
                     'responsable_profession'        => $responsableData['profession_detail'] ?? null,
                     'email'            => $validated['email'] ?? null,
-                    'telephone'        => $this->formatPhone($validated['telephone']),
-                    'telephone2'       => !empty($validated['telephone2']) ? $this->formatPhone($validated['telephone2']) : null,
+                    'telephone'        => PhoneHelper::formatPhone($validated['telephone']),
+                    'telephone2'       => !empty($validated['telephone2']) ? PhoneHelper::formatPhone($validated['telephone2']) : null,
                     'date_naissance'   => $validated['dateNaissance'],
                     'genre'            => $validated['genre'],
                     'adresse'          => $validated['adresse'] ?? null,
@@ -1010,26 +1011,6 @@ class RegistrationController extends Controller
             Log::error('Erreur base64', ['error' => $e->getMessage()]);
             return null;
         }
-    }
-
-    /**
-     * Formater les numéros de téléphone
-     */
-    private function formatPhone($phone)
-    {
-        if (!$phone) return '';
-        $cleaned = preg_replace('/\D/', '', $phone);
-        return strlen($cleaned) === 10 ? $cleaned : '';
-    }
-
-    /**
-     * Valider le format du téléphone
-     */
-    private function isValidPhone($phone)
-    {
-        if (!$phone) return false;
-        $cleaned = preg_replace('/\D/', '', $phone);
-        return strlen($cleaned) === 10;
     }
 
     /**

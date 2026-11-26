@@ -1184,22 +1184,28 @@ class TresorerieController extends Controller
             ]);
         }
 
-        // Une seule fonction Trésorier active par classe.
+        // Une seule fonction Trésorier active par classe (fonction_id unique).
         User::query()
             ->where('classe_id', $user->classe_id)
             ->where('fonction_id', $tresorierFonction->id)
             ->where('id', '!=', $member->id)
             ->update(['fonction_id' => null]);
 
-        // Assigner la fonction trésorier sans toucher au rôle du membre (conducteur, pasteur, etc.
-        // gardent leur rôle d'origine) ; seuls les anciens comptes avec role="tresorier" (legacy)
-        // sont normalisés vers membre_famille.
+        // Préserver les fonctions multiples existantes (table pivot fonction_user)
+        // Ajouter seulement la fonction trésorier si pas déjà présente
+        $member->loadMissing('fonctions');
+        $hasTresorier = $member->fonctions->contains('id', $tresorierFonction->id);
+        if (!$hasTresorier) {
+            $member->fonctions()->syncWithoutDetaching([$tresorierFonction->id]);
+        }
+
+        // Mettre à jour fonction_id (legacy single function) pour compatibilité
         $updates = ['fonction_id' => $tresorierFonction->id];
         if ($member->role === 'tresorier') {
             $updates['role'] = 'membre_famille';
         }
         $member->update($updates);
-        $member->load('fonction');
+        $member->load('fonction', 'fonctions');
 
         return response()->json([
             'message' => 'Tresorier assigne avec succes.',
@@ -1209,6 +1215,7 @@ class TresorerieController extends Controller
                 'prenom' => $member->prenom,
                 'role' => $member->role,
                 'fonction' => $member->fonction?->nom,
+                'fonctions' => $member->fonctions->pluck('nom')->toArray(),
             ],
         ], 200);
     }

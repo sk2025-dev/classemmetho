@@ -32,7 +32,10 @@ import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
     RELATION_OPTIONS,
+    getRelationsByGender,
+    isRelationCompatibleWithGender,
 } from "../../Helpers/select2SingleOptions";
+import { validateBusinessRules } from "../../Helpers/validationRules";
 import FormField from "@/Components/FormField";
 
 // Fonction utilitaire pour formater les dates ISO en yyyy-MM-dd
@@ -123,7 +126,7 @@ const SacrementSection = ({
     );
 };
 
-export default function Profile({ member, family, fonctions, currentFonctionIds = [] }) {
+export default function Profile({ member, family, fonctions, currentFonctionIds = [], forbiddenFonctionIds = [] }) {
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState(null);
 
@@ -213,6 +216,14 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
         }
         if (!data.genre) {
             alert("Le genre est obligatoire");
+            setLoading(false);
+            return;
+        }
+
+        // Validation métier centralisée (cohérence genre/relation, ordre sacrements, dates)
+        const businessErrors = validateBusinessRules(data);
+        if (Object.keys(businessErrors).length > 0) {
+            alert(Object.values(businessErrors).join("\n"));
             setLoading(false);
             return;
         }
@@ -378,6 +389,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="Nom" icon={User} required>
                                 <input
                                     type="text"
+                                    pattern="[\p{L}\s'-]{2,50}"
+                                    title="2 à 50 caractères (lettres, espaces, tirets, apostrophes)"
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.nom}
                                     onChange={(e) =>
@@ -392,6 +405,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="Prénom" icon={User} required>
                                 <input
                                     type="text"
+                                    pattern="[\p{L}\s'-]{2,100}"
+                                    title="2 à 100 caractères (lettres, espaces, tirets, apostrophes)"
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.prenom}
                                     onChange={(e) =>
@@ -422,28 +437,45 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="Téléphone" icon={Phone}>
                                 <input
                                     type="tel"
+                                    pattern="(\+|00)?[0-9]{8,18}"
+                                    title="Format: +225701020304 ou 0701020304 (8-18 chiffres)"
+                                    maxLength={20}
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.telephone}
-                                    onChange={(e) =>
-                                        setData({
-                                            ...data,
-                                            telephone: e.target.value,
-                                        })
-                                    }
+                                    onChange={(e) => {
+                                        let val = e.target.value;
+                                        // Autoriser + au début, puis seulement chiffres
+                                        if (val.startsWith('+')) {
+                                            val = '+' + val.slice(1).replace(/\D/g, '');
+                                        } else if (val.startsWith('00')) {
+                                            val = '00' + val.slice(2).replace(/\D/g, '');
+                                        } else {
+                                            val = val.replace(/\D/g, '');
+                                        }
+                                        setData({ ...data, telephone: val.slice(0, 20) });
+                                    }}
                                 />
                             </FormField>
 
                             <FormField label="Téléphone (autre)" icon={Phone}>
                                 <input
                                     type="tel"
+                                    pattern="(\+|00)?[0-9]{8,18}"
+                                    title="Format: +225701020304 ou 0701020304 (8-18 chiffres)"
+                                    maxLength={20}
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.telephone2}
-                                    onChange={(e) =>
-                                        setData({
-                                            ...data,
-                                            telephone2: e.target.value,
-                                        })
-                                    }
+                                    onChange={(e) => {
+                                        let val = e.target.value;
+                                        if (val.startsWith('+')) {
+                                            val = '+' + val.slice(1).replace(/\D/g, '');
+                                        } else if (val.startsWith('00')) {
+                                            val = '00' + val.slice(2).replace(/\D/g, '');
+                                        } else {
+                                            val = val.replace(/\D/g, '');
+                                        }
+                                        setData({ ...data, telephone2: val.slice(0, 20) });
+                                    }}
                                 />
                             </FormField>
 
@@ -451,9 +483,15 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                                 <Select2Single
                                 name="genre"
                                 value={data.genre}
-                                onChange={(e) =>
-                                    setData({ ...data, genre: e.target.value })
-                                }
+                                onChange={(e) => {
+                                    const newGenre = e.target.value;
+                                    setData({
+                                        ...data,
+                                        genre: newGenre,
+                                        // Réinitialiser la relation si le genre change
+                                        relation: ""
+                                    });
+                                }}
                                 options={GENDER_OPTIONS}
                                 placeholder="Sélectionner..."
                             />
@@ -480,6 +518,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="Lieu de Naissance">
                                 <input
                                     type="text"
+                                    pattern="[\p{L}\s'-]{1,255}"
+                                    title="Lieux : lettres, espaces, tirets, apostrophes (max 255)"
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.lieu_naissance}
                                     onChange={(e) =>
@@ -491,10 +531,15 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="N° CNI">
                                 <input
                                     type="text"
+                                    pattern="[A-Za-z0-9\s-]{6,20}"
+                                    title="6 à 20 caractères (lettres, chiffres, espaces, tirets)"
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.numero_cni}
                                     onChange={(e) =>
-                                        setData({ ...data, numero_cni: e.target.value })
+                                        setData({
+                                            ...data,
+                                            numero_cni: e.target.value.toUpperCase().replace(/[^A-Z0-9\s-]/g, '').slice(0, 20),
+                                        })
                                     }
                                 />
                             </FormField>
@@ -543,6 +588,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                                 <FormField label="Profession" icon={Briefcase}>
                                     <input
                                         type="text"
+                                        pattern="[\p{L}\s'-]{1,255}"
+                                        title="Profession : lettres, espaces, tirets, apostrophes (max 255)"
                                         className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                         placeholder="Ex : Ingénieur, Médecin..."
                                         value={data.profession}
@@ -584,10 +631,7 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                                     }
                                     options={fonctions}
                                     placeholder="Sélectionner une ou plusieurs fonctions..."
-                                    excludedFunctions={[
-                                        "Marqueur de présence",
-                                        "Président des conducteurs",
-                                    ]}
+                                    excludedFunctionIds={forbiddenFonctionIds}
                                 />
                             </FormField>
 
@@ -598,8 +642,9 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                                 onChange={(e) =>
                                     setData({ ...data, relation: e.target.value })
                                 }
-                                options={RELATION_OPTIONS}
-                                placeholder="Sélectionner une relation..."
+                                options={data.genre ? getRelationsByGender(data.genre) : []}
+                                placeholder={data.genre ? "Sélectionner une relation..." : "Choisir d'abord le genre"}
+                                disabled={!data.genre}
                             />
                             </FormField>
 
@@ -644,6 +689,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                                         >
                                             <input
                                                 type="text"
+                                                pattern="[\p{L}\s'-]{1,255}"
+                                                title="Lieux : lettres, espaces, tirets, apostrophes (max 255)"
                                                 className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                                 value={data.lieu_mariage}
                                                 onChange={(e) =>
@@ -692,6 +739,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="Lieu du Baptême" icon={MapPin}>
                                 <input
                                     type="text"
+                                    pattern="[\p{L}\s'-]{1,255}"
+                                    title="Lieux : lettres, espaces, tirets, apostrophes (max 255)"
                                     className="w-full h-10 border border-gray-300 rounded px-2 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.lieu_bapteme}
                                     onChange={(e) =>
@@ -737,6 +786,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             <FormField label="Lieu" icon={MapPin}>
                                 <input
                                     type="text"
+                                    pattern="[\p{L}\s'-]{1,255}"
+                                    title="Lieux : lettres, espaces, tirets, apostrophes (max 255)"
                                     className="w-full h-10 border border-gray-300 rounded px-2 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.lieu_premiere_communion}
                                     onChange={(e) =>
@@ -786,6 +837,8 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                             >
                                 <input
                                     type="text"
+                                    pattern="[\p{L}\s'-]{1,255}"
+                                    title="Lieux : lettres, espaces, tirets, apostrophes (max 255)"
                                     className="w-full h-10 border border-gray-300 rounded px-2 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.lieu_mariage_religieux}
                                     onChange={(e) =>

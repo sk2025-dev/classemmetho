@@ -6,6 +6,24 @@ import useToast from '../../Hooks/useToast'
 import ToastContainer from '../../Components/ToastContainer'
 import { withBasePath } from '../../Utils/urlHelper'
 
+const getRoleLabel = (role) => {
+    const labels = {
+        admin: "Administrateur",
+        pasteur: "Pasteur",
+        bureau_conducteur: "Bureau des conducteurs",
+        conducteur: "Conducteur",
+        secretariat: "Secrétariat",
+        responsable: "Responsable",
+        responsable_famille: "Responsable de famille",
+        membre_famille: "Membre de famille",
+        tresorier: "Trésorier",
+        fimeco_responsable: "Responsable Fimeco",
+        fimeco_point_focal: "Point focal Fimeco",
+        president_conducteurs: "Président des conducteurs",
+    };
+    return labels[role?.toLowerCase()] || "Utilisateur";
+};
+
 export default function ProfileShow({ user }) {
   const [activeTab, setActiveTab] = useState('info')
   const [showCurrentPassword, setShowCurrentPassword] = useState(false)
@@ -246,7 +264,7 @@ export default function ProfileShow({ user }) {
                     <strong>Code membre:</strong> {user.code_membre || '-'}
                   </p>
                   <p className="text-sm text-blue-800 mt-2">
-                    <strong>Role:</strong> {user.role === 'admin' ? 'Administrateur' : user.role}
+                    <strong>Role:</strong> {getRoleLabel(user.role)}
                   </p>
                   <p className="text-sm text-blue-800 mt-2">
                     <strong>Membre depuis:</strong> {new Date(user.created_at).toLocaleDateString('fr-FR')}

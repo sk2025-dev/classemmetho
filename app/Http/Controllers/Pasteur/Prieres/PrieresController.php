@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pasteur\Prieres;
 
 use App\Http\Controllers\Controller;
 use App\Models\Priere;
+use App\Models\PrayerMessageRead;
 use App\Support\PrierePresenter;
 use App\Support\PriereTargeting;
 use Illuminate\Http\RedirectResponse;
@@ -81,6 +82,8 @@ class PrieresController extends Controller
             'reply_to_comment_id' => ['nullable', 'integer'],
         ]);
 
+        $oldComments = $priere->commentaires();
+
         $priere->addCommentaire(
             $user,
             trim($validated['commentaire']),
@@ -88,6 +91,9 @@ class PrieresController extends Controller
         );
         $priere->addHistorique($user, 'commentaire_pasteur', 'Un commentaire a ete ajoute par le pasteur.');
         $priere->save();
+
+        // Create notification records for other participants in the thread
+        $this->createCommentNotifications($priere, $user, $oldComments, $validated['reply_to_comment_id'] ?? null);
 
         return back()->with('success', 'Le commentaire du pasteur a ete ajoute.');
     }
@@ -128,5 +134,69 @@ class PrieresController extends Controller
     private function canAccessPrayer(Priere $priere, $user): bool
     {
         return PriereTargeting::filterVisibleForUser(collect([$priere]), $user)->isNotEmpty();
+    }
+
+    /**
+     * Create notification records for users who should be notified of a new comment
+     */
+    private function createCommentNotifications(Priere $priere, \App\Models\User $actor, array $oldComments, ?int $replyToCommentId = null): void
+    {
+        $newCommentId = count($oldComments) + 1;
+
+        // Get all user IDs who are part of this prayer thread (author + destinataires + commenters)
+        $participantIds = $this->getPrayerThreadParticipants($priere);
+
+        // Remove the actor from the list (don't notify self)
+        $participantIds = array_diff($participantIds, [$actor->id]);
+
+        if (empty($participantIds)) {
+            return;
+        }
+
+        // Create a PrayerMessageRead record for each participant (unread)
+        $reads = [];
+        foreach ($participantIds as $userId) {
+            $reads[] = [
+                'user_id' => $userId,
+                'priere_id' => $priere->id,
+                'comment_id' => $newCommentId,
+                'is_read' => false,
+                'read_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+
+        if (!empty($reads)) {
+            \App\Models\PrayerMessageRead::insert($reads);
+        }
+    }
+
+    /**
+     * Get all user IDs who are participants in this prayer thread
+     * (author, destinataires, and commenters)
+     */
+    private function getPrayerThreadParticipants(Priere $priere): array
+    {
+        $ids = [];
+
+        // Add the author
+        $ids[] = $priere->user_id;
+
+        // Add destinataires
+        foreach ($priere->destinataires() as $dest) {
+            if (!empty($dest['user_id'])) {
+                $ids[] = $dest['user_id'];
+            }
+        }
+
+        // Add commenters
+        foreach ($priere->commentaires() as $comment) {
+            if (!empty($comment['actor_id'])) {
+                $ids[] = $comment['actor_id'];
+            }
+        }
+
+        return array_unique($ids);
     }
 }

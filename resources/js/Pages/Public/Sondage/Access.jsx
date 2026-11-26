@@ -1,6 +1,6 @@
 import { Head, router, usePage } from "@inertiajs/react";
 import { KeyRound, ShieldCheck, Users } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
 function formatDate(dateString) {
@@ -29,10 +29,33 @@ export default function PublicSondageAccess({
     const [form, setForm] = useState({
         codeFamille: "",
         codeMembre: "",
+        // Honeypot field - must remain empty for legitimate users
+        website: "",
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const honeypotRef = useRef(null);
+
+    // Hide honeypot field from screen readers and visual users
+    useEffect(() => {
+        if (honeypotRef.current) {
+            honeypotRef.current.style.position = 'absolute';
+            honeypotRef.current.style.left = '-9999px';
+            honeypotRef.current.style.opacity = '0';
+            honeypotRef.current.style.height = '0';
+            honeypotRef.current.style.width = '0';
+            honeypotRef.current.style.border = '0';
+            honeypotRef.current.tabIndex = -1;
+            honeypotRef.current.autocomplete = 'off';
+            honeypotRef.current.setAttribute('aria-hidden', 'true');
+        }
+    }, []);
 
     const submitAccess = () => {
+        // Honeypot check - if filled, it's likely a bot
+        if (form.website) {
+            return; // Silently ignore bot submissions
+        }
+
         setIsSubmitting(true);
 
         router.post(
@@ -94,6 +117,24 @@ export default function PublicSondageAccess({
                             ) : null}
 
                             <div className="mt-6 grid gap-4">
+                                {/* Honeypot field - hidden from users, traps bots */}
+                                <input
+                                    ref={honeypotRef}
+                                    type="text"
+                                    name="website"
+                                    value={form.website}
+                                    onChange={(event) =>
+                                        setForm((current) => ({
+                                            ...current,
+                                            website: event.target.value,
+                                        }))
+                                    }
+                                    style={{ display: 'none' }}
+                                    tabIndex={-1}
+                                    autoComplete="off"
+                                    aria-hidden="true"
+                                />
+
                                 <div>
                                     <label className="mb-2 block text-sm font-semibold text-slate-700">
                                         Code famille

@@ -15,7 +15,9 @@ import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
     RELATION_OPTIONS,
+    getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
+import { validateBusinessRules } from "../../../Helpers/validationRules";
 import {
     ArrowLeft,
     User,
@@ -95,7 +97,7 @@ const SacrementSection = ({
     );
 };
 
-export default function CreateMember({ family, errors, sacrementRetour = null }) {
+export default function CreateMember({ family, errors, sacrementRetour = null, forbiddenFonctionIds = [] }) {
     // États pour les données persistantes
     const [fonctions, setFonctions] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -121,6 +123,7 @@ export default function CreateMember({ family, errors, sacrementRetour = null })
             telephone2: "",
             genre: "M",
             date_naissance: "",
+            lieu_naissance: "",
             statut_marital: "",
             date_mariage: "",
             lieu_mariage: "",
@@ -270,6 +273,15 @@ export default function CreateMember({ family, errors, sacrementRetour = null })
     };
 
     const handleFieldChange = (fieldName, value) => {
+        // Appliquer maxLength 100 pour les champs lieux, profession, niveau_etude, relation
+        const maxLengthFields = [
+            'lieu_mariage', 'lieu_bapteme', 'lieu_premiere_communion', 'lieu_mariage_religieux',
+            'lieu_naissance', 'lieu_divorce', 'lieu_deces', 'lieu_dote',
+            'profession', 'niveau_etude', 'relation'
+        ];
+        if (maxLengthFields.includes(fieldName) && typeof value === 'string' && value.length > 100) {
+            value = value.substring(0, 100);
+        }
         setData((prev) => ({ ...prev, [fieldName]: value }));
         // Valider immédiatement et afficher l'erreur
         const error = validateField(fieldName, value);
@@ -316,6 +328,10 @@ export default function CreateMember({ family, errors, sacrementRetour = null })
             if (!data.date_mariage) newErrors.date_mariage = "Date requise";
             if (!data.lieu_mariage) newErrors.lieu_mariage = "Lieu requis";
         }
+
+        // Validation métier (cohérence genre/relation, ordre sacrements, dates)
+        const businessErrors = validateBusinessRules(data);
+        Object.assign(newErrors, businessErrors);
 
         if (Object.keys(newErrors).length > 0) {
             showError(Object.values(newErrors).join("\n"), 6000);
@@ -652,6 +668,37 @@ export default function CreateMember({ family, errors, sacrementRetour = null })
                                             </p>
                                         )}
                                     </FormField>
+                                    <FormField
+                                        label="Lieu de naissance"
+                                        icon={MapPin}
+                                    >
+                                        <input
+                                            className={`w-full h-12 border rounded-lg px-4 outline-none focus:shadow-md focus:shadow-blue-200 transition-all duration-300 ${
+                                                fieldErrors.lieu_naissance
+                                                    ? "border-red-500 focus:border-red-500"
+                                                    : "border-gray-300 focus:border-blue-500"
+                                            }`}
+                                            value={data.lieu_naissance}
+                                            onChange={(e) =>
+                                                handleFieldChange(
+                                                    "lieu_naissance",
+                                                    e.target.value.substring(0, 100),
+                                                )
+                                            }
+                                            onBlur={() =>
+                                                handleFieldBlur("lieu_naissance")
+                                            }
+                                            placeholder="ex: Abidjan, Cocody"
+                                            maxLength={100}
+                                        />
+                                        {(fieldErrors.lieu_naissance ||
+                                            errors.lieu_naissance) && (
+                                            <p className="text-red-500 text-xs mt-1">
+                                                {fieldErrors.lieu_naissance ||
+                                                    errors.lieu_naissance}
+                                            </p>
+                                        )}
+                                    </FormField>
                                 </div>
                             </section>
 
@@ -840,6 +887,7 @@ export default function CreateMember({ family, errors, sacrementRetour = null })
                                             }}
                                             options={fonctions}
                                             placeholder="Sélectionner les fonctions dans l'église..."
+                                            excludedFunctionIds={forbiddenFonctionIds}
                                             excludedFunctions={[
                                                 "Marqueur de présence",
                                                 "Président des conducteurs",
@@ -861,8 +909,9 @@ export default function CreateMember({ family, errors, sacrementRetour = null })
                                             onChange={(e) =>
                                                 setData({ ...data, relation: e.target.value })
                                             }
-                                            options={RELATION_OPTIONS}
-                                            placeholder="Sélectionner une relation..."
+                                            options={data.genre ? getRelationsByGender(data.genre) : []}
+                                            placeholder={data.genre ? "Sélectionner une relation..." : "Choisir d'abord le genre"}
+                                            disabled={!data.genre}
                                         />
                                         {errors.relation && (
                                             <p className="text-red-500 text-xs mt-1">

@@ -119,15 +119,21 @@ class PresenceConducteurController extends Controller
             ->where('id', '!=', $member->id)
             ->update(['fonction_id' => null]);
 
-        // Assigner la fonction marqueur sans toucher au rôle du membre (conducteur, pasteur,
-        // etc. gardent leur rôle d'origine) ; seuls les anciens comptes avec role="tresorier"
-        // (legacy) sont normalisés vers membre_famille.
+        // Préserver les fonctions multiples existantes (table pivot fonction_user)
+        // Ajouter seulement la fonction marqueur si pas déjà présente
+        $member->loadMissing('fonctions');
+        $hasMarqueur = $member->fonctions->contains('id', $fonction->id);
+        if (!$hasMarqueur) {
+            $member->fonctions()->syncWithoutDetaching([$fonction->id]);
+        }
+
+        // Mettre à jour fonction_id (legacy single function) pour compatibilité
         $updates = ['fonction_id' => $fonction->id];
         if ($member->role === 'tresorier') {
             $updates['role'] = 'membre_famille';
         }
         $member->update($updates);
-        $member->load('family');
+        $member->load('family', 'fonction', 'fonctions');
 
         return response()->json([
             'message' => 'Marqueur de présence assigné avec succès.',
@@ -135,6 +141,7 @@ class PresenceConducteurController extends Controller
                 'id' => $member->id,
                 'nom' => trim($this->utf8Safe($member->prenom) . ' ' . $this->utf8Safe($member->nom)),
                 'famille' => $this->utf8Safe($member->family?->nom) ?: 'Sans famille',
+                'fonctions' => $member->fonctions->pluck('nom')->toArray(),
             ],
         ]);
     }
@@ -502,7 +509,7 @@ class PresenceConducteurController extends Controller
             return true;
         }
 
-        $user->loadMissing('fonction');
+        $user->loadMissing('fonction', 'fonctions');
 
         return $this->isPresenceMarker($user);
     }
@@ -510,8 +517,13 @@ class PresenceConducteurController extends Controller
     private function isPresenceMarker(User $user): bool
     {
         $fonctionNom = $this->normalizeLabel((string) ($user->fonction?->nom ?? ''));
+        $normalizedMultiFonctions = $user->fonctions->map(function ($f) {
+            return $this->normalizeLabel((string) $f->nom);
+        })->toArray();
 
-        return in_array($fonctionNom, ['marqueur de presence', 'marqueur presence'], true);
+        return in_array($fonctionNom, ['marqueur de presence', 'marqueur presence'], true)
+            || in_array('marqueur de presence', $normalizedMultiFonctions, true)
+            || in_array('marqueur presence', $normalizedMultiFonctions, true);
     }
 
     private function normalizeLabel(string $value): string

@@ -971,7 +971,7 @@ export default function RespoFamilleDashboard(props) {
                                 letterSpacing: "0.08em",
                             }}
                         >
-                            {famille.classe} · Conducteur : {famille.conducteur}
+                            Classe: {famille.classe}
                         </div>
                         <div style={{ fontSize: 20, fontWeight: 600 }}>
                             Gestion des présences

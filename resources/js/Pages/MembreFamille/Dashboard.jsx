@@ -136,6 +136,7 @@ export default function Dashboard({
     pendingInscriptions,
     surveyBadgeCount = 0,
     prayerBadgeCount = 0,
+    unreadPrayerMessagesCount = 0,
     auth,
     familyName = null,
     classeLabel = null,
@@ -343,9 +344,9 @@ export default function Dashboard({
                                         />
                                     )}
                                 {item.icon === "priere" &&
-                                    prayerBadgeCount > 0 && (
+                                    unreadPrayerMessagesCount > 0 && (
                                         <NotificationBadge
-                                            count={prayerBadgeCount}
+                                            count={unreadPrayerMessagesCount}
                                         />
                                     )}
                             </div>

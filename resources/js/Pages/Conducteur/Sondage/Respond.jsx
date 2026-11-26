@@ -461,9 +461,16 @@ export default function ConducteurSondageRespond({
                                     <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                                         {(question.options || []).map(
                                             (option, optionIndex) => {
+                                                const selectedValue = answers[question.id];
+                                                const selectedIndex =
+                                                    selectedValue !== undefined
+                                                        ? (question.options || []).indexOf(
+                                                              selectedValue,
+                                                          )
+                                                        : -1;
                                                 const isActive =
-                                                    answers[question.id] ===
-                                                    option;
+                                                    selectedIndex !== -1 &&
+                                                    optionIndex <= selectedIndex;
 
                                                 return (
                                                     <button

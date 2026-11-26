@@ -153,8 +153,15 @@ class NouveauxController extends Controller
             ->where('id', '!=', $membre->id)
             ->update(['fonction_id' => null]);
 
+        // Préserver les fonctions multiples existantes (table pivot fonction_user)
+        $membre->loadMissing('fonctions');
+        $hasGestionnaire = $membre->fonctions->contains('id', $fonction->id);
+        if (!$hasGestionnaire) {
+            $membre->fonctions()->syncWithoutDetaching([$fonction->id]);
+        }
+
         $membre->update(['fonction_id' => $fonction->id]);
-        $membre->load('family');
+        $membre->load('family', 'fonction', 'fonctions');
 
         return response()->json([
             'message' => 'Gestionnaire des nouveaux assigné avec succès.',
@@ -162,6 +169,7 @@ class NouveauxController extends Controller
                 'id' => $membre->id,
                 'nom' => trim(($membre->prenom ?? '') . ' ' . ($membre->nom ?? '')),
                 'famille' => $membre->family?->nom ?? 'Sans famille',
+                'fonctions' => $membre->fonctions->pluck('nom')->toArray(),
             ],
         ]);
     }
@@ -192,6 +200,10 @@ class NouveauxController extends Controller
         }
 
         $membre->update(['fonction_id' => null]);
+
+        // Retirer la fonction du pivot si présente
+        $membre->loadMissing('fonctions');
+        $membre->fonctions()->detach($fonction->id);
 
         return response()->json(['message' => 'Gestionnaire des nouveaux retiré avec succès.']);
     }

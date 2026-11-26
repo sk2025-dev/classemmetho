@@ -15,7 +15,9 @@ import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
     RELATION_OPTIONS,
+    getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
+import { validateBusinessRules } from "../../../Helpers/validationRules";
 import {
     ArrowLeft,
     User,
@@ -123,7 +125,7 @@ const SacrementSection = ({
     );
 };
 
-export default function EditMember({ member, family, villes = [] }) {
+export default function EditMember({ member, family, villes = [], forbiddenFonctionIds = [] }) {
     const [fonctions, setFonctions] = useState([]);
     const [fonctionsState, setFonctionsState] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -292,6 +294,14 @@ export default function EditMember({ member, family, villes = [] }) {
         }
         if (!data.genre) {
             showError("Le genre est obligatoire");
+            setLoading(false);
+            return;
+        }
+
+        // Validation métier (cohérence genre/relation, ordre sacrements, dates)
+        const businessErrors = validateBusinessRules(data);
+        if (Object.keys(businessErrors).length > 0) {
+            showError(Object.values(businessErrors).join("\n"), 6000);
             setLoading(false);
             return;
         }
@@ -751,6 +761,7 @@ export default function EditMember({ member, family, villes = [] }) {
                                     }}
                                     options={fonctionsState}
                                     placeholder="Sélectionner jusqu'à 2 fonctions..."
+                                    excludedFunctionIds={forbiddenFonctionIds}
                                     excludedFunctions={[
                                         "Marqueur de présence",
                                         "Président des conducteurs",
@@ -768,8 +779,9 @@ export default function EditMember({ member, family, villes = [] }) {
                                             relation: e.target.value,
                                         })
                                     }
-                                    options={RELATION_OPTIONS}
-                                    placeholder="Sélectionner une relation..."
+                                    options={data.genre ? getRelationsByGender(data.genre) : []}
+                                    placeholder={data.genre ? "Sélectionner une relation..." : "Choisir d'abord le genre"}
+                                    disabled={!data.genre}
                                 />
                             </FormField>
 

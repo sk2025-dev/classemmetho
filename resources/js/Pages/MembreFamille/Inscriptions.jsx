@@ -65,7 +65,7 @@ const GenreBadge = ({ genre }) => {
 
 const PER_PAGE = 10;
 
-export default function Inscriptions({ family, members, familyStats }) {
+export default function Inscriptions({ family, members, familyStats, currentUserClasse }) {
     const { auth } = usePage().props;
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedMember, setSelectedMember] = useState(null);
@@ -108,9 +108,17 @@ export default function Inscriptions({ family, members, familyStats }) {
                             {family ? family.nom : "Famille inconnue"}
                         </span>
                         {family?.classe && (
-                            <span className="ml-2 inline-block text-sm text-white/90 bg-white/10 px-2 py-0.5 rounded">
-                                Classe: {family.classe}
-                            </span>
+                            <>
+                                <span className="ml-2 inline-block text-sm text-white/90 bg-white/10 px-2 py-0.5 rounded">
+                                    Classe famille: {family.classe}
+                                </span>
+                                {currentUserClasse && currentUserClasse !== family.classe && (
+                                    <span className="ml-2 inline-flex items-center gap-1 px-2 py-1 text-xs bg-amber-100 text-amber-800 rounded-full border border-amber-300">
+                                        <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
+                                        Votre classe: {currentUserClasse}
+                                    </span>
+                                )}
+                            </>
                         )}
                     </p>
                 </div>
@@ -252,6 +260,9 @@ export default function Inscriptions({ family, members, familyStats }) {
                                             Ville
                                         </th>
                                         <th className="px-6 py-4 text-left">
+                                            Classe
+                                        </th>
+                                        <th className="px-6 py-4 text-left">
                                             Profession
                                         </th>
                                         <th className="px-6 py-4 text-left">
@@ -328,6 +339,9 @@ export default function Inscriptions({ family, members, familyStats }) {
                                                 </td>
                                                 <td className="px-6 py-4 text-left text-sm text-gray-600">
                                                     {member.ville_name || "—"}
+                                                </td>
+                                                <td className="px-6 py-4 text-left text-sm text-gray-600">
+                                                    {member.classe_name || "—"}
                                                 </td>
                                                 <td className="px-6 py-4 text-left text-sm text-gray-600">
                                                     {member.profession || "—"}
