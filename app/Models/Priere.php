@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Priere extends Model
 {
@@ -219,5 +220,35 @@ class Priere extends Model
             ->filter()
             ->values()
             ->all();
+    }
+
+    public function messageReads(): HasMany
+    {
+        return $this->hasMany(PrayerMessageRead::class, 'priere_id');
+    }
+
+    /**
+     * Get unread message count for a specific user
+     */
+    public function unreadMessageCountForUser(int $userId): int
+    {
+        return $this->messageReads()
+            ->where('user_id', $userId)
+            ->where('is_read', false)
+            ->count();
+    }
+
+    /**
+     * Mark all messages in this prayer thread as read for a user
+     */
+    public function markMessagesAsReadForUser(int $userId): int
+    {
+        return $this->messageReads()
+            ->where('user_id', $userId)
+            ->where('is_read', false)
+            ->update([
+                'is_read' => true,
+                'read_at' => now(),
+            ]);
     }
 }
