@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ResponsableFamille;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -41,17 +42,34 @@ class FlashAnnonceController extends Controller
             'contenu'         => 'required|string|max:2000',
             'date_expiration' => 'nullable|date|after:now',
             'heure_culte'     => 'nullable|string|max:10',
+            'cible'           => 'nullable|in:all,conducteur,responsable_famille,pasteur',
+            'membre_id'       => 'nullable|exists:users,id',
         ], [
             'titre.required'   => 'Le titre est obligatoire.',
             'contenu.required' => 'Le contenu est obligatoire.',
+            'cible.in'         => 'La cible doit être : all, conducteur, responsable_famille ou pasteur.',
         ]);
 
         $user      = Auth::user();
         $reference = 'RF-' . strtoupper(uniqid());
 
+        $membre = null;
+        if (!empty($validated['membre_id'])) {
+            $membre = User::findOrFail($validated['membre_id']);
+            // Ensure member belongs to the same family
+            if ($membre->family_id !== $user->family_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce membre ne figure pas dans votre famille.',
+                ], 403);
+            }
+        }
+
+        $classeId = $membre?->classe_id ?? $user->classe_id ?? null;
+
         $acte = ActeLiturgique::create([
             'reference'        => $reference,
-            'type_acte'        => 'generale',
+            'type_acte'        => 'annonce',
             'statut'           => ActeLiturgique::STATUT_Soumise,
             'details'          => [
                 'type_demande' => $validated['type_demande'] ?? null,
@@ -63,8 +81,11 @@ class FlashAnnonceController extends Controller
             'date_publication' => null,
             'date_expiration'  => $validated['date_expiration'] ?? null,
             'created_by'       => $user->id,
+            'membre_id'        => $membre?->id ?? null,
+            'classe_id'        => $classeId,
             'est_annonce'      => true,
             'family_id'        => null,
+            'target_role'      => $validated['cible'] ?? 'all',
         ]);
 
         return response()->json([

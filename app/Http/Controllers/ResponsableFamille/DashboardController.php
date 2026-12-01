@@ -7,6 +7,7 @@ use App\Models\ActeLiturgique;
 use App\Models\Family;
 use App\Models\Priere;
 use App\Models\PrayerMessageRead;
+use App\Models\User;
 use App\Services\SondageService;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -110,6 +111,37 @@ class DashboardController extends Controller
         $unreadPrayerMessagesCount = $unreadPrayerCount + $unreadCommentCount;
         $prayerBadgeCount = $unreadPrayerMessagesCount; // backward compatibility
 
+        // Détection rôles de classe (trésorier, marqueur présence)
+        // IMPORTANT: requête directe avec eager loading pour forcer le rechargement
+        // complet depuis la DB (évite le cache session sur les relations pivot)
+        $user = User::with('fonction', 'fonctions')->find(Auth::id());
+        $normalizedFonction = strtr(
+            mb_strtolower(trim((string) ($user->fonction?->nom ?? ''))),
+            [
+                'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+                'à' => 'a', 'â' => 'a', 'ù' => 'u', 'û' => 'u',
+                'î' => 'i', 'ï' => 'i', 'ô' => 'o', 'ö' => 'o', 'ç' => 'c',
+            ],
+        );
+        $normalizedMultiFonctions = $user->fonctions->map(function ($f) {
+            return strtr(
+                mb_strtolower(trim((string) $f->nom)),
+                [
+                    'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+                    'à' => 'a', 'â' => 'a', 'ù' => 'u', 'û' => 'u',
+                    'î' => 'i', 'ï' => 'i', 'ô' => 'o', 'ö' => 'o', 'ç' => 'c',
+                ]
+            );
+        })->toArray();
+
+        $isClassTresorier = in_array($normalizedFonction, ['trésorier', 'tresorier'], true)
+            || in_array('trésorier', $normalizedMultiFonctions, true)
+            || in_array('tresorier', $normalizedMultiFonctions, true);
+
+        $isClassPresenceMarker = in_array($normalizedFonction, ['marqueur de presence', 'marqueur presence'], true)
+            || in_array('marqueur de presence', $normalizedMultiFonctions, true)
+            || in_array('marqueur presence', $normalizedMultiFonctions, true);
+
         return Inertia::render('ResponsableFamille/Dashboard', [
             'role' => $user->role,
             'familyStats' => $familyStats,
@@ -120,6 +152,8 @@ class DashboardController extends Controller
             'prayerBadgeCount' => $prayerBadgeCount,
             'unreadPrayerMessagesCount' => $unreadPrayerMessagesCount,
             'flashAnnouncements' => $this->buildFlashAnnouncements(),
+            'isClassTresorier' => $isClassTresorier,
+            'isClassPresenceMarker' => $isClassPresenceMarker,
         ]);
     }
 

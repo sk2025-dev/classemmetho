@@ -66,7 +66,12 @@ class AnnonceController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'type_annonce'     => 'required|string',
+            'type_annonce'     => ['required', 'string', \Illuminate\Validation\Rule::in([
+                \App\Models\ActeLiturgique::TYPE_PRIERE,
+                \App\Models\ActeLiturgique::TYPE_GRACE,
+                \App\Models\ActeLiturgique::TYPE_GENERALE,
+                \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
+            ])],
             'motif'              => 'nullable|string|max:100',
             'temoignage_public'  => 'nullable|boolean',
             'membre_id'        => 'nullable|exists:users,id',

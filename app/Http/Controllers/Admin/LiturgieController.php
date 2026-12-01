@@ -7,6 +7,7 @@ use App\Http\Requests\ActesLiturgiques\StoreActeLiturgiqueRequest;
 use App\Http\Requests\ActesLiturgiques\TransitionActeLiturgiqueRequest;
 use App\Http\Requests\ActesLiturgiques\UpdateActeLiturgiqueAdminRequest;
 use App\Models\ActeLiturgique;
+use App\Models\User;
 use App\Services\ActeLiturgiqueService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,22 +21,61 @@ class LiturgieController extends Controller
 
     public function index(Request $request)
     {
-        $query = ActeLiturgique::with(['membre', 'classe', 'conducteur', 'pasteur', 'historiques.acteur'])
-            ->latest();
+        $user = Auth::user();
 
-        if ($request->filled('statut')) {
-            $query->where('statut', $request->string('statut')->toString());
-        }
+        // 1. Actes liturgiques classiques (baptême, mariage, décès, naissance, communion, confirmation)
+        $actesClassiques = ActeLiturgique::with(['membre.family', 'classe', 'conducteur', 'pasteur', 'historiques.acteur', 'createur.family'])
+            ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
+            ->where(function ($query) {
+                $query->where('est_annonce', false)
+                    ->orWhereNull('est_annonce');
+            })
+            ->latest()
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
-        if ($request->filled('type_acte')) {
-            $query->where('type_acte', $request->string('type_acte')->toString());
-        }
+        // 2. Annonces flash info paroissiales (family_id = null) - annonces paroissiales uniquement
+        $annoncesFlash = ActeLiturgique::with(['membre.family', 'classe', 'createur.family', 'historiques.acteur', 'conducteur', 'family'])
+            ->annoncesParoissiales()
+            ->whereNull('family_id')
+            ->latest()
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
-        $actes = $query->get();
+        // 3. Demandes de prière familiales (family_id != null, types prière/grâce/félicitations)
+        $demandesPriereFamille = ActeLiturgique::with(['membre.family', 'classe', 'createur.family', 'historiques.acteur', 'conducteur', 'family'])
+            ->prieresFamiliales()
+            ->whereNotNull('family_id')
+            ->latest()
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
         return Inertia::render('Admin/Liturgie/Index', [
-            'actes' => $actes,
+            'actesClassiques' => $actesClassiques,
+            'annoncesFlash' => $annoncesFlash,
+            'demandesPriereFamille' => $demandesPriereFamille,
         ]);
+    }
+
+    /**
+     * Enrichit un acte avec les permissions de téléchargement pour l'utilisateur courant.
+     */
+    private function enrichActeWithPermissions(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        return $acte;
     }
 
     public function store(StoreActeLiturgiqueRequest $request)
@@ -94,6 +134,29 @@ class LiturgieController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Acte liturgique archivé (soft delete).',
+        ]);
+    }
+
+    /**
+     * Refuser un acte en tant qu'admin (transition vers REFUSEE_PAR_ADMIN).
+     * Nécessite un commentaire/motif obligatoire.
+     */
+    public function refuse(TransitionActeLiturgiqueRequest $request, int $id)
+    {
+        $user = Auth::user();
+        $acte = ActeLiturgique::findOrFail($id);
+
+        $updated = $this->service->transitionStatut(
+            $acte,
+            'REFUSEE_PAR_ADMIN',
+            $user,
+            $request->input('commentaire')
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Acte refusé par l\'administrateur.',
+            'acte' => $updated,
         ]);
     }
 }

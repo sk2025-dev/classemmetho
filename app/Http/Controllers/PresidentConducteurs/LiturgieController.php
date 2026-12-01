@@ -96,6 +96,7 @@ class LiturgieController extends Controller
      */
     public function historique(Request $request)
     {
+        $user = Auth::user();
         $types = [
             'bapteme_premiere_communion',
             ActeLiturgique::TYPE_NAISSANCE,
@@ -143,7 +144,10 @@ class LiturgieController extends Controller
             });
         }
 
-        $actes = $query->latest()->paginate(10, ['*'], 'page');
+        $actes = $query->latest()->paginate(10, ['*'], 'page')
+            ->through(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
         $stepRoles = [
             ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR => 'Conducteur de classe',
@@ -311,6 +315,7 @@ class LiturgieController extends Controller
 
     public function ficheConducteur(Request $request, int $id)
     {
+        $user = Auth::user();
         $acte = ActeLiturgique::with([
             'createur.classe', 'createur.family', 'family.ville',
             'classe.conducteur', 'conducteur', 'bureauConducteur', 'pasteur',
@@ -320,11 +325,11 @@ class LiturgieController extends Controller
             ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
             ->findOrFail($id);
 
-        if (!in_array($acte->statut, [
-            'TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR',
-            'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE',
-        ], true)) {
-            abort(403, 'La fiche est disponible après transmission au Bureau des Conducteurs.');
+        // Utiliser le service centralisé pour l'autorisation
+        if (in_array(strtolower((string) $acte->type_acte), ['naissance', 'deces'], true)) {
+            $this->service->authorizeFicheDownload($user, $acte);
+        } else {
+            $this->service->authorizeCertificateDownload($user, $acte);
         }
 
         $logoDataUri  = $this->buildImageDataUri(public_path('images/logo.png'));
@@ -379,11 +384,15 @@ class LiturgieController extends Controller
 
     public function fichePriere(Request $request, int $id)
     {
+        $user = Auth::user();
         $acte = ActeLiturgique::with([
             'createur', 'family', 'conducteur', 'bureauConducteur', 'pasteur', 'membre.classe', 'classe', 'historiques.acteur',
         ])
             ->where('est_annonce', true)
             ->findOrFail($id);
+
+        // Utiliser le service centralisé pour l'autorisation (fiche pour les annonces/prières)
+        $this->service->authorizeFicheDownload($user, $acte);
 
         $logoDataUri  = $this->buildImageDataUri(public_path('images/logo.png'));
         $methoDataUri = $this->buildImageDataUri(public_path('images/metho.jpg'));
@@ -419,5 +428,20 @@ class LiturgieController extends Controller
         $data = file_get_contents($path);
         if ($data === false) return null;
         return 'data:image/' . $type . ';base64,' . base64_encode($data);
+    }
+
+    /**
+     * Enrichit un acte avec les permissions de téléchargement pour l'utilisateur courant.
+     */
+    private function enrichActeWithPermissions(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        return $acte;
     }
 }

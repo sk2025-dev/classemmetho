@@ -27,14 +27,6 @@ class LiturgieController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        $annonceTypes = [
-            ActeLiturgique::TYPE_ANNOUNCE,
-            ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
-            ActeLiturgique::TYPE_PRIERE,
-            ActeLiturgique::TYPE_GRACE,
-            ActeLiturgique::TYPE_FELICITATIONS,
-            ActeLiturgique::TYPE_GENERALE,
-        ];
 
         $actes = ActeLiturgique::with([
             'membre.family',
@@ -48,24 +40,27 @@ class LiturgieController extends Controller
                 $q->where('est_annonce', false)
                     ->orWhereNull('est_annonce');
             })
-            ->whereNotIn('type_acte', $annonceTypes)
+            ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
             ->where(function ($q) {
                 $q->whereNull('details->ceremonie_statut')
                     ->orWhere('details->ceremonie_statut', '<>', 'CEREMONIE_TRANSMISE_AU_PASTEUR');
             })
             ->latest()
-            ->paginate(10, ['*'], 'actes_page');
+            ->paginate(10, ['*'], 'actes_page')
+            ->through(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
         $historique = ActeLiturgiqueHistorique::with([
             'acte.membre.family',
             'acte.classe',
             'acte.family',
         ])
-            ->whereHas('acte', function ($q) use ($annonceTypes) {
+            ->whereHas('acte', function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('est_annonce', false)
                         ->orWhereNull('est_annonce');
-                })->whereNotIn('type_acte', $annonceTypes);
+                })->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES);
             })
             ->where(function ($q) use ($user) {
                 $q->where('acteur_id', $user->id)
@@ -134,8 +129,8 @@ class LiturgieController extends Controller
             ->orderBy('nom')
             ->get();
 
-        // Load announcements from all families
-        $annonces = ActeLiturgique::with([
+        // Load announcements from all families - separate parish announcements and family prayers
+        $annoncesParoissiales = ActeLiturgique::with([
             'createur.family',
             'family',
             'classe',
@@ -144,13 +139,36 @@ class LiturgieController extends Controller
             'bureauConducteur',
             'historiques.acteur',
         ])
-            ->annonces()
+            ->annoncesParoissiales()
             ->where('statut', 'TRANSMISE_AU_PASTEUR')
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
-        // Load announcement history
-        $annoncesHistorique = ActeLiturgiqueHistorique::with([
+        $demandesPriere = ActeLiturgique::with([
+            'createur.family',
+            'family',
+            'classe',
+            'membre.family',
+            'conducteur',
+            'bureauConducteur',
+            'historiques.acteur',
+        ])
+            ->prieresFamiliales()
+            ->where('statut', 'TRANSMISE_AU_PASTEUR')
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        // For compatibility: annonces = union of both
+        $annonces = $annoncesParoissiales->merge($demandesPriere);
+
+        // Load announcement history - separate parish announcements and family prayers
+        $annoncesParoissialesHistorique = ActeLiturgiqueHistorique::with([
             'acte.createur.family',
             'acte.family',
             'acte.classe',
@@ -158,14 +176,15 @@ class LiturgieController extends Controller
             'acte.conducteur',
         ])
             ->whereHas('acte', function ($q) {
-                $q->annonces();
+                $q->annoncesParoissiales();
             })
             ->where('acteur_id', $user->id)
             ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'PUBLIEE', 'ARCHIVEE'])
             ->latest()
             ->get()
-            ->map(function ($item) {
+            ->map(function ($item) use ($user) {
                 $acte = $item->acte;
+                $enriched = $acte ? $this->enrichActeWithPermissions($acte, $user) : null;
                 return [
                     'id' => $acte?->id,
                     'type_acte' => $acte?->type_acte,
@@ -183,9 +202,56 @@ class LiturgieController extends Controller
                     'statut' => $item->statut_nouveau,
                     'commentaire' => $item->commentaire,
                     'validated_at' => optional($item->created_at)->toISOString(),
+                    'can_download_certificate' => $enriched?->can_download_certificate ?? false,
+                    'can_download_fiche' => $enriched?->can_download_fiche ?? false,
+                    'download_blocked_reason' => $enriched?->download_blocked_reason ?? null,
                 ];
             })
             ->values();
+
+        $demandesPriereHistorique = ActeLiturgiqueHistorique::with([
+            'acte.createur.family',
+            'acte.family',
+            'acte.classe',
+            'acte.membre.family',
+            'acte.conducteur',
+        ])
+            ->whereHas('acte', function ($q) {
+                $q->prieresFamiliales();
+            })
+            ->where('acteur_id', $user->id)
+            ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'PUBLIEE', 'ARCHIVEE'])
+            ->latest()
+            ->get()
+            ->map(function ($item) use ($user) {
+                $acte = $item->acte;
+                $enriched = $acte ? $this->enrichActeWithPermissions($acte, $user) : null;
+                return [
+                    'id' => $acte?->id,
+                    'type_acte' => $acte?->type_acte,
+                    'type_annonce' => $acte?->type_annonce,
+                    'message' => $acte?->details?->contenu ?? $acte?->message,
+                    'createur' => $acte?->createur,
+                    'family' => $acte?->family ?? $acte?->membre?->family ?? $acte?->createur?->family,
+                    'famille' => $acte?->family ?? $acte?->membre?->family ?? $acte?->createur?->family,
+                    'family_id' => $acte?->family_id ?? $acte?->membre?->family_id ?? $acte?->createur?->family_id,
+                    'classe' => $acte?->classe,
+                    'classe_id' => $acte?->classe_id,
+                    'membre' => $acte?->membre,
+                    'conducteur' => $acte?->conducteur,
+                    'reference' => $acte?->reference,
+                    'statut' => $item->statut_nouveau,
+                    'commentaire' => $item->commentaire,
+                    'validated_at' => optional($item->created_at)->toISOString(),
+                    'can_download_certificate' => $enriched?->can_download_certificate ?? false,
+                    'can_download_fiche' => $enriched?->can_download_fiche ?? false,
+                    'download_blocked_reason' => $enriched?->download_blocked_reason ?? null,
+                ];
+            })
+            ->values();
+
+        // For compatibility: annoncesHistorique = union of both
+        $annoncesHistorique = $annoncesParoissialesHistorique->merge($demandesPriereHistorique);
 
         $calendarStatuses = [
             ActeLiturgique::STATUT_VALIDEE,
@@ -230,11 +296,11 @@ class LiturgieController extends Controller
 
         $mesDemandes = ActeLiturgique::with(['membre:id,prenom,nom', 'classe:id,nom'])
             ->where('created_by', $user->id)
-            ->where(function ($q) use ($annonceTypes) {
+            ->where(function ($q) {
                 $q->where('est_annonce', false)
                   ->orWhereNull('est_annonce');
             })
-            ->whereNotIn('type_acte', $annonceTypes)
+            ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
             ->latest()
             ->get()
             ->map(fn($a) => [
@@ -434,46 +500,17 @@ class LiturgieController extends Controller
         $acte = ActeLiturgique::with(['membre', 'classe', 'conducteur', 'bureauConducteur', 'pasteur', 'historiques.acteur'])
             ->findOrFail($id);
 
-        $typeActe = strtolower((string) $acte->type_acte);
-        $typesCertificat = ['bapteme', 'mariage'];
-        $typesFiche = ['naissance', 'deces'];
-
-        // Le pasteur ne doit pas pouvoir télécharger les certificats des membres
-        // de sa propre famille pour éviter tout conflit d'intérêts.
         $user = Auth::user();
-        if ($user->family_id && $acte->membre && $acte->membre->family_id === $user->family_id) {
-            abort(403, 'Accès interdit aux certificats de membres de votre famille.');
-        }
 
-        $details = (array) ($acte->details ?? []);
-        $dateValidatedMarriage = $typeActe === 'mariage'
-            && in_array($details['ceremonie_statut'] ?? null, [
-                'CEREMONIE_VALIDEE_PAR_PASTEUR',
-                'CEREMONIE_VALIDE_PAR_PASTEUR',
-            ], true);
-        $validatedByPastorStatuses = ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
-        $isValidatedByPastor = in_array($acte->statut, $validatedByPastorStatuses, true) && !empty($acte->pasteur_id);
+        $typeActe = strtolower((string) $acte->type_acte);
+        $typesFiche = ['naissance', 'deces'];
+        $typesCertificat = ['bapteme', 'mariage'];
 
+        // Utiliser le service centralisé pour l'autorisation
         if (in_array($typeActe, $typesFiche, true)) {
-            if (!$isValidatedByPastor) {
-                abort(422, "La fiche est disponible uniquement apres validation par le pasteur.");
-            }
-        } elseif ($typeActe === 'bapteme') {
-            if (!$isValidatedByPastor) {
-                abort(422, "Le certificat de baptême est disponible uniquement apres validation par le pasteur.");
-            }
-            $ficheSentFlag = $details['fiche_bapteme_envoyee'] ?? null;
-            $isFicheSent = $ficheSentFlag === true || $ficheSentFlag === 1
-                || (is_string($ficheSentFlag) && in_array(strtolower(trim($ficheSentFlag)), ['1', 'true'], true));
-            if (!$isFicheSent) {
-                abort(422, "Le certificat de baptême est disponible uniquement après l'envoi de la fiche liste baptêmes.");
-            }
-        } elseif ($typeActe === 'mariage') {
-            if (!$dateValidatedMarriage) {
-                abort(422, "Le certificat de mariage est disponible uniquement après validation de la date de cérémonie.");
-            }
-        } elseif (!$isValidatedByPastor) {
-            abort(422, "Le certificat est disponible uniquement apres validation par le pasteur.");
+            $this->service->authorizeFicheDownload($user, $acte);
+        } else {
+            $this->service->authorizeCertificateDownload($user, $acte);
         }
 
         if (in_array($typeActe, $typesFiche, true)) {
@@ -1247,5 +1284,20 @@ class LiturgieController extends Controller
             ->first()?->acteur;
 
         return $firstConducteurValidator ?: $acte->conducteur;
+    }
+
+    /**
+     * Enrichit un acte avec les permissions de téléchargement pour l'utilisateur courant.
+     */
+    private function enrichActeWithPermissions(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        return $acte;
     }
 }

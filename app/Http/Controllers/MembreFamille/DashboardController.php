@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
 use App\Models\Priere;
 use App\Models\PrayerMessageRead;
+use App\Models\User;
 use App\Services\SondageService;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -19,7 +20,9 @@ class DashboardController extends Controller
     public function index()
     {
         $user = Auth::user();
-        $user->loadMissing('family', 'classe', 'fonction', 'fonctions');
+        // IMPORTANT: requête directe avec eager loading pour forcer le rechargement
+        // complet depuis la DB (évite le cache session sur les relations pivot)
+        $user = User::with('family', 'classe', 'fonction', 'fonctions')->find(Auth::id());
         $isClassTresorier = in_array(
             mb_strtolower(trim((string) ($user->fonction?->nom ?? ''))),
             ['trésorier', 'tresorier'],

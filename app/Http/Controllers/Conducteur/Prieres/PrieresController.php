@@ -34,7 +34,11 @@ class PrieresController extends Controller
                     ->where('user_id', $user->id)
                     ->latest()
                     ->get()
-                    ->map(fn (Priere $request) => PrierePresenter::forOwner($request))
+                    ->map(function (Priere $request) use ($user) {
+                        $data = PrierePresenter::forOwner($request);
+                        $data['unreadMessagesCount'] = $request->unreadMessageCountForUser($user->id);
+                        return $data;
+                    })
                     ->values()
                 : [],
             'receivedPrayerRequests' => $user
@@ -47,7 +51,11 @@ class PrieresController extends Controller
                         ->values(),
                     $user,
                 )
-                    ->map(fn (Priere $request) => PrierePresenter::forRecipient($request, 'conducteur'))
+                    ->map(function (Priere $request) use ($user) {
+                        $data = PrierePresenter::forRecipient($request, 'conducteur');
+                        $data['unreadMessagesCount'] = $request->unreadMessageCountForUser($user->id);
+                        return $data;
+                    })
                     ->values()
                 : [],
         ]);
@@ -240,6 +248,17 @@ class PrieresController extends Controller
             );
             $priere->save();
         }
+    }
+
+    public function markAsRead(Request $request, Priere $priere): \Symfony\Component\HttpFoundation\Response
+    {
+        $user = $request->user();
+        abort_unless($user, 403);
+        abort_unless($this->canAccessReceivedPrayer($priere, $user), 403, 'Vous n\'etes pas autorise a acceder a cette priere.');
+
+        $priere->markMessagesAsReadForUser($user->id);
+
+        return response()->json(['success' => true]);
     }
 
     /**

@@ -178,7 +178,25 @@ class PresenceConducteurController extends Controller
             return response()->json(['message' => 'Aucun marqueur de présence correspondant trouvé dans votre classe.'], 404);
         }
 
+        // Vérifier les fonctions AVANT le retrait pour debug
+        $fonctionsAvant = $member->fonctions->pluck('id')->toArray();
+
         $member->update(['fonction_id' => null]);
+
+        // Retirer UNIQUEMENT la fonction marqueur de présence de la table pivot (multi-fonctions)
+        // detach($id) ne retire que l'entrée pivot correspondante
+        $member->fonctions()->detach($fonction->id);
+
+        // Vérifier les fonctions APRÈS le retrait pour debug
+        $member->load('fonctions');
+        $fonctionsApres = $member->fonctions->pluck('id')->toArray();
+
+        \Log::info('Retrait marqueur présence', [
+            'user_id' => $member->id,
+            'fonctions_avant' => $fonctionsAvant,
+            'fonctions_apres' => $fonctionsApres,
+            'marqueur_detache' => $fonction->id,
+        ]);
 
         return response()->json([
             'message' => 'Marqueur de présence retiré avec succès.',
@@ -473,10 +491,12 @@ class PresenceConducteurController extends Controller
             return null;
         }
 
+        // Utiliser la table pivot (fonctions) au lieu de fonction_id (legacy mono-fonction)
+        // pour permettre qu'une personne soit à la fois trésorier et marqueur.
         return User::query()
             ->with('family:id,nom')
             ->where('classe_id', $classeId)
-            ->where('fonction_id', $fonction->id)
+            ->whereHas('fonctions', fn ($q) => $q->where('fonctions.id', $fonction->id))
             ->first();
     }
 

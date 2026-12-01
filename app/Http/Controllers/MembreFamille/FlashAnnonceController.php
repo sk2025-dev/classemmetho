@@ -4,6 +4,7 @@ namespace App\Http\Controllers\MembreFamille;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -25,7 +26,7 @@ class FlashAnnonceController extends Controller
 
         $acte = ActeLiturgique::create([
             'reference'        => $reference,
-            'type_acte'        => 'generale',
+            'type_acte'        => 'annonce',
             'statut'           => ActeLiturgique::STATUT_Soumise,
             'details'          => [
                 'titre'   => $validated['titre'],
@@ -35,6 +36,8 @@ class FlashAnnonceController extends Controller
             'date_publication' => null,
             'date_expiration'  => $validated['date_expiration'] ?? null,
             'created_by'       => $user->id,
+            'membre_id'        => $user->id,
+            'classe_id'        => $user->classe_id ?? null,
             'est_annonce'      => true,
             'family_id'        => null,
         ]);

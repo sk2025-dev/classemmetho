@@ -374,11 +374,17 @@ class TresorerieController extends Controller
             ->orderBy('prenom')
             ->get();
 
-        $tresorierClasse = $membresClasse->first(function (User $member) {
-            $fonctionNom = mb_strtolower(trim((string) ($member->fonction?->nom ?? '')));
+        // Récupérer la fonction trésorier une seule fois
+        $tresorierFonction = Fonction::query()
+            ->whereRaw('LOWER(nom) = ?', ['trésorier'])
+            ->orWhereRaw('LOWER(nom) = ?', ['tresorier'])
+            ->first();
 
-            return in_array($fonctionNom, ['trésorier', 'tresorier'], true);
-        });
+        // Utiliser la table pivot (fonctions) pour détecter le trésorier
+        // permet qu'une personne soit à la fois trésorier et marqueur de présence
+        $tresorierClasse = $tresorierFonction
+            ? $membresClasse->first(fn (User $member) => $member->fonctions->contains('id', $tresorierFonction->id))
+            : null;
 
         $cotisationsIndividuelles = Cotisation::query()
             ->where('statut', Cotisation::STATUT_ACTIVE)
@@ -399,17 +405,18 @@ class TresorerieController extends Controller
             ->groupBy('user_id')
             ->pluck('total_paye', 'user_id');
 
-        $membresClasseData = $membresClasse->map(function (User $member) use ($paiementsByMember, $cotisationIndividuelleTotal) {
+        $membresClasseData = $membresClasse->map(function (User $member) use ($paiementsByMember, $cotisationIndividuelleTotal, $tresorierFonction) {
             $paid = (int) ($paiementsByMember[$member->id] ?? 0);
             $due = max(0, $cotisationIndividuelleTotal - $paid);
-            $fonctionNom = mb_strtolower(trim((string) ($member->fonction?->nom ?? '')));
+            // Utiliser la table pivot (fonctions) pour détecter le trésorier
+            $isTresorier = $tresorierFonction && $member->fonctions->contains('id', $tresorierFonction->id);
 
             return [
                 'id' => $member->id,
                 'nom' => trim(($member->prenom ?? '') . ' ' . ($member->nom ?? '')),
                 'famille' => $member->family?->nom ?? 'Sans famille',
                 'role' => $member->role,
-                'is_tresorier' => in_array($fonctionNom, ['trésorier', 'tresorier'], true),
+                'is_tresorier' => $isTresorier,
                 'genre' => $member->genre,
                 'employment_status' => $member->employment_status,
                 'statut' => $due === 0 ? 'A JOUR' : 'EN ATTENTE',
@@ -1248,7 +1255,7 @@ class TresorerieController extends Controller
 
         $query = User::query()
             ->where('classe_id', $user->classe_id)
-            ->where('fonction_id', $tresorierFonction->id);
+            ->whereHas('fonctions', fn ($q) => $q->where('fonctions.id', $tresorierFonction->id));
 
         if (!empty($validated['user_id'])) {
             $query->where('id', $validated['user_id']);
@@ -1260,7 +1267,25 @@ class TresorerieController extends Controller
             return response()->json(['message' => 'Aucun tresorier correspondant trouve dans votre classe.'], 404);
         }
 
+        // Vérifier les fonctions AVANT le retrait pour debug
+        $fonctionsAvant = $member->fonctions->pluck('id')->toArray();
+
         $member->update(['fonction_id' => null]);
+
+        // Retirer UNIQUEMENT la fonction trésorier de la table pivot (multi-fonctions)
+        // detach($id) ne retire que l'entrée pivot correspondante
+        $member->fonctions()->detach($tresorierFonction->id);
+
+        // Vérifier les fonctions APRÈS le retrait pour debug
+        $member->load('fonctions');
+        $fonctionsApres = $member->fonctions->pluck('id')->toArray();
+
+        \Log::info('Retrait trésorier', [
+            'user_id' => $member->id,
+            'fonctions_avant' => $fonctionsAvant,
+            'fonctions_apres' => $fonctionsApres,
+            'tresorier_detache' => $tresorierFonction->id,
+        ]);
 
         NotificationFinanciere::query()->create([
             'user_id' => $user->id,
@@ -1338,12 +1363,22 @@ class TresorerieController extends Controller
             return true;
         }
 
-        if (!in_array($user->role, ['membre_famille', 'tresorier'], true)) {
+        if (!in_array($user->role, ['membre_famille', 'tresorier', 'responsable_famille'], true)) {
             return false;
         }
 
-        $fonctionNom = mb_strtolower(trim((string) ($user->fonction?->nom ?? '')));
+        // Utiliser la table pivot (fonctions) pour détecter le trésorier
+        // permet qu'une personne soit à la fois trésorier et marqueur de présence
+        $tresorierFonction = Fonction::query()
+            ->whereRaw('LOWER(nom) = ?', ['trésorier'])
+            ->orWhereRaw('LOWER(nom) = ?', ['tresorier'])
+            ->first();
 
-        return in_array($fonctionNom, ['trésorier', 'tresorier'], true);
+        if (!$tresorierFonction) {
+            return false;
+        }
+
+        // Vérifier via la table pivot (fonctions) au lieu de fonction_id (legacy)
+        return $user->fonctions->contains('id', $tresorierFonction->id);
     }
 }

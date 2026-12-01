@@ -36,31 +36,45 @@ class LiturgieController extends Controller
                     ->orWhere('membre_id', $user->id);
             })
             ->latest()
-            ->get();
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
-        $annonces = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
-            ->annonces()
-            ->where(function ($query) use ($user) {
-                $query->where('created_by', $user->id)
-                    ->orWhere('membre_id', $user->id);
-            })
-            ->latest()
-            ->get();
-
-        $annoncesParoisse = ActeLiturgique::with(['membre', 'createur'])
-            ->annonces()
+        // Annonces paroissiales (flash info) + demandes de prière familiales - séparées
+        $annoncesParoissiales = ActeLiturgique::with(['membre', 'createur'])
+            ->annoncesParoissiales()
             ->publiees()
             ->where(function ($query) use ($user) {
                 $query->whereNull('family_id')
                     ->orWhere('family_id', $user->family_id);
             })
             ->latest('date_publication')
-            ->get();
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        $demandesPriere = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
+            ->where(function ($query) use ($user) {
+                $query->where('created_by', $user->id)
+                    ->orWhere('membre_id', $user->id);
+            })
+            ->prieresFamiliales()
+            ->latest()
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        // Pour compatibilité avec l'ancien frontend, on garde 'annonces' comme union des deux
+        $annonces = $annoncesParoissiales->merge($demandesPriere);
 
         return Inertia::render('MembreFamille/Liturgie/Index', [
             'actes' => $actes,
             'annonces' => $annonces,
-            'annoncesParoisse' => $annoncesParoisse,
+            'annoncesParoisse' => $annoncesParoissiales,
+            'demandesPriere' => $demandesPriere,
             'familyMembers' => [[
                 'id' => $user->id,
                 'nom' => $user->nom,
@@ -75,6 +89,21 @@ class LiturgieController extends Controller
                 'sacrements' => $user->sacrements,
             ]],
         ]);
+    }
+
+    /**
+     * Enrichit un acte avec les permissions de téléchargement pour l'utilisateur courant.
+     */
+    private function enrichActeWithPermissions(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        return $acte;
     }
 
     public function create(Request $request)
@@ -240,11 +269,14 @@ class LiturgieController extends Controller
             ->findOrFail($id);
 
         $typeActe = strtolower((string) $acte->type_acte);
-        $typesCertificat = ['bapteme', 'mariage'];
         $typesFiche = ['naissance', 'deces'];
+        $typesCertificat = ['bapteme', 'mariage'];
 
-        if (!in_array($acte->statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true) || !$acte->pasteur_id) {
-            abort(422, "Le certificat est disponible uniquement apres validation du pasteur.");
+        // Utiliser le service centralisé pour l'autorisation
+        if (in_array($typeActe, $typesFiche, true)) {
+            $this->service->authorizeFicheDownload($user, $acte);
+        } else {
+            $this->service->authorizeCertificateDownload($user, $acte);
         }
 
         if (in_array($typeActe, $typesFiche, true)) {

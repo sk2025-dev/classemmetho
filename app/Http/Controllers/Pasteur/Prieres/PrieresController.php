@@ -31,7 +31,11 @@ class PrieresController extends Controller
                 Priere::query()->with('requester')->latest()->get(),
                 $user,
             )
-                ->map(fn (Priere $request) => PrierePresenter::forRecipient($request, 'pasteur', $user?->id))
+                ->map(function (Priere $request) use ($user) {
+                    $data = PrierePresenter::forRecipient($request, 'pasteur', $user?->id);
+                    $data['unreadMessagesCount'] = $request->unreadMessageCountForUser($user->id);
+                    return $data;
+                })
                 ->values(),
         ]);
     }

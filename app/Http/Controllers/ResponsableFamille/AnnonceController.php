@@ -52,8 +52,22 @@ class AnnonceController extends Controller
     {
         // Support both frontend format and standard format
         $validated = $request->validate([
-            'type_acte'        => 'nullable|in:annonce,annonce_liturgique,priere,grace,deces,generale',
-            'type_annonce'     => 'nullable|string',
+            'type_acte'        => ['nullable', 'string', \Illuminate\Validation\Rule::in([
+                \App\Models\ActeLiturgique::TYPE_ANNOUNCE,
+                \App\Models\ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
+                \App\Models\ActeLiturgique::TYPE_PRIERE,
+                \App\Models\ActeLiturgique::TYPE_GRACE,
+                \App\Models\ActeLiturgique::TYPE_GENERALE,
+                \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
+            ])],
+            'type_annonce'     => ['nullable', 'string', \Illuminate\Validation\Rule::in([
+                \App\Models\ActeLiturgique::TYPE_ANNOUNCE,
+                \App\Models\ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
+                \App\Models\ActeLiturgique::TYPE_PRIERE,
+                \App\Models\ActeLiturgique::TYPE_GRACE,
+                \App\Models\ActeLiturgique::TYPE_GENERALE,
+                \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
+            ])],
             'motif'              => 'nullable|string|max:100',
             'temoignage_public'  => 'nullable|boolean',
             'membre_id'        => 'required|exists:users,id',

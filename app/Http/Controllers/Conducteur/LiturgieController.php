@@ -44,21 +44,39 @@ class LiturgieController extends Controller
         }
 
         $conducteurId = $user->id;
-        $actes = $query->get()->map(function (ActeLiturgique $acte) use ($conducteurId) {
+        $actes = $query->get()->map(function (ActeLiturgique $acte) use ($conducteurId, $user) {
             $acte->demandeur_is_conducteur = $acte->created_by === $conducteurId;
             $acte->programme_est_clos = strtoupper((string) (($acte->details['programme_statut'] ?? 'OUVERT'))) === 'CLOS';
-            return $acte;
+            return $this->enrichActeWithPermissions($acte, $user);
         });
 
-        // récupérer également les annonces liées aux mêmes classes
-        $annonces = ActeLiturgique::with(['createur', 'family', 'membre'])
-            ->annonces()
+        // Récupérer les annonces paroissiales (flash info) et demandes de prière séparément
+        $annoncesParoissiales = ActeLiturgique::with(['createur', 'family', 'membre'])
+            ->annoncesParoissiales()
             ->where(function ($q) use ($classIds) {
                 $q->whereIn('classe_id', $classIds)
                     ->orWhereNull('classe_id');
             })
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        $demandesPriere = ActeLiturgique::with(['createur', 'family', 'membre'])
+            ->prieresFamiliales()
+            ->where(function ($q) use ($classIds) {
+                $q->whereIn('classe_id', $classIds)
+                    ->orWhereNull('classe_id');
+            })
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        // Pour compatibilité : annonces = union des deux
+        $annonces = $annoncesParoissiales->merge($demandesPriere);
 
         $columns = ['id', 'nom', 'prenom', 'classe_id', 'genre'];
         $optionalColumns = ['date_naissance', 'lieu_naissance', 'pere', 'mere'];
@@ -139,7 +157,10 @@ class LiturgieController extends Controller
             ->where('type_acte', 'generale')
             ->whereNotNull('details->titre')
             ->latest()
-            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'classe_id']);
+            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'classe_id'])
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
         return Inertia::render('Conducteur/Liturgie/Index', [
             'actes' => $actes,
@@ -150,6 +171,21 @@ class LiturgieController extends Controller
             'flashInfoPropres' => $flashInfoPropres,
             'authUserId' => $conducteurId,
         ]);
+    }
+
+    /**
+     * Enrichit un acte avec les permissions de téléchargement pour l'utilisateur courant.
+     */
+    private function enrichActeWithPermissions(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        return $acte;
     }
 
     public function store(StoreActeLiturgiqueRequest $request)
@@ -367,25 +403,16 @@ class LiturgieController extends Controller
         $acte = ActeLiturgique::with(['membre', 'classe', 'conducteur', 'pasteur'])
             ->whereIn('classe_id', $classIds)
             ->findOrFail($id);
+
         $typeActe = strtolower((string) $acte->type_acte);
-        $typesCertificat = ['bapteme', 'mariage'];
         $typesFiche = ['naissance', 'deces'];
+        $typesCertificat = ['bapteme', 'mariage'];
 
+        // Utiliser le service centralisé pour l'autorisation
         if (in_array($typeActe, $typesFiche, true)) {
-            $validFicheStatuses = $typeActe === 'naissance'
-                ? ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE']
-                : ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
-
-            if (!in_array($acte->statut, $validFicheStatuses, true)) {
-                abort(422, "La fiche est disponible uniquement apres validation de la demande.");
-            }
-        } elseif ($typeActe === 'bapteme') {
-            $allowedBapteme = ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
-            if (!in_array($acte->statut, $allowedBapteme, true)) {
-                abort(422, "Le certificat de baptême est disponible après validation du pasteur.");
-            }
-        } elseif (!in_array($acte->statut, ['CELEBRE', 'TERMINE'], true)) {
-            abort(422, "Le certificat est disponible uniquement apres l'acte effectue.");
+            $this->service->authorizeFicheDownload($user, $acte);
+        } else {
+            $this->service->authorizeCertificateDownload($user, $acte);
         }
 
         if (in_array($typeActe, $typesFiche, true)) {

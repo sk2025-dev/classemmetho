@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ResponsableFamille;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ActesLiturgiques\StoreActeLiturgiqueRequest;
+use App\Http\Requests\ActesLiturgiques\UpdateCeremonieMariageRequest;
 use App\Models\ActeLiturgique;
 use App\Models\ActeLiturgiquePieceJointe;
 use App\Models\Classe;
@@ -29,7 +30,8 @@ class LiturgieController extends Controller
 
     public function index(Request $request)
     {
-        [$familyMembers, $actes] = $this->loadFamilyActesData(Auth::user());
+        $user = Auth::user();
+        [$familyMembers, $actes] = $this->loadFamilyActesData($user);
         $classeIds = $familyMembers->pluck('classe_id')->filter()->unique();
         $conducteurs = User::query()
             ->where('role', 'conducteur')
@@ -38,42 +40,58 @@ class LiturgieController extends Controller
             ->get()
             ->groupBy('classe_id');
 
-        // Load announcements for family
-        $user = Auth::user();
         $familyMemberIds = $familyMembers->pluck('id');
-        $annonces = ActeLiturgique::where(function ($q) use ($user, $familyMemberIds) {
+
+        // Enrichir les actes avec les permissions de téléchargement
+        $actes = $actes->map(function (ActeLiturgique $acte) use ($user) {
+            return $this->enrichActeWithPermissions($acte, $user);
+        });
+
+        // Demandes de prière de la famille (priere, grace, generale) - pour l'onglet "Mes actes"
+        // Exclure les flash info paroissiales (family_id = null) qui vont dans "Mes annonces"
+        $demandesPriere = ActeLiturgique::where(function ($q) use ($user, $familyMemberIds) {
             $q->where('created_by', $user->id)
                 ->orWhereIn('membre_id', $familyMemberIds);
         })
-            ->whereNotNull('details->titre')
-            ->where('est_annonce', true)
+            ->prieresFamiliales()
+            ->whereNotNull('family_id') // Seulement les demandes de la famille, pas les flash info
             ->with(['membre', 'classe', 'createur', 'historiques.acteur', 'conducteur'])
             ->latest()
-            ->get();
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
-        // Load annonces from paroisse (published only)
+        // Flash info soumises par le responsable (family_id = null) - pour l'onglet "Mes annonces"
+        $flashAnnonces = ActeLiturgique::where('created_by', $user->id)
+            ->annoncesParoissiales()
+            ->whereNull('family_id')
+            ->latest()
+            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'type_acte'])
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        // Annonces paroissiales publiées (pour affichage)
         $annoncesParoisse = ActeLiturgique::where('statut', 'PUBLIEE')
             ->whereNotNull('details->titre')
-            ->where('est_annonce', true)
+            ->annoncesParoissiales()
             ->with(['membre', 'createur'])
             ->latest()
-            ->get();
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
 
         $flashInfoBadgeCount = ActeLiturgique::where('created_by', $user->id)
-            ->where('est_annonce', true)
+            ->annoncesParoissiales()
             ->whereNull('family_id')
             ->where('statut', ActeLiturgique::STATUT_PUBLIEE)
             ->where('vu_par_demandeur', false)
             ->count();
 
-        $flashAnnonces = ActeLiturgique::where('created_by', $user->id)
-            ->where('est_annonce', true)
-            ->whereNull('family_id')
-            ->latest()
-            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'created_at']);
-
         ActeLiturgique::where('created_by', $user->id)
-            ->where('est_annonce', true)
+            ->annoncesParoissiales()
             ->whereNull('family_id')
             ->where('statut', ActeLiturgique::STATUT_PUBLIEE)
             ->where('vu_par_demandeur', false)
@@ -83,11 +101,26 @@ class LiturgieController extends Controller
             'actes' => $actes,
             'familyMembers' => $familyMembers,
             'conducteurs' => $conducteurs,
-            'annonces' => $annonces,
+            'demandesPriere' => $demandesPriere,
             'annoncesParoisse' => $annoncesParoisse,
             'flashAnnonces' => $flashAnnonces,
             'flashInfoBadgeCount' => $flashInfoBadgeCount,
         ]);
+    }
+
+    /**
+     * Enrichit un acte avec les permissions de téléchargement pour l'utilisateur courant.
+     */
+    private function enrichActeWithPermissions(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        return $acte;
     }
 
     public function create(Request $request)
@@ -233,30 +266,17 @@ class LiturgieController extends Controller
     {
         $user = Auth::user();
         $acte = ActeLiturgique::with(['membre', 'classe', 'conducteur', 'bureauConducteur', 'pasteur'])->findOrFail($id);
-        $typeActe = strtolower((string) $acte->type_acte);
-        $typesCertificat = ['bapteme', 'mariage'];
-        $typesFiche = ['naissance', 'deces'];
         $preview = $request->boolean('preview');
 
-        $isOwner = (int) $acte->created_by === (int) $user->id;
-        $isFamilyMember = User::where('id', $acte->membre_id)
-            ->where('family_id', $user->family_id)
-            ->exists();
+        $typeActe = strtolower((string) $acte->type_acte);
+        $typesFiche = ['naissance', 'deces'];
+        $typesCertificat = ['bapteme', 'mariage'];
 
-        if (!$isOwner && !$isFamilyMember) {
-            abort(403, 'Acces non autorise a ce certificat.');
-        }
-
+        // Utiliser le service centralisé pour l'autorisation
         if (in_array($typeActe, $typesFiche, true)) {
-            $validFicheStatuses = $typeActe === 'naissance'
-                ? ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE']
-                : ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
-
-            if (!in_array($acte->statut, $validFicheStatuses, true)) {
-                abort(422, "La fiche est disponible uniquement apres validation du pasteur.");
-            }
-        } elseif (!in_array($acte->statut, ['CELEBRE', 'TERMINE'], true)) {
-            abort(422, "Le certificat est disponible uniquement apres l'acte effectue.");
+            $this->service->authorizeFicheDownload($user, $acte);
+        } else {
+            $this->service->authorizeCertificateDownload($user, $acte);
         }
 
         if (in_array($typeActe, $typesFiche, true)) {
@@ -389,7 +409,7 @@ class LiturgieController extends Controller
         }
     }
 
-    public function updateCeremonie(Request $request, int $id)
+    public function updateCeremonie(UpdateCeremonieMariageRequest $request, int $id)
     {
         $user = Auth::user();
         $acte = ActeLiturgique::with([
@@ -432,25 +452,12 @@ class LiturgieController extends Controller
 
         $details = (array) ($acte->details ?? []);
 
-        $payload = $request->validate([
-            'date_souhaitee' => ['required', 'date'],
-            'ceremonie_creneau' => ['required', 'string', 'in:matin,apres_midi'],
-            'lieu_ceremonie' => ['required', 'string', 'max:255'],
-            'temoin_homme' => ['required', 'string', 'max:255'],
-            'temoin_femme' => ['required', 'string', 'max:255'],
-            'temoins' => ['nullable', 'string', 'max:1000'],
-        ]);
+        // Utiliser le FormRequest pour la validation (inclut regex noms)
+        $payload = $request->validated();
 
         $temoinHomme = trim((string) $payload['temoin_homme']);
         $temoinFemme = trim((string) $payload['temoin_femme']);
         $detailsTemoins = trim((string) ($payload['temoins'] ?? ''));
-
-        if ($temoinHomme === '' || $temoinFemme === '') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Veuillez renseigner le témoin femme et le témoin homme.',
-            ], 422);
-        }
 
         $conflict = ActeLiturgique::where('type_acte', $acte->type_acte)
             ->where('id', '<>', $acte->id)
