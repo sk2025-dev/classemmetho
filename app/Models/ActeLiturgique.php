@@ -6,6 +6,7 @@ use App\Traits\TrackModifications;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Schema;
 
@@ -67,6 +68,21 @@ class ActeLiturgique extends Model
     public const TYPE_GENERALE = 'generale';
     public const TYPE_FELICITATIONS = 'felicitations';
 
+    // Types d'annonces paroissiales (flash info, annonces liturgiques)
+    public const ANNOUNCE_PAROISSIALE_TYPES = [
+        self::TYPE_ANNOUNCE,
+        self::TYPE_ANNOUNCE_LITURGIQUE,
+    ];
+
+    // Types de demandes de prière / actions de grâce (familiales)
+    public const PRIERE_TYPES = [
+        self::TYPE_PRIERE,
+        self::TYPE_GRACE,
+        self::TYPE_GENERALE,
+        self::TYPE_FELICITATIONS,
+    ];
+
+    // Tous les types d'annonces au sens large (paroissiales + prières)
     public const ANNOUNCE_TYPES = [
         self::TYPE_ANNOUNCE,
         self::TYPE_ANNOUNCE_LITURGIQUE,
@@ -98,6 +114,7 @@ class ActeLiturgique extends Model
     public const STATUT_VALIDEE = 'VALIDEE';
     public const STATUT_REFUSEE_PAR_CONDUCTEUR = 'REFUSEE_PAR_CONDUCTEUR';
     public const STATUT_REFUSEE_PAR_PASTEUR = 'REFUSEE_PAR_PASTEUR';
+    public const STATUT_REFUSEE_PAR_ADMIN = 'REFUSEE_PAR_ADMIN';
     public const STATUT_CELEBRE = 'CELEBRE';
     public const STATUT_TERMINE = 'TERMINE';
     public const STATUT_PUBLIEE = 'PUBLIEE';
@@ -112,12 +129,39 @@ class ActeLiturgique extends Model
         self::STATUT_PUBLIEE,
         self::STATUT_CELEBRE,
         self::STATUT_TERMINE,
+        self::STATUT_REFUSEE_PAR_ADMIN,
     ];
 
     // Méthodes pour vérifier le type
     public function isAnnonce(): bool
     {
         return $this->est_annonce || in_array($this->type_acte, self::ANNOUNCE_TYPES, true);
+    }
+
+    /**
+     * Vrai si c'est une annonce paroissiale (flash info, annonce liturgique)
+     * N'inclut PAS les demandes de prière/grâce familiales.
+     */
+    public function isAnnonceParoissiale(): bool
+    {
+        return $this->est_annonce || in_array($this->type_acte, self::ANNOUNCE_PAROISSIALE_TYPES, true);
+    }
+
+    /**
+     * Vrai si c'est une demande de prière / action de grâce / félicitations (familiale)
+     * N'inclut PAS les annonces paroissiales.
+     */
+    public function isPriere(): bool
+    {
+        return in_array($this->type_acte, self::PRIERE_TYPES, true);
+    }
+
+    /**
+     * Vrai si c'est une flash info paroissiale (est_annonce=true + family_id=null)
+     */
+    public function isFlashInfo(): bool
+    {
+        return $this->isAnnonceParoissiale() && $this->family_id === null;
     }
 
     public function isAnnonceGenerale(): bool
@@ -191,6 +235,30 @@ class ActeLiturgique extends Model
                 $q->orWhere('est_annonce', true);
             }
         });
+    }
+
+    /**
+     * Scope : Annonces paroissiales uniquement (flash info, annonces liturgiques)
+     * Exclut les demandes de prière/grâce familiales.
+     */
+    public function scopeAnnoncesParoissiales($query)
+    {
+        $table = $this->getTable();
+        return $query->where(function ($q) use ($table) {
+            $q->whereIn('type_acte', self::ANNOUNCE_PAROISSIALE_TYPES);
+            if (Schema::hasColumn($table, 'est_annonce')) {
+                $q->orWhere('est_annonce', true);
+            }
+        });
+    }
+
+    /**
+     * Scope : Demandes de prière / actions de grâce / félicitations (familiales)
+     * Exclut les annonces paroissiales.
+     */
+    public function scopePrieresFamiliales($query)
+    {
+        return $query->whereIn('type_acte', self::PRIERE_TYPES);
     }
 
     public function scopePubliees($query)
@@ -322,7 +390,9 @@ class ActeLiturgique extends Model
             self::STATUT_TRANSMISE_AU_PASTEUR => 'Transmise au pasteur',
             self::STATUT_VALIDEE => 'Validée',
             self::STATUT_REFUSEE_PAR_CONDUCTEUR => 'Refusée par le conducteur',
+            self::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR => 'Refusée par le Bureau des Conducteurs',
             self::STATUT_REFUSEE_PAR_PASTEUR => 'Refusée par le pasteur',
+            self::STATUT_REFUSEE_PAR_ADMIN => 'Refusée par l\'admin',
             self::STATUT_CELEBRE => 'Célébré',
             self::STATUT_TERMINE => 'Terminé',
             self::STATUT_PUBLIEE => 'Publiée',
@@ -332,5 +402,111 @@ class ActeLiturgique extends Model
     public static function statutsBloquantNouvelleDemande(): array
     {
         return self::STATUTS_BLOQUANT_NOUVELLE_DEMANDE;
+    }
+
+    /**
+     * Les attributs à ajouter à la représentation array/JSON du modèle.
+     */
+    protected $appends = ['motif_refus', 'refuse_par'];
+
+    /**
+     * Accesseur unifié pour récupérer le motif de refus.
+     * Ordre de priorité :
+     * 1. Dernier historique avec statut REFUSEE_* et commentaire non vide
+     * 2. note_admin / note_pastorale / note_conducteur (selon le rôle qui a refusé)
+     * 3. details['motif_rejet'] / details['motif_refus'] / details['commentaire_refus']
+     */
+    public function getMotifRefusAttribute(): ?string
+    {
+        $statut = $this->statut;
+
+        // 1. Chercher dans les historiques (le plus fiable car horodaté et signé)
+        $historiqueRefus = $this->historiques()
+            ->whereIn('statut_nouveau', [
+                self::STATUT_REFUSEE_PAR_CONDUCTEUR,
+                self::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+                self::STATUT_REFUSEE_PAR_PASTEUR,
+                self::STATUT_REFUSEE_PAR_ADMIN,
+                'CEREMONIE_REFUSEE_PAR_CONDUCTEUR',
+                'CEREMONIE_REFUSEE_PAR_PASTEUR',
+            ])
+            ->whereNotNull('commentaire')
+            ->where('commentaire', '!=', '')
+            ->latest('created_at')
+            ->first();
+
+        if ($historiqueRefus) {
+            return trim($historiqueRefus->commentaire);
+        }
+
+        // 2. Vérifier les notes selon le statut de refus
+        if (str_starts_with($statut, 'REFUSEE_PAR_')) {
+            return match (true) {
+                $statut === self::STATUT_REFUSEE_PAR_ADMIN => $this->note_admin,
+                $statut === self::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR => $this->note_admin,
+                $statut === self::STATUT_REFUSEE_PAR_PASTEUR => $this->note_pastorale,
+                $statut === self::STATUT_REFUSEE_PAR_CONDUCTEUR => $this->note_conducteur,
+                default => null,
+            };
+        }
+
+        // 3. Vérifier les motifs dans details
+        $details = $this->details ?? [];
+        foreach (['motif_rejet', 'motif_refus', 'commentaire_refus', 'motif_refus_conducteur', 'motif_refus_pasteur'] as $key) {
+            if (!empty($details[$key])) {
+                return trim((string) $details[$key]);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Accesseur pour récupérer l'auteur du refus.
+     */
+    public function getRefuseParAttribute(): ?string
+    {
+        $statut = $this->statut;
+
+        // 1. Chercher dans les historiques
+        $historiqueRefus = $this->historiques()
+            ->whereIn('statut_nouveau', [
+                self::STATUT_REFUSEE_PAR_CONDUCTEUR,
+                self::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+                self::STATUT_REFUSEE_PAR_PASTEUR,
+                self::STATUT_REFUSEE_PAR_ADMIN,
+                'CEREMONIE_REFUSEE_PAR_CONDUCTEUR',
+                'CEREMONIE_REFUSEE_PAR_PASTEUR',
+            ])
+            ->latest('created_at')
+            ->first();
+
+        if ($historiqueRefus && $historiqueRefus->acteur) {
+            return $historiqueRefus->acteur->prenom . ' ' . $historiqueRefus->acteur->nom;
+        }
+
+        // 2. Déduire selon le statut
+        if (str_starts_with($statut, 'REFUSEE_PAR_')) {
+            return match (true) {
+                $statut === self::STATUT_REFUSEE_PAR_ADMIN => 'Administrateur',
+                $statut === self::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR => 'Bureau des Conducteurs',
+                $statut === self::STATUT_REFUSEE_PAR_PASTEUR => 'Pasteur',
+                $statut === self::STATUT_REFUSEE_PAR_CONDUCTEUR => 'Conducteur',
+                default => null,
+            };
+        }
+
+        // 3. Vérifier les statuts de cérémonie
+        $details = $this->details ?? [];
+        $ceremonyStatut = $details['ceremonie_statut'] ?? null;
+        if (str_starts_with($ceremonyStatut, 'CEREMONIE_REFUSEE_')) {
+            return match (true) {
+                $ceremonyStatut === 'CEREMONIE_REFUSEE_PAR_CONDUCTEUR' => 'Conducteur',
+                $ceremonyStatut === 'CEREMONIE_REFUSEE_PAR_PASTEUR' => 'Pasteur',
+                default => null,
+            };
+        }
+
+        return null;
     }
 }

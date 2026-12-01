@@ -50,6 +50,7 @@ class ActeLiturgiqueService
         'TERMINE',
         'REFUSEE_PAR_CONDUCTEUR',
         'REFUSEE_PAR_PASTEUR',
+        'REFUSEE_PAR_ADMIN',
         'ARCHIVEE',
     ];
 
@@ -157,13 +158,15 @@ class ActeLiturgiqueService
 
         // Le conducteur désigné président des conducteurs agit comme bureau_conducteur
         // lorsqu'il valide/refuse une demande transmise au Bureau.
+        // Utilise la méthode hasFonction qui vérifie fonction principale + multi-fonctions (pivot)
         $actingAsBureau = false;
         if ($role === 'conducteur'
             && $currentStatus === 'TRANSMISE_AU_BUREAU_CONDUCTEUR'
             && in_array($newStatus, ['TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR'], true)
         ) {
-            $fonctionNom = strtolower(trim((string) ($actor->fonction?->nom ?? '')));
-            $actingAsBureau = in_array($fonctionNom, ['président des conducteurs', 'president des conducteurs'], true);
+            // Utilise hasFonction qui vérifie fonction principale + multi-fonctions (pivot)
+            // Gestion robuste : insensible à la casse, accents, trim
+            $actingAsBureau = $actor->hasFonction('président des conducteurs');
         }
 
         $effectiveRole = $actingAsBureau ? 'bureau_conducteur' : $role;
@@ -339,13 +342,14 @@ class ActeLiturgiqueService
             }
         }
 
-        // email au créateur quand refus conducteur, bureau ou pasteur
-        if (in_array($newStatus, ['REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'REFUSEE_PAR_PASTEUR'], true)) {
+        // email au créateur quand refus conducteur, bureau, pasteur ou admin
+        if (in_array($newStatus, ['REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'REFUSEE_PAR_PASTEUR', 'REFUSEE_PAR_ADMIN'], true)) {
             $owner = $acte->createur;
             if ($owner && $owner->email) {
                 $refusePar = match ($newStatus) {
                     'REFUSEE_PAR_CONDUCTEUR'        => 'conducteur',
                     'REFUSEE_PAR_BUREAU_CONDUCTEUR' => 'Bureau des Conducteurs',
+                    'REFUSEE_PAR_ADMIN'             => 'administrateur',
                     default                         => 'pasteur',
                 };
                 $this->queueMailSafely($owner->email, new ActeRefusedToCreateur($acte, $refusePar), 'ActeRefusedToCreateur');
@@ -509,17 +513,18 @@ class ActeLiturgiqueService
             ],
             'admin' => [
                 // admin peut bypass le bureau si besoin
-                'SOUMISE'                        => ['EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_CONDUCTEUR'],
-                'EN_ATTENTE_CONDUCTEUR'          => ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_CONDUCTEUR'],
-                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR'],
+                'SOUMISE'                        => ['EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_ADMIN'],
+                'EN_ATTENTE_CONDUCTEUR'          => ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_ADMIN'],
+                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'REFUSEE_PAR_ADMIN'],
                 'REFUSEE_PAR_BUREAU_CONDUCTEUR'  => [],
-                'TRANSMISE_AU_PASTEUR'           => ['VALIDEE', 'REFUSEE_PAR_PASTEUR'],
+                'TRANSMISE_AU_PASTEUR'           => ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'REFUSEE_PAR_ADMIN'],
                 'VALIDEE'                        => ['PUBLIEE', 'CELEBRE', 'TERMINE', 'ARCHIVEE'],
                 'PUBLIEE'                        => ['ARCHIVEE'],
                 'CELEBRE'                        => ['ARCHIVEE'],
                 'TERMINE'                        => ['ARCHIVEE'],
                 'REFUSEE_PAR_CONDUCTEUR'         => [],
                 'REFUSEE_PAR_PASTEUR'            => [],
+                'REFUSEE_PAR_ADMIN'              => [],
                 'ARCHIVEE'                       => [],
             ],
         ];
@@ -546,5 +551,312 @@ class ActeLiturgiqueService
     public function generateReference(): string
     {
         return 'ACT-' . now()->format('Ymd-His') . '-' . random_int(100, 999);
+    }
+
+    /**
+     * Vérifie si l'utilisateur peut télécharger le certificat PDF d'un acte.
+     * Retourne ['allowed' => bool, 'reason' => ?string]
+     */
+    public function canDownloadCertificate(User $user, ActeLiturgique $acte): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $role = $user->role;
+
+        // Seuls baptême et mariage ont des certificats
+        if (!in_array($typeActe, ['bapteme', 'mariage'], true)) {
+            return ['allowed' => false, 'reason' => 'Un certificat PDF est disponible uniquement pour les actes de baptême et mariage.'];
+        }
+
+        // Règles par rôle
+        return match ($role) {
+            'membre_famille', 'responsable_famille' => $this->canDownloadCertificateForFamille($acte, $user),
+            'conducteur' => $this->canDownloadCertificateForConducteur($acte, $user),
+            'pasteur' => $this->canDownloadCertificateForPasteur($acte, $user),
+            'bureau_conducteur' => $this->canDownloadCertificateForBureau($acte),
+            'admin' => ['allowed' => true, 'reason' => null],
+            default => ['allowed' => false, 'reason' => 'Rôle non autorisé.'],
+        };
+    }
+
+    /**
+     * Vérifie si l'utilisateur peut télécharger la fiche PDF d'un acte.
+     * Retourne ['allowed' => bool, 'reason' => ?string]
+     */
+    public function canDownloadFiche(User $user, ActeLiturgique $acte): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $role = $user->role;
+
+        // Seuls naissance et décès ont des fiches
+        if (!in_array($typeActe, ['naissance', 'deces'], true)) {
+            return ['allowed' => false, 'reason' => 'Une fiche PDF est disponible uniquement pour les actes de naissance et décès.'];
+        }
+
+        // Règles par rôle
+        return match ($role) {
+            'membre_famille', 'responsable_famille' => $this->canDownloadFicheForFamille($acte, $user),
+            'conducteur' => $this->canDownloadFicheForConducteur($acte, $user),
+            'pasteur' => $this->canDownloadFicheForPasteur($acte, $user),
+            'bureau_conducteur' => $this->canDownloadFicheForBureau($acte),
+            'admin' => ['allowed' => true, 'reason' => null],
+            default => ['allowed' => false, 'reason' => 'Rôle non autorisé.'],
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // Implémentations détaillées par rôle — CERTIFICAT
+    // ─────────────────────────────────────────────────────────────────
+
+    private function canDownloadCertificateForFamille(ActeLiturgique $acte, User $user): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $isOwner = (int) $acte->created_by === (int) $user->id;
+        $isFamilyMember = User::where('id', $acte->membre_id)
+            ->where('family_id', $user->family_id)
+            ->exists();
+
+        if (!$isOwner && !$isFamilyMember) {
+            return ['allowed' => false, 'reason' => 'Accès non autorisé à ce certificat.'];
+        }
+
+        // Pour baptême/mariage : certificat dispo après VALIDEE (pasteur a validé)
+        if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true) && $acte->pasteur_id) {
+            return ['allowed' => true, 'reason' => null];
+        }
+
+        return ['allowed' => false, 'reason' => 'Le certificat est disponible uniquement après validation du pasteur.'];
+    }
+
+    private function canDownloadCertificateForConducteur(ActeLiturgique $acte, User $user): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $classIds = $user->getManagedClasses()->pluck('id')->toArray();
+
+        if (!in_array($acte->classe_id, $classIds)) {
+            return ['allowed' => false, 'reason' => 'Accès non autorisé à ce certificat.'];
+        }
+
+        // Pour baptême : dispo après VALIDEE
+        if ($typeActe === 'bapteme') {
+            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "Le certificat de baptême est disponible après validation du pasteur."];
+        }
+
+        // Pour mariage : dispo après CELEBRE/TERMINE
+        if ($typeActe === 'mariage') {
+            if (in_array($statut, ['CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "Le certificat est disponible uniquement après l'acte effectué."];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour certificat.'];
+    }
+
+    private function canDownloadCertificateForPasteur(ActeLiturgique $acte, User $user): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $details = (array) ($acte->details ?? []);
+
+        // Conflit d'intérêt : pas de certificat pour sa propre famille
+        if ($user->family_id && $acte->membre && $acte->membre->family_id === $user->family_id) {
+            return ['allowed' => false, 'reason' => 'Accès interdit aux certificats de membres de votre famille.'];
+        }
+
+        $validatedByPastorStatuses = ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
+        $isValidatedByPastor = in_array($statut, $validatedByPastorStatuses, true) && !empty($acte->pasteur_id);
+
+        // Baptême : nécessite fiche_bapteme_envoyee
+        if ($typeActe === 'bapteme') {
+            if (!$isValidatedByPastor) {
+                return ['allowed' => false, 'reason' => "Le certificat de baptême est disponible uniquement après validation par le pasteur."];
+            }
+            $ficheSentFlag = $details['fiche_bapteme_envoyee'] ?? null;
+            $isFicheSent = $ficheSentFlag === true || $ficheSentFlag === 1
+                || (is_string($ficheSentFlag) && in_array(strtolower(trim($ficheSentFlag)), ['1', 'true'], true));
+            if (!$isFicheSent) {
+                return ['allowed' => false, 'reason' => "Le certificat de baptême est disponible uniquement après l'envoi de la fiche liste baptêmes."];
+            }
+            return ['allowed' => true, 'reason' => null];
+        }
+
+        // Mariage : nécessite cérémonie validée
+        if ($typeActe === 'mariage') {
+            $dateValidatedMarriage = in_array($details['ceremonie_statut'] ?? null, [
+                'CEREMONIE_VALIDEE_PAR_PASTEUR',
+                'CEREMONIE_VALIDE_PAR_PASTEUR',
+            ], true);
+            if (!$dateValidatedMarriage) {
+                return ['allowed' => false, 'reason' => "Le certificat de mariage est disponible uniquement après validation de la date de cérémonie."];
+            }
+            return ['allowed' => true, 'reason' => null];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour certificat.'];
+    }
+
+    private function canDownloadCertificateForBureau(ActeLiturgique $acte): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+
+        // Bureau : même règles que conducteur pour la consultation
+        if ($typeActe === 'bapteme') {
+            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "Le certificat de baptême est disponible après validation du pasteur."];
+        }
+
+        if ($typeActe === 'mariage') {
+            if (in_array($statut, ['CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "Le certificat est disponible uniquement après l'acte effectué."];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour certificat.'];
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // Implémentations détaillées par rôle — FICHE
+    // ─────────────────────────────────────────────────────────────────
+
+    private function canDownloadFicheForFamille(ActeLiturgique $acte, User $user): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $isOwner = (int) $acte->created_by === (int) $user->id;
+        $isFamilyMember = User::where('id', $acte->membre_id)
+            ->where('family_id', $user->family_id)
+            ->exists();
+
+        if (!$isOwner && !$isFamilyMember) {
+            return ['allowed' => false, 'reason' => 'Accès non autorisé à cette fiche.'];
+        }
+
+        // Naissance : dispo après VALIDEE
+        if ($typeActe === 'naissance') {
+            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "La fiche est disponible uniquement après validation du pasteur."];
+        }
+
+        // Décès : dispo après VALIDEE
+        if ($typeActe === 'deces') {
+            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "La fiche est disponible uniquement après validation du pasteur."];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour fiche.'];
+    }
+
+    private function canDownloadFicheForConducteur(ActeLiturgique $acte, User $user): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $classIds = $user->getManagedClasses()->pluck('id')->toArray();
+
+        if (!in_array($acte->classe_id, $classIds)) {
+            return ['allowed' => false, 'reason' => 'Accès non autorisé à cette fiche.'];
+        }
+
+        // Naissance : dispo dès TRANSMISE_AU_PASTEUR (plus large que famille)
+        if ($typeActe === 'naissance') {
+            if (in_array($statut, ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "La fiche est disponible uniquement après validation de la demande."];
+        }
+
+        // Décès : dispo après VALIDEE
+        if ($typeActe === 'deces') {
+            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "La fiche est disponible uniquement après validation du pasteur."];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour fiche.'];
+    }
+
+    private function canDownloadFicheForPasteur(ActeLiturgique $acte, User $user): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+        $details = (array) ($acte->details ?? []);
+
+        // Conflit d'intérêt
+        if ($user->family_id && $acte->membre && $acte->membre->family_id === $user->family_id) {
+            return ['allowed' => false, 'reason' => 'Accès interdit aux fiches de membres de votre famille.'];
+        }
+
+        $validatedByPastorStatuses = ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
+        $isValidatedByPastor = in_array($statut, $validatedByPastorStatuses, true) && !empty($acte->pasteur_id);
+
+        // Naissance/Décès : dispo après validation pasteur
+        if (in_array($typeActe, ['naissance', 'deces'], true)) {
+            if (!$isValidatedByPastor) {
+                return ['allowed' => false, 'reason' => "La fiche est disponible uniquement après validation par le pasteur."];
+            }
+            return ['allowed' => true, 'reason' => null];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour fiche.'];
+    }
+
+    private function canDownloadFicheForBureau(ActeLiturgique $acte): array
+    {
+        $typeActe = strtolower((string) $acte->type_acte);
+        $statut = $acte->statut;
+
+        // Bureau : même règles que conducteur
+        if ($typeActe === 'naissance') {
+            if (in_array($statut, ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "La fiche est disponible après transmission au Bureau des Conducteurs."];
+        }
+
+        if ($typeActe === 'deces') {
+            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
+                return ['allowed' => true, 'reason' => null];
+            }
+            return ['allowed' => false, 'reason' => "La fiche est disponible après validation du pasteur."];
+        }
+
+        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour fiche.'];
+    }
+
+    /**
+     * Vérifie l'autorisation de télécharger un certificat et lève une exception si refus.
+     */
+    public function authorizeCertificateDownload(User $user, ActeLiturgique $acte): void
+    {
+        $result = $this->canDownloadCertificate($user, $acte);
+        if (! $result['allowed']) {
+            abort(422, $result['reason'] ?? 'Accès non autorisé au certificat.');
+        }
+    }
+
+    /**
+     * Vérifie l'autorisation de télécharger une fiche et lève une exception si refus.
+     */
+    public function authorizeFicheDownload(User $user, ActeLiturgique $acte): void
+    {
+        $result = $this->canDownloadFiche($user, $acte);
+        if (! $result['allowed']) {
+            abort(422, $result['reason'] ?? 'Accès non autorisé à la fiche.');
+        }
     }
 }
