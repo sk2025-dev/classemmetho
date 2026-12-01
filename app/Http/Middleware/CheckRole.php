@@ -68,7 +68,7 @@ class CheckRole
 
         // Le membre/responsable de famille désigné trésorier accède aux routes trésorier (role:conducteur)
         // Vérifie la fonction unique ET les fonctions multiples (pivot)
-        if (in_array('conducteur', $roles, true) && $userRole === 'membre_famille') {
+        if (in_array('conducteur', $roles, true) && in_array($userRole, ['membre_famille', 'responsable_famille'], true)) {
             $fonctionNom = strtolower(trim((string) ($user->fonction?->nom ?? '')));
             $normalizedMultiFonctions = $user->fonctions->map(function ($f) {
                 return strtolower(trim((string) $f->nom));
