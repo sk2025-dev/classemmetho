@@ -12,6 +12,15 @@ class UpdateActeLiturgiqueAdminRequest extends FormRequest
         return true;
     }
 
+    /**
+     * Regex Unicode pour valider un nom/prénom : lettres uniquement (avec accents, tirets, apostrophes, espaces, points)
+     * Au moins une lettre, pas de chiffres, pas de caractères spéciaux interdits
+     */
+    protected function nameRegex(): string
+    {
+        return '/^(?=.*\p{L})[\p{L}\s\'\-\.,\/]+$/u';
+    }
+
     public function rules(): array
     {
         return [
@@ -32,5 +41,43 @@ class UpdateActeLiturgiqueAdminRequest extends FormRequest
             'note_pastorale' => ['nullable', 'string'],
             'note_admin' => ['nullable', 'string'],
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $details = (array) $this->input('details', []);
+            $type = $this->input('type_acte');
+
+            // Validation stricte des noms/prénoms si details est fourni
+            if (!empty($details) && $type) {
+                $nameFieldsByType = [
+                    'bapteme' => ['nom_enfant', 'parents', 'parrain', 'marraine'],
+                    'premiere_communion' => ['nom_enfant', 'parents', 'parrain', 'marraine'],
+                    'bapteme_premiere_communion' => ['nom_enfant', 'parents', 'parrain', 'marraine'],
+                    'confirmation' => ['confirmand'],
+                    'mariage' => ['conjoint_1', 'conjoint_2', 'conjoint_nom', 'conjoint_prenom', 'temoin_homme', 'temoin_femme'],
+                    'naissance' => ['nom_enfant', 'nom_pere', 'nom_mere', 'parents', 'lien_enfant', 'declarant_nom', 'declarant_prenom', 'demandeur_nom', 'demandeur_prenom'],
+                    'deces' => ['nom_defunt', 'temoin_homme', 'temoin_femme'],
+                    'annonce' => [],
+                ];
+
+                $nameFields = $nameFieldsByType[$type] ?? [];
+
+                foreach ($nameFields as $field) {
+                    if (isset($details[$field]) && $details[$field] !== null && $details[$field] !== '') {
+                        $value = trim((string) $details[$field]);
+                        if ($value !== '') {
+                            if (!preg_match('/^(?=.*\p{L})[\p{L}\s\'\-\.,\/]+$/u', $value)) {
+                                $validator->errors()->add(
+                                    "details.{$field}",
+                                    "Le champ {$field} doit contenir un nom valide (lettres uniquement, sans chiffres)."
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        });
     }
 }

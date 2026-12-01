@@ -6,12 +6,30 @@ use App\Services\ProgrammeObsequesService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Validator;
 
 class StoreActeLiturgiqueRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Regex Unicode pour valider un nom/prénom : lettres uniquement (avec accents, tirets, apostrophes, espaces, points)
+     * Au moins une lettre, pas de chiffres, pas de caractères spéciaux interdits
+     */
+    protected function nameRegex(): string
+    {
+        return '/^(?=.*\p{L})[\p{L}\s\'\-\.,\/]+$/u';
+    }
+
+    /**
+     * Règle de validation pour un champ nom/prénom
+     */
+    protected function nameRule(): array
+    {
+        return ['required', 'string', 'min:2', 'max:100', 'regex:' . $this->nameRegex()];
     }
 
     /**
@@ -61,6 +79,7 @@ class StoreActeLiturgiqueRequest extends FormRequest
                 'mariage',
                 'naissance',
                 'deces',
+                'annonce',
             ])],
             'membre_id' => ['nullable', 'integer', 'exists:users,id'],
             'classe_id' => ['nullable', 'integer', 'exists:classes,id'],
@@ -94,6 +113,7 @@ class StoreActeLiturgiqueRequest extends FormRequest
                 'mariage' => [],
                 'naissance' => ['nom_enfant', 'date_naissance'],
                 'deces' => ['date_deces'],
+                'annonce' => ['titre', 'contenu'],
             ];
 
             foreach (($requiredByType[$type] ?? []) as $field) {
@@ -157,6 +177,65 @@ class StoreActeLiturgiqueRequest extends FormRequest
                         'details.nom_pere',
                         'Renseignez au moins un parent (nom du pere ou nom de la mere).'
                     );
+                }
+            }
+
+            // Validation pour les annonces
+            if ($type === 'annonce') {
+                // La date de publication ne doit pas être dans le passé (si fournie)
+                if (!empty($details['date_publication'])) {
+                    $datePub = \Carbon\Carbon::parse($details['date_publication']);
+                    if ($datePub->lt(now()->startOfDay())) {
+                        $validator->errors()->add('details.date_publication', 'La date de publication ne peut pas être dans le passé.');
+                    }
+                }
+
+                // La date d'expiration doit être après la date de publication
+                if (!empty($details['date_expiration']) && !empty($details['date_publication'])) {
+                    $dateExp = \Carbon\Carbon::parse($details['date_expiration']);
+                    $datePub = \Carbon\Carbon::parse($details['date_publication']);
+                    if ($dateExp->lte($datePub)) {
+                        $validator->errors()->add('details.date_expiration', 'La date d\'expiration doit être postérieure à la date de publication.');
+                    }
+                } elseif (!empty($details['date_expiration'])) {
+                    $dateExp = \Carbon\Carbon::parse($details['date_expiration']);
+                    if ($dateExp->lte(now())) {
+                        $validator->errors()->add('details.date_expiration', 'La date d\'expiration doit être dans le futur.');
+                    }
+                }
+            }
+        });
+
+        // Validation stricte des noms/prénoms pour tous les types d'actes
+        $validator->after(function ($validator) {
+            $details = (array) $this->input('details', []);
+            $type = $this->input('type_acte');
+
+            // Champs nom/prénom à valider selon le type d'acte
+            $nameFieldsByType = [
+                'bapteme' => ['nom_enfant', 'parents', 'parrain', 'marraine'],
+                'premiere_communion' => ['nom_enfant', 'parents', 'parrain', 'marraine'],
+                'bapteme_premiere_communion' => ['nom_enfant', 'parents', 'parrain', 'marraine'],
+                'confirmation' => ['confirmand'],
+                'mariage' => ['conjoint_1', 'conjoint_2', 'conjoint_nom', 'conjoint_prenom', 'temoin_homme', 'temoin_femme'],
+                'naissance' => ['nom_enfant', 'nom_pere', 'nom_mere', 'parents', 'lien_enfant', 'declarant_nom', 'declarant_prenom', 'demandeur_nom', 'demandeur_prenom'],
+                'deces' => ['nom_defunt', 'temoin_homme', 'temoin_femme'],
+                'annonce' => [],
+            ];
+
+            $nameFields = $nameFieldsByType[$type] ?? [];
+
+            foreach ($nameFields as $field) {
+                if (isset($details[$field]) && $details[$field] !== null && $details[$field] !== '') {
+                    $value = trim((string) $details[$field]);
+                    if ($value !== '') {
+                        if (!preg_match($this->nameRegex(), $value)) {
+                            $validator->errors()->add(
+                                "details.{$field}",
+                                "Le champ {$field} doit contenir un nom valide (lettres uniquement, sans chiffres)."
+                            );
+                        }
+                    }
                 }
             }
         });
