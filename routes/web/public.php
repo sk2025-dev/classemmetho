@@ -10,8 +10,8 @@ Route::get('/', function () {
     ]);
 });
 
-// Vérification certificat
-Route::get('/certificat/verification/{reference}', [\App\Http\Controllers\VerificationCertificatController::class, 'show'])
+// Vérification certificat (page publique)
+Route::get('/certificat/verification/{reference}', [\App\Http\Controllers\Public\CertificatVerificationController::class, 'show'])
     ->name('certificat.verification');
 
 // Sondages publics - accessible aux invites pour voir, authentification requise pour repondre
