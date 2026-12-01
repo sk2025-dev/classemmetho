@@ -8,10 +8,13 @@ use App\Services\TransferWorkflowService;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use App\Models\Family;
 use App\Models\Classe;
 use App\Models\Ville;
 use Illuminate\Http\Request;
+use App\Notifications\NewFamilyResponsableNotification;
 
 class FamilyController extends Controller
 {
@@ -137,6 +140,26 @@ class FamilyController extends Controller
             ], 422);
         }
 
+        // Vérifier qu'il reste au moins un autre membre majeur dans la famille après transfert
+        // Utiliser une expression compatible MySQL + SQLite
+        $driver = DB::getDriverName();
+        $ageCondition = $driver === 'sqlite'
+            ? "(CAST(strftime('%Y', 'now') AS INTEGER) - CAST(strftime('%Y', date_naissance) AS INTEGER)) - (strftime('%m-%d', 'now') < strftime('%m-%d', date_naissance)) >= ?"
+            : 'TIMESTAMPDIFF(YEAR, date_naissance, CURDATE()) >= ?';
+
+        $adultesRestants = User::where('family_id', $family->id)
+            ->where('id', '!=', $nouveauResponsable->id)
+            ->whereNotNull('date_naissance')
+            ->whereRaw($ageCondition, [self::AGE_MINIMUM_RESPONSABLE])
+            ->count();
+
+        if ($adultesRestants === 0) {
+            return response()->json([
+                'message' => 'Attention : après ce transfert, la famille n\'aura plus d\'autre membre majeur. Êtes-vous sûr de vouloir continuer ?',
+                'warning' => true,
+            ], 422);
+        }
+
         DB::transaction(function () use ($family, $nouveauResponsable, $user) {
             $family->update(['responsable_id' => $nouveauResponsable->id]);
 
@@ -150,6 +173,28 @@ class FamilyController extends Controller
                 'is_family_responsible' => false,
             ]);
         });
+
+        \Log::info('Transfert responsabilité famille', [
+            'family_id' => $family->id,
+            'old_responsable_id' => $user->id,
+            'new_responsable_id' => $nouveauResponsable->id,
+            'by_user_id' => $user->id,
+        ]);
+
+        // Notification au nouveau responsable (email + in-app)
+        try {
+            $nouveauResponsable->notify(new NewFamilyResponsableNotification(
+                $family->id,
+                $family->nom,
+                $user->id
+            ));
+        } catch (\Throwable $e) {
+            \Log::warning('Échec notification nouveau responsable famille', [
+                'family_id' => $family->id,
+                'new_responsable_id' => $nouveauResponsable->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
 
         return response()->json([
             'message' => trim($nouveauResponsable->prenom . ' ' . $nouveauResponsable->nom) . ' est désormais responsable de la famille. Vous êtes maintenant un membre de la famille.',
