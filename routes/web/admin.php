@@ -65,6 +65,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::post('/admin/liturgie', [\App\Http\Controllers\Admin\LiturgieController::class, 'store'])->name('admin.liturgie.store');
     Route::put('/admin/liturgie/{id}', [\App\Http\Controllers\Admin\LiturgieController::class, 'update'])->name('admin.liturgie.update');
     Route::post('/admin/liturgie/{id}/transition', [\App\Http\Controllers\Admin\LiturgieController::class, 'transition'])->name('admin.liturgie.transition');
+    Route::post('/admin/liturgie/{id}/refuse', [\App\Http\Controllers\Admin\LiturgieController::class, 'refuse'])->name('admin.liturgie.refuse');
     Route::delete('/admin/liturgie/{id}', [\App\Http\Controllers\Admin\LiturgieController::class, 'destroy'])->name('admin.liturgie.destroy');
     Route::get('/admin/liturgie/{id}/certificat', [\App\Http\Controllers\Pasteur\LiturgieController::class, 'certificat'])->name('admin.liturgie.certificat');
     Route::get('/admin/liturgie/{id}/fiche', [\App\Http\Controllers\Pasteur\LiturgieController::class, 'fiche'])->name('admin.liturgie.fiche');

@@ -33,12 +33,12 @@ function Modal({ open, onClose, children }) {
 
     if (!open) return null;
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
             <div
                 className="absolute inset-0 bg-black/50 backdrop-blur-sm"
                 onClick={onClose}
             />
-            <div className="relative z-10 bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+            <div className="relative z-10 bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
                 {children}
             </div>
         </div>
@@ -98,6 +98,26 @@ function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
     const createurRole = createur ? roleLabel(createur.role) : null;
     const isMine = createur?.id === authUserId;
 
+    const membre = annonce.membre;
+    const membreNom = membre ? `${membre.prenom || ""} ${membre.nom || ""}`.trim() : null;
+
+    // Résolution du membre concerné / auteur
+    const displayMember = membreNom
+        ? membreNom
+        : (createurNom ? `${createurNom} (${createurRole})` : "—");
+
+    // Résolution de la famille : family > membre.family > createur.family
+    const familyNom = annonce.family?.nom
+        || membre?.family?.nom
+        || createur?.family?.nom
+        || "—";
+
+    // Résolution de la classe : classe > membre.classe > createur.classe
+    const classeNom = annonce.classe?.nom
+        || membre?.classe?.nom
+        || createur?.classe?.nom
+        || "—";
+
     const publieePar = annonce.publieePar;
     const publisherNom = publieePar ? `${publieePar.prenom || ""} ${publieePar.nom || ""}`.trim() : null;
     const publisherIsMine = publieePar?.id === authUserId;
@@ -145,7 +165,64 @@ function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
                     </span>
                 )}
 
-                {/* Soumis par */}
+                {/* Membre concerné / Auteur */}
+                <span className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    {displayMember !== "—" ? (
+                        <>
+                            <span className="font-semibold text-gray-600">{displayMember}</span>
+                            {membreNom && createurNom && membreNom !== createurNom && (
+                                <span className="ml-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-normal text-[10px]">
+                                    Créé par {createurNom}
+                                </span>
+                            )}
+                        </>
+                    ) : (
+                        <span className="font-semibold text-gray-600">—</span>
+                    )}
+                </span>
+
+                {/* Famille */}
+                <span className="flex items-center gap-1">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    {familyNom !== "—" ? (
+                        <span className="font-semibold text-gray-600">{familyNom}</span>
+                    ) : (
+                        <span className="text-gray-400">—</span>
+                    )}
+                </span>
+
+                {/* Classe */}
+                <span className="flex items-center gap-1">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+                    </svg>
+                    {classeNom !== "—" ? (
+                        <span className="font-semibold text-gray-600">{classeNom}</span>
+                    ) : (
+                        <span className="text-gray-400">—</span>
+                    )}
+                </span>
+
+                {/* Date de publication */}
+                <span className="flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" />
+                    Publié le {datePublication}
+                </span>
+
+                {/* Expiration */}
+                {expiration && (
+                    <span className={`flex items-center gap-1 ${isExpired ? "text-orange-500" : ""}`}>
+                        <Clock className="w-3.5 h-3.5" />
+                        Expire le {expiration}
+                    </span>
+                )}
+
+                {/* Soumis par (créateur) */}
                 {createurNom && (
                     <span className="flex items-center gap-1.5">
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -227,7 +304,7 @@ function Pagination({ page, total, perPage, onChange }) {
 
 export default function Annonces({ publiees = [], archivees = [], enAttente = [], auth }) {
     const [showModal, setShowModal] = useState(false);
-    const [form, setForm] = useState({ titre: "", contenu: "", date_expiration: "" });
+    const [form, setForm] = useState({ titre: "", contenu: "", date_expiration: "", cible: "all" });
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
     const [toastList, setToastList] = useState([]);
@@ -239,6 +316,24 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
     const [pubPage, setPubPage] = useState(1);
     const [arcPage, setArcPage] = useState(1);
     const [confirm, setConfirm] = useState(null); // { message, onConfirm }
+    // Rejection modal state
+    const [rejectModal, setRejectModal] = useState(null); // { id, motif: "", error: "" }
+
+    const CIBLE_OPTIONS = [
+        { value: "all", label: "Tous (Tous les rôles)", icon: "🌍" },
+        { value: "conducteur", label: "Conducteurs", icon: "🚗" },
+        { value: "responsable_famille", label: "Responsables de famille", icon: "👨‍👩‍👧‍👦" },
+        { value: "pasteur", label: "Pasteurs", icon: "⛪" },
+    ];
+
+    function cibleLabel(val) {
+        const found = CIBLE_OPTIONS.find((c) => c.value === val);
+        return found ? found.label : val || "Tous";
+    }
+    function cibleIcon(val) {
+        const found = CIBLE_OPTIONS.find((c) => c.value === val);
+        return found ? found.icon : "🌍";
+    }
 
     const filterList = (list) => {
         if (!search.trim()) return list;
@@ -272,6 +367,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
         const newErrors = {};
         if (!form.titre.trim()) newErrors.titre = "Le titre est obligatoire.";
         if (!form.contenu.trim()) newErrors.contenu = "Le contenu est obligatoire.";
+        if (!form.cible) newErrors.cible = "Veuillez sélectionner les destinataires.";
         if (Object.keys(newErrors).length) { setErrors(newErrors); return; }
 
         setSubmitting(true);
@@ -280,9 +376,10 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                 titre: form.titre,
                 contenu: form.contenu,
                 date_expiration: form.date_expiration || null,
+                cible: form.cible,
             });
             setPublishedList((prev) => [res.data.annonce, ...prev]);
-            setForm({ titre: "", contenu: "", date_expiration: "" });
+            setForm({ titre: "", contenu: "", date_expiration: "", cible: "all" });
             setErrors({});
             setShowModal(false);
             addToast("✅ Information publiée dans le flash info !", "success");
@@ -318,15 +415,40 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
     };
 
     const handleRejeter = (id) => {
-        askConfirm("Rejeter et supprimer cette annonce ?", async () => {
-            try {
-                await axios.post(withBasePath("", `/admin/annonces/${id}/rejeter`));
-                setPendingList((prev) => prev.filter((a) => a.id !== id));
-                addToast("Annonce refusée et supprimée.", "success");
-            } catch {
-                addToast("Erreur lors du rejet.", "error");
-            }
-        });
+        setRejectModal({ id, motif: "", error: "" });
+    };
+
+    const handleRejectConfirm = async () => {
+        if (!rejectModal) return;
+        const { id, motif } = rejectModal;
+        if (!motif.trim() || motif.trim().length < 10) {
+            setRejectModal((prev) => ({ ...prev, error: "Le motif doit contenir au moins 10 caractères." }));
+            return;
+        }
+        try {
+            console.log("Envoi rejet:", { id, motif: motif.trim() });
+            const response = await axios.post(withBasePath("", `/admin/annonces/${id}/rejeter`), {
+                motif_rejet: motif.trim()
+            });
+            console.log("Réponse rejet:", response.data);
+            setPendingList((prev) => prev.filter((a) => a.id !== id));
+            addToast("Annonce refusée avec motif enregistré.", "success");
+        } catch (err) {
+            console.error("Erreur rejet complète:", err.response?.data, err.response?.status, err.message);
+            const status = err.response?.status;
+            const msg = err.response?.data?.message || err.response?.data?.error || `Erreur HTTP ${status || "inconnue"}`;
+            addToast(`${status ? `Erreur ${status}: ` : ""}${msg}`, "error");
+        } finally {
+            setRejectModal(null);
+        }
+    };
+
+    const handleRejectCancel = () => {
+        setRejectModal(null);
+    };
+
+    const handleRejectMotifChange = (e) => {
+        setRejectModal((prev) => prev ? { ...prev, motif: e.target.value, error: "" } : null);
     };
 
     const handleArchive = (id) => {
@@ -415,14 +537,14 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                     )}
                 </div>
 
-                {/* Soumissions conducteurs en attente */}
+                {/* Soumissions en attente de validation */}
                 {pendingList.length > 0 && (
                     <div className="bg-amber-500/10 backdrop-blur-sm rounded-2xl p-6 mb-6 border border-amber-400/30">
                         <div className="flex items-center gap-2 mb-4">
                             <AlertCircle className="w-5 h-5 text-amber-300" />
                             <h2 className="text-lg font-bold text-white">
                                 En attente de validation
-                                <span className="ml-2 text-sm font-normal text-amber-200">({pendingList.length} annonce(s) de conducteur(s))</span>
+                                <span className="ml-2 text-sm font-normal text-amber-200">({pendingList.length} annonce(s) à valider)</span>
                             </h2>
                         </div>
                         <div className="space-y-3">
@@ -437,6 +559,8 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                                     : a.createur?.role === "conducteur"
                                       ? "Conducteur"
                                       : (a.createur?.role || "Membre");
+                                const familyNom = a.family?.nom;
+                                const isFamilyAnnonce = !!a.family_id;
                                 const dateCreation = a.created_at
                                     ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
                                     : "—";
@@ -446,7 +570,14 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <Zap className="w-4 h-4 text-amber-500 flex-shrink-0" />
                                                 <span className="font-semibold text-gray-900 truncate">{titre}</span>
-                                                <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 flex-shrink-0">{createurRole} : {createurNom}</span>
+                                                <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 flex-shrink-0">
+                                                    {createurRole} : {createurNom}
+                                                    {isFamilyAnnonce && familyNom && (
+                                                        <span className="ml-1.5 px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-medium">
+                                                            👨‍👩‍👧 {familyNom}
+                                                        </span>
+                                                    )}
+                                                </span>
                                             </div>
                                             <div className="flex items-center gap-2 flex-shrink-0">
                                                 <button
@@ -460,7 +591,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                                                     className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                                                     title="Rejeter"
                                                 >
-                                                    <X className="w-4 h-4" />
+                                                    <X className="w-3.5 h-3.5" />
                                                 </button>
                                             </div>
                                         </div>
@@ -472,6 +603,11 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                                             {a.date_expiration && (
                                                 <span className="flex items-center gap-1">
                                                     <Clock className="w-3.5 h-3.5" /> Expire le {new Date(a.date_expiration).toLocaleDateString("fr-FR")}
+                                                </span>
+                                            )}
+                                            {isFamilyAnnonce && (
+                                                <span className="text-xs text-blue-400 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5">
+                                                    Annonce familiale
                                                 </span>
                                             )}
                                         </div>
@@ -568,8 +704,9 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
 
             {/* Modal création */}
             <Modal open={showModal} onClose={() => { setShowModal(false); setErrors({}); }}>
-                <form onSubmit={handleSubmit}>
-                    <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
+                <form onSubmit={handleSubmit} className="flex flex-col h-full max-h-[90vh]">
+                    {/* Header - fixed */}
+                    <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100 shrink-0">
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
                                 <Megaphone className="w-5 h-5 text-blue-600" />
@@ -582,13 +719,14 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                         <button
                             type="button"
                             onClick={() => { setShowModal(false); setErrors({}); }}
-                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg shrink-0"
                         >
                             <X className="w-5 h-5" />
                         </button>
                     </div>
 
-                    <div className="px-6 py-5 space-y-4">
+                    {/* Body - scrollable */}
+                    <div className="px-6 py-5 space-y-4 flex-1 overflow-y-auto">
                         {/* Titre */}
                         <div>
                             <label className="block text-sm font-semibold text-gray-700 mb-1">
@@ -643,13 +781,39 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                             />
                         </div>
 
+                        {/* Cible (cible) */}
+                        <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                Destinataires <span className="text-red-500">*</span>
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {CIBLE_OPTIONS.map((c) => (
+                                    <button
+                                        key={c.value}
+                                        type="button"
+                                        onClick={() => setForm((p) => ({ ...p, cible: c.value }))}
+                                        className={`flex items-center gap-2 p-3 rounded-lg border-2 text-sm font-medium transition-all text-left ${
+                                            form.cible === c.value
+                                                ? "border-blue-500 bg-blue-50 text-blue-700"
+                                                : "border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300"
+                                        }`}
+                                    >
+                                        <span className="text-xl">{c.icon}</span>
+                                        <span className="font-medium">{c.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                            {errors.cible && <p className="text-red-500 text-xs mt-1">{errors.cible}</p>}
+                        </div>
+
                         <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 text-xs text-blue-700">
                             <Zap className="w-4 h-4 flex-shrink-0" />
-                            Cette annonce sera publiée <strong>immédiatement</strong> et visible par tous les profils de la plateforme.
+                            Cette annonce sera publiée <strong>immédiatement</strong> et visible par les destinataires sélectionnés.
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-3 px-6 pb-6">
+                    {/* Footer - fixed */}
+                    <div className="flex items-center justify-end gap-3 px-6 pb-6 pt-4 border-t border-gray-100 shrink-0">
                         <button
                             type="button"
                             onClick={() => { setShowModal(false); setErrors({}); }}
@@ -706,6 +870,64 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                         <X className="w-4 h-4" />
                     </button>
                 </div>
+            )}
+
+            {/* Modal de rejet avec motif */}
+            {rejectModal && (
+                <Modal open={true} onClose={handleRejectCancel}>
+                    <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center">
+                                <X className="w-5 h-5 text-red-600" />
+                            </div>
+                            <div>
+                                <h2 className="text-lg font-bold text-gray-900">Rejeter l'annonce</h2>
+                                <p className="text-xs text-gray-500">Saisissez le motif du rejet (min. 10 caractères)</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleRejectCancel}
+                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+                    <div className="px-6 py-5 space-y-4">
+                        <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-1">
+                                Motif du rejet <span className="text-red-500">*</span>
+                            </label>
+                            <textarea
+                                rows={4}
+                                className={`w-full border rounded-lg px-4 py-3 text-sm outline-none transition-all resize-none focus:shadow-md ${
+                                    rejectModal.error ? "border-red-400 focus:border-red-400" : "border-gray-300 focus:border-blue-500"
+                                }`}
+                                placeholder="Expliquez pourquoi cette annonce doit être refusée..."
+                                value={rejectModal.motif}
+                                onChange={handleRejectMotifChange}
+                            />
+                            {rejectModal.error && <p className="text-red-500 text-xs mt-1">{rejectModal.error}</p>}
+                            <p className="text-xs text-gray-400 mt-1">{rejectModal.motif.length}/2000 (minimum 10)</p>
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-3 px-6 pb-6">
+                        <button
+                            type="button"
+                            onClick={handleRejectCancel}
+                            className="px-5 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                        >
+                            Annuler
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleRejectConfirm}
+                            className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-all shadow-md"
+                        >
+                            <X className="w-4 h-4" /> Rejeter avec ce motif
+                        </button>
+                    </div>
+                </Modal>
             )}
 
             {/* Toasts */}

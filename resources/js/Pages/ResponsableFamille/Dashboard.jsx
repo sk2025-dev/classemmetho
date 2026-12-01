@@ -132,6 +132,8 @@ export default function Dashboard({
     flashInfoBadgeCount = 0,
     surveyBadgeCount = 0,
     prayerBadgeCount = 0,
+    isClassTresorier = false,
+    isClassPresenceMarker = false,
 }) {
     const menuItems = [
         {
@@ -170,6 +172,30 @@ export default function Dashboard({
             color: "text-yellow-600",
             bg: "bg-yellow-100",
         },
+        ...(isClassTresorier
+            ? [
+                  {
+                      title: "Trésorerie de classe",
+                      desc: "Gestion financière de votre classe",
+                      icon: "tresorerie",
+                      href: "/tresorier/tresorerie",
+                      color: "text-emerald-700",
+                      bg: "bg-emerald-100",
+                  },
+              ]
+            : []),
+        ...(isClassPresenceMarker
+            ? [
+                  {
+                      title: "Marquage présences classe",
+                      desc: "Vérification finale des présences",
+                      icon: "presence",
+                      href: "/membre-famille/presences/marquage",
+                      color: "text-cyan-700",
+                      bg: "bg-cyan-100",
+                  },
+              ]
+            : []),
         {
             title: "Actes Liturgiques",
             desc: "Mariage, Baptême, etc.",

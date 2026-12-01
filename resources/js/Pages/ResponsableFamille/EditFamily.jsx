@@ -91,14 +91,16 @@ export default function EditFamily({
                 withBasePath("", `${routeBase}/family/transfer-responsable`),
                 { new_responsable_id: selectedMembre.id },
             );
+            // Gérer le cas warning (plus d'autre adulte dans la famille)
+            if (response.data?.warning) {
+                setTransferError(response.data.message);
+                return;
+            }
             setTransferDone(response.data?.message || "Transfert effectué avec succès.");
             setShowTransferConfirm(false);
-            // Le rôle de l'utilisateur connecté vient de changer (il n'est plus
-            // responsable) : rechargement complet plutôt qu'une navigation Inertia,
-            // pour repartir sur un état d'authentification/menus totalement neuf.
-            window.setTimeout(() => {
-                window.location.href = withBasePath("", "/dashboard");
-            }, 1800);
+            // Le rôle a changé (responsable_famille -> membre_famille) :
+            // redirection complète vers /dashboard qui redirigera selon le nouveau rôle.
+            window.location.href = withBasePath("", "/dashboard");
         } catch (error) {
             setTransferError(
                 error?.response?.data?.message || "Impossible d'effectuer le transfert.",
@@ -414,9 +416,18 @@ export default function EditFamily({
                                 <p className="mt-1.5 text-sm text-gray-500">
                                     <strong>{selectedMembre.prenom} {selectedMembre.nom}</strong> deviendra
                                     responsable de la famille <strong>{family.nom}</strong> et aura accès
-                                    complet à sa gestion. Vous deviendrez un membre ordinaire et perdrez
-                                    immédiatement cet accès. Cette action ne peut pas être annulée par
-                                    vous-même ensuite.
+                                    complet à sa gestion.
+                                </p>
+                                <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                                    <p className="text-sm text-red-700 font-medium flex items-center gap-1.5">
+                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                        Vous perdrez <strong>immédiatement et irréversiblement</strong> tous les droits
+                                        d'administration : gestion membres, trésorerie complète, transferts de classe,
+                                        annonces. Vous deviendrez un membre ordinaire.
+                                    </p>
+                                </div>
+                                <p className="mt-2 text-xs text-gray-500">
+                                    Cette action ne peut pas être annulée par vous-même ensuite.
                                 </p>
                             </div>
                         </div>

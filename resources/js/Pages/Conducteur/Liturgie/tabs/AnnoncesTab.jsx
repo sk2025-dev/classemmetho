@@ -1,4 +1,5 @@
 import React from "react";
+import { getRefusalInfo } from "../../../Liturgie/helpers/acteTypes";
 
 export default function AnnoncesTab({
     annoncesSubTab,
@@ -380,10 +381,21 @@ export default function AnnoncesTab({
                                             </span>
                                         )}
                                         {isRefuse && (
-                                            <span className="badge badge-refuse">
-                                                <span className="badge-dot" />
-                                                REFUSÉE
-                                            </span>
+                                            <>
+                                                <span className="badge badge-refuse">
+                                                    <span className="badge-dot" />
+                                                    REFUSÉE
+                                                </span>
+                                                {(() => {
+                                                    const refusalInfo = getRefusalInfo(ann);
+                                                    if (!refusalInfo.isRefused) return null;
+                                                    return (
+                                                        <span className="ann-refusal-reason" style={{marginLeft: 8, fontSize: 11, color: "#991b1b", fontWeight: 500}}>
+                                                            Par {refusalInfo.refusePar || "inconnu"} : {refusalInfo.motif || "—"}
+                                                        </span>
+                                                    );
+                                                })()}
+                                            </>
                                         )}
                                         {isPublie && (
                                             <span className="badge badge-valide">

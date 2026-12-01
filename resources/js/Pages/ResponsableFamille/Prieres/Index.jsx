@@ -18,6 +18,23 @@ import {
 } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
+const NotificationBadgeInline = ({ count }) => (
+    <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)]">
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="h-3.5 w-3.5"
+        >
+            <path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5" />
+            <path d="M9 17a3 3 0 006 0" />
+        </svg>
+        <span>{count > 99 ? "99+" : count}</span>
+    </span>
+);
+
 function badgeClasses(status) {
     if (status === "Exaucement partage") {
         return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
@@ -656,6 +673,11 @@ export default function ResponsableFamillePrieresIndex({
                                                         >
                                                             {request.status}
                                                         </span>
+                                                        {request.unreadMessagesCount > 0 && (
+                                                            <NotificationBadgeInline
+                                                                count={request.unreadMessagesCount}
+                                                            />
+                                                        )}
                                                         <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
                                                             {request.isAnonymous ? (
                                                                 <EyeOff className="h-3.5 w-3.5" />
@@ -752,10 +774,17 @@ export default function ResponsableFamillePrieresIndex({
                                                 </div>
 
                                                 <div className="flex h-full w-full flex-col rounded-[20px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] p-3.5 shadow-sm">
-                                                    <div className="rounded-[18px] border border-slate-200 bg-white px-3.5 py-3.5 shadow-sm">
+                                                    <div className="flex items-center justify-between">
                                                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
                                                             Dernier commentaire
                                                         </p>
+                                                        {request.unreadMessagesCount > 0 && (
+                                                            <NotificationBadgeInline
+                                                                count={request.unreadMessagesCount}
+                                                            />
+                                                        )}
+                                                    </div>
+                                                    <div className="rounded-[18px] border border-slate-200 bg-white px-3.5 py-3.5 shadow-sm mt-3">
                                                         <p className="mt-2 text-sm leading-5 text-slate-600">
                                                             {request.comments.length > 0
                                                                 ? request.comments[request.comments.length - 1]?.message
@@ -776,6 +805,29 @@ export default function ResponsableFamillePrieresIndex({
                                                             setOpenThread({
                                                                 id: request.id,
                                                             });
+                                                            // Marquer les messages comme lus à l'ouverture du fil + update local state
+                                                            fetch(withBasePath("", `/responsable-famille/prieres/${request.id}/mark-read`), {
+                                                                method: 'POST',
+                                                                headers: {
+                                                                    'Content-Type': 'application/json',
+                                                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                                                                    'Accept': 'application/json',
+                                                                },
+                                                                body: JSON.stringify({}),
+                                                            })
+                                                                .then(() => {
+                                                                    setRequests((current) =>
+                                                                        current.map((r) =>
+                                                                            r.id === request.id ? { ...r, unreadMessagesCount: 0 } : r,
+                                                                        ),
+                                                                    );
+                                                                    setReceivedRequests((current) =>
+                                                                        current.map((r) =>
+                                                                            r.id === request.id ? { ...r, unreadMessagesCount: 0 } : r,
+                                                                        ),
+                                                                    );
+                                                                })
+                                                                .catch(() => {});
                                                         }}
                                                         className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[16px] bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
                                                     >

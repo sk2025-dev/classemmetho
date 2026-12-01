@@ -3039,12 +3039,12 @@ const EventPlannerModal = ({ isOpen, onClose, onSave, editingEvent = null, isLoa
                     <div className="form-group">
                       <label>Date de début *</label>
                       <span className="input-icon"><IconCalendar /></span>
-                      <input type="date" value={activity.start_date} max={new Date().toISOString().split("T")[0]} onChange={(e) => { const updated = [...activities]; updated[index].start_date = e.target.value; setActivities(updated); }} required />
+                      <input type="date" value={activity.start_date} onChange={(e) => { const updated = [...activities]; updated[index].start_date = e.target.value; if (updated[index].end_date && updated[index].end_date < e.target.value) updated[index].end_date = e.target.value; setActivities(updated); }} required />
                     </div>
                     <div className="form-group">
                       <label>Date de fin</label>
                       <span className="input-icon"><IconCalendar /></span>
-                      <input type="date" value={activity.end_date} max={new Date().toISOString().split("T")[0]} onChange={(e) => { const updated = [...activities]; updated[index].end_date = e.target.value; setActivities(updated); }} />
+                      <input type="date" value={activity.end_date} min={activity.start_date} onChange={(e) => { const updated = [...activities]; updated[index].end_date = e.target.value; setActivities(updated); }} />
                       <p style={{ fontSize: '0.7rem', color: '#6b7280', marginTop: '4px' }}>Optionnelle - laisse vide pour une activité d'un jour</p>
                     </div>
                     <div className="form-group">
@@ -3301,7 +3301,7 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
             
             <div className="form-group modal-full"><label>Titre *</label><span className="input-icon"><IconEdit /></span><input type="text" placeholder="Titre du contenu..." value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
             <div className="form-group modal-full"><label>Description</label><span className="input-icon"><IconEdit /></span><textarea rows="3" placeholder="Description..." value={description} onChange={(e) => setDescription(e.target.value)} /></div>
-            <div className="form-group"><label>Date</label><span className="input-icon"><IconCalendar /></span><input type="date" value={date} max={new Date().toISOString().split("T")[0]} onChange={(e) => setDate(e.target.value)} required /></div>
+            <div className="form-group"><label>Date</label><span className="input-icon"><IconCalendar /></span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></div>
             <div className="form-group modal-full"><label>Activité associée</label><span className="input-icon"><IconActivity /></span><select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} style={{ appearance: 'auto', paddingLeft: '42px' }}><option value="">-- Aucune activité --</option>{events.map(event => (<option key={event.id} value={event.id}>{event.title} - {formatDateFrench(event.start_date)}</option>))}</select></div>
             
             {mediaType === 'video' ? (
@@ -4878,7 +4878,7 @@ export default function Programmes() {
                   <div className="form-group">
                     <label>Date *</label>
                     <span className="input-icon"><IconCalendar /></span>
-                    <input type="date" name="date" value={editMediaForm.date} max={new Date().toISOString().split("T")[0]} onChange={handleEditMediaFormChange} required />
+                    <input type="date" name="date" value={editMediaForm.date} onChange={handleEditMediaFormChange} required />
                     {editMediaErrors.date && <p className="text-red-500 text-sm mt-1">{editMediaErrors.date}</p>}
                   </div>
                   <div className="form-group">

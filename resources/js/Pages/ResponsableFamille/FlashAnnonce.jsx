@@ -21,6 +21,13 @@ const TYPE_OPTIONS = [
     { value: "autre",        label: "Autre",                  emoji: "📢" },
 ];
 
+const CIBLE_OPTIONS = [
+    { value: "all", label: "Tous (Tous les rôles)", icon: "🌍" },
+    { value: "conducteur", label: "Conducteurs", icon: "🚗" },
+    { value: "responsable_famille", label: "Responsables de famille", icon: "👨‍👩‍👧‍👦" },
+    { value: "pasteur", label: "Pasteurs", icon: "⛪" },
+];
+
 const ROLE_LABELS = {
     responsable_famille: "Responsable de famille",
     conducteur:          "Conducteur",
@@ -34,6 +41,14 @@ function typeLabel(val) {
 }
 function roleLabel(role) {
     return ROLE_LABELS[role] || role || "Membre";
+}
+function cibleLabel(val) {
+    const found = CIBLE_OPTIONS.find((c) => c.value === val);
+    return found ? found.label : val || "Tous";
+}
+function cibleIcon(val) {
+    const found = CIBLE_OPTIONS.find((c) => c.value === val);
+    return found ? found.icon : "🌍";
 }
 function formatDateTime(val) {
     if (!val) return "—";
@@ -159,6 +174,14 @@ function DetailModal({ annonce: a, currentUser, onClose }) {
                                     </p>
                                 </div>
                             )}
+                            {a.details?.cible && (
+                                <div className="bg-blue-50 rounded-lg p-3">
+                                    <p className="text-xs text-blue-600 mb-0.5">Destinataires</p>
+                                    <p className="text-sm font-semibold text-blue-800 flex items-center gap-1">
+                                        {cibleIcon(a.details.cible)} {cibleLabel(a.details.cible)}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
@@ -188,7 +211,7 @@ export default function FlashAnnonce({ annonces = [] }) {
     const [list, setList] = useState(() => annonces.map(normalizeAnnonce));
     const [showModal, setShowModal]       = useState(false);
     const [selectedDetail, setSelectedDetail] = useState(null);
-    const [form, setForm] = useState({ type_demande: "", titre: "", contenu: "", date_expiration: "", heure_culte: "" });
+    const [form, setForm] = useState({ type_demande: "", titre: "", contenu: "", date_expiration: "", heure_culte: "", cible: "all" });
     const [submitting, setSubmitting]     = useState(false);
     const [errors, setErrors]             = useState({});
     const [toasts, setToasts]             = useState([]);
@@ -199,13 +222,14 @@ export default function FlashAnnonce({ annonces = [] }) {
     };
     const removeToast = (id) => setToasts((prev) => prev.filter((t) => t.id !== id));
 
-    const resetForm = () => setForm({ type_demande: "", titre: "", contenu: "", date_expiration: "", heure_culte: "" });
+    const resetForm = () => setForm({ type_demande: "", titre: "", contenu: "", date_expiration: "", heure_culte: "", cible: "all" });
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         const errs = {};
         if (!form.titre.trim())   errs.titre   = "Le titre est obligatoire.";
         if (!form.contenu.trim()) errs.contenu = "Le contenu est obligatoire.";
+        if (!form.cible) errs.cible = "Veuillez sélectionner les destinataires.";
         if (Object.keys(errs).length) { setErrors(errs); return; }
 
         setSubmitting(true);
@@ -218,6 +242,7 @@ export default function FlashAnnonce({ annonces = [] }) {
                     contenu:         form.contenu,
                     date_expiration: form.date_expiration || null,
                     heure_culte:     form.heure_culte    || null,
+                    cible:           form.cible,
                 },
             );
             setList((prev) => [normalizeAnnonce(res.data.annonce), ...prev]);
@@ -439,6 +464,27 @@ export default function FlashAnnonce({ annonces = [] }) {
                                             <option value="09:30">9h30</option>
                                         </select>
                                     </div>
+                                </div>
+
+                                {/* Cible (cible) */}
+                                <div>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                        Destinataires <span className="text-red-500">*</span>
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {CIBLE_OPTIONS.map((c) => (
+                                            <button
+                                                key={c.value}
+                                                type="button"
+                                                onClick={() => setForm((p) => ({ ...p, cible: c.value }))}
+                                                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-xs font-semibold transition-all ${form.cible === c.value ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300"}`}
+                                            >
+                                                <span className="text-xl">{c.icon}</span>
+                                                <span className="font-medium">{c.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {errors.cible && <p className="text-red-500 text-xs mt-1">{errors.cible}</p>}
                                 </div>
 
                                 <div className="flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-lg px-4 py-3 text-xs text-amber-700">

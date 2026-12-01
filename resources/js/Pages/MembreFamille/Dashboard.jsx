@@ -2,6 +2,7 @@ import React from "react";
 import { Link, router } from "@inertiajs/react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
+import { DollarSign, Wallet, TrendingUp, CreditCard } from "lucide-react";
 
 // --- COMPOSANT ICÔNE ---
 const Icon = ({ name, className }) => {
@@ -233,6 +234,14 @@ export default function Dashboard({
             href: "/ma-carte-virtuelle",
             color: "text-amber-600",
             bg: "bg-amber-100",
+        },
+        {
+            title: "Mes Finances",
+            desc: "Cotisations, dons, historique",
+            icon: "tresorerie",
+            href: "/membre-famille/tresorerie",
+            color: "text-emerald-700",
+            bg: "bg-emerald-100",
         },
         ...(isClassTresorier
             ? [

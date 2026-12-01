@@ -2,6 +2,8 @@
 import { normalizePhotoUrl } from "@/Helpers/PhotoUrlHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
+import { PRIERE_TYPES } from "../../Liturgie/helpers/acteTypes";
+import { isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
 
 const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const sacrementTypes = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
@@ -11,7 +13,7 @@ const isPendingActe = acte => acte.campagne_id && acte.suivi_sacrement?.etape
     : ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR'].includes(acte.statut);
 const isAwaitingConductor = acte => isPendingActe(acte)
     && (!acte.demandeur_is_conducteur || sacrementTypes.includes(acte.type_acte))
-    && !['priere', 'grace', 'generale'].includes(String(acte.type_acte || '').toLowerCase());
+    && !PRIERE_TYPES.includes(String(acte.type_acte || '').toLowerCase());
 const isTransmittedActe = acte => acte.campagne_id && acte.suivi_sacrement?.etape
     ? acte.suivi_sacrement.etape === 'transmis'
     : ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR'].includes(acte.statut);
@@ -1465,6 +1467,8 @@ export default function Index({
                 message: "",
                 date_annonce: "",
                 heure_culte: "",
+                date_publication: "",
+                date_expiration: "",
             });
             setAnnonceStep(1);
         }
@@ -3218,7 +3222,7 @@ export default function Index({
                                             <input
                                                 className="modal-input"
                                                 type="date"
-                                                max={new Date().toISOString().split('T')[0]}
+                                                min={new Date().toISOString().split('T')[0]}
                                                 value={
                                                     createForm.date_souhaitee
                                                 }
@@ -3627,7 +3631,7 @@ export default function Index({
                                             <input
                                                 className="ann-input"
                                                 type="date"
-                                                max={new Date().toISOString().split('T')[0]}
+                                                min={new Date().toISOString().split('T')[0]}
                                                 value={annonceForm.date_annonce}
                                                 onChange={(e) =>
                                                     setAnnonceForm((prev) => ({
@@ -3654,6 +3658,38 @@ export default function Index({
                                                 <option value="07:30">7h30</option>
                                                 <option value="09:30">9h30</option>
                                             </select>
+                                        </Field>
+                                    </div>
+                                    <div style={{ display: "flex", gap: 12 }}>
+                                        <Field label="Date de publication" style={{ flex: 1 }}>
+                                            <input
+                                                className="ann-input"
+                                                type="date"
+                                                min={new Date().toISOString().split('T')[0]}
+                                                value={annonceForm.date_publication || ""}
+                                                onChange={(e) =>
+                                                    setAnnonceForm((prev) => ({
+                                                        ...prev,
+                                                        date_publication:
+                                                            e.target.value || "",
+                                                    }))
+                                                }
+                                            />
+                                        </Field>
+                                        <Field label="Date d'expiration" style={{ flex: 1 }}>
+                                            <input
+                                                className="ann-input"
+                                                type="date"
+                                                min={annonceForm.date_publication || new Date().toISOString().split('T')[0]}
+                                                value={annonceForm.date_expiration || ""}
+                                                onChange={(e) =>
+                                                    setAnnonceForm((prev) => ({
+                                                        ...prev,
+                                                        date_expiration:
+                                                            e.target.value || "",
+                                                    }))
+                                                }
+                                            />
                                         </Field>
                                     </div>
                                 </div>
@@ -3711,6 +3747,18 @@ export default function Index({
                                         <RecapRow
                                             label="Heure du culte"
                                             value={annonceForm.heure_culte}
+                                        />
+                                    )}
+                                    {annonceForm.date_publication && (
+                                        <RecapRow
+                                            label="Date de publication"
+                                            value={formatDate(annonceForm.date_publication)}
+                                        />
+                                    )}
+                                    {annonceForm.date_expiration && (
+                                        <RecapRow
+                                            label="Date d'expiration"
+                                            value={formatDate(annonceForm.date_expiration)}
                                         />
                                     )}
                                     <div className="ann-recap-msg">
@@ -4234,8 +4282,10 @@ export default function Index({
                                 </div>
                             )}
 
-                            {selectedAnnonce.statut?.startsWith("REFUSEE") &&
-                                selectedAnnonce.commentaire_refus && (
+                            {(() => {
+                                const refusalInfo = getRefusalInfo(selectedAnnonce);
+                                if (!refusalInfo.isRefused || !refusalInfo.motif) return null;
+                                return (
                                     <div
                                         style={{
                                             marginTop: 16,
@@ -4257,10 +4307,11 @@ export default function Index({
                                             Motif du refus :
                                         </div>
                                         <div style={{ color: "#991b1b" }}>
-                                            {selectedAnnonce.commentaire_refus}
+                                            Par {refusalInfo.refusePar || "inconnu"} : {refusalInfo.motif}
                                         </div>
                                     </div>
-                                )}
+                                );
+                            })()}
 
                             {/* Boutons d'action dans le détail */}
                             {annonceModal === "detail" &&
@@ -4441,27 +4492,11 @@ function getActeStatus(acte) {
     return acte.details?.ceremonie_statut || acte.statut;
 }
 function getActeBadgeClass(status) {
-    if (["SOUMISE", "CEREMONIE_SOUMISE_AU_CONDUCTEUR"].includes(status))
-        return "badge-soumise";
-    if (
-        ["TRANSMISE_AU_PASTEUR", "CEREMONIE_TRANSMISE_AU_PASTEUR"].includes(
-            status,
-        )
-    )
-        return "badge-transmis";
-    if (
-        [
-            "VALIDEE",
-            "PUBLIEE",
-            "ARCHIVEE",
-            "CEREMONIE_VALIDEE_PAR_PASTEUR",
-        ].includes(status)
-    )
+    if (isPendingStatus(status))
+        return "badge-soumise"; // Using badge-soumise for pending (orange)
+    if (isValidatedStatus(status))
         return "badge-valide";
-    if (
-        String(status).startsWith("REFUSEE") ||
-        String(status).startsWith("CEREMONIE_REFUSEE")
-    )
+    if (isRejectedStatus(status))
         return "badge-refuse";
     return "badge-transmis";
 }

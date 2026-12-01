@@ -6,6 +6,25 @@ import { ArrowLeft, Send, Upload } from "lucide-react";
 const INPUT =
     "w-full h-11 border border-slate-200 rounded-lg px-4 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200 transition-all duration-300 bg-white text-slate-800";
 
+// Regex Unicode pour valider un nom/prénom
+const NAME_REGEX = /^(?=.*\p{L})[\p{L}\s'\-\.,\/]+$/u;
+
+// Champs nom/prénom à valider selon le type d'acte
+const NAME_FIELDS_BY_TYPE = {
+    bapteme: ['nom_enfant', 'parents', 'parrain', 'marraine'],
+    premiere_communion: ['nom_enfant', 'parents', 'parrain', 'marraine'],
+    bapteme_premiere_communion: ['nom_enfant', 'parents', 'parrain', 'marraine'],
+    confirmation: ['confirmand'],
+    mariage: ['conjoint_1', 'conjoint_2', 'conjoint_nom', 'conjoint_prenom', 'temoin_homme', 'temoin_femme'],
+    naissance: ['nom_enfant', 'nom_pere', 'nom_mere', 'parents', 'lien_enfant', 'declarant_nom', 'declarant_prenom', 'demandeur_nom', 'demandeur_prenom'],
+    deces: ['nom_defunt', 'temoin_homme', 'temoin_femme'],
+};
+
+// Constantes de validation pour les pièces jointes
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 Mo
+const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const MAX_FILES = 5;
+
 export default function BaseActeForm({
     typeActe,
     title,
@@ -47,9 +66,63 @@ export default function BaseActeForm({
         setForm((prev) => ({ ...prev, details: { ...prev.details, [key]: value } }));
     };
 
-    const submit = async (e) => {
+    // Constantes de validation pour les pièces jointes
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 Mo
+const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const MAX_FILES = 5;
+
+// Regex Unicode pour valider un nom/prénom
+const NAME_REGEX = /^(?=.*\p{L})[\p{L}\s'\-\.,\/]+$/u;
+
+const submit = async (e) => {
         e.preventDefault();
         if (processing) return;
+
+        // Validation client avant soumission
+        const validationErrors = {};
+
+        // Validation date souhaitée (pas dans le passé pour certains types)
+        if (form.date_souhaitee) {
+            const selectedDate = new Date(form.date_souhaitee);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            if (selectedDate < today) {
+                validationErrors.date_souhaitee = "La date souhaitée ne peut pas être dans le passé.";
+            }
+        }
+
+        // Validation pièces jointes
+        if (form.pieces_jointes.length > 0) {
+            if (form.pieces_jointes.length > MAX_FILES) {
+                validationErrors.pieces_jointes = `Maximum ${MAX_FILES} fichiers autorisés.`;
+            }
+            form.pieces_jointes.forEach((file, index) => {
+                if (file.size > MAX_FILE_SIZE) {
+                    validationErrors.pieces_jointes = `Le fichier "${file.name}" dépasse la taille maximale de 5 Mo.`;
+                }
+                if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+                    validationErrors.pieces_jointes = `Le fichier "${file.name}" a un format non autorisé (PDF, JPG, PNG uniquement).`;
+                }
+            });
+        }
+
+        // Validation noms/prénoms (regex Unicode)
+        const nameFields = NAME_FIELDS_BY_TYPE[typeActe] || [];
+        nameFields.forEach((field) => {
+            const value = form.details[field];
+            if (value !== undefined && value !== null && value !== '') {
+                const trimmed = String(value).trim();
+                if (trimmed !== '' && !NAME_REGEX.test(trimmed)) {
+                    validationErrors[`details.${field}`] = `${field} doit contenir un nom valide (lettres uniquement, sans chiffres).`;
+                }
+            }
+        });
+
+        if (Object.keys(validationErrors).length > 0) {
+            setErrors(validationErrors);
+            return;
+        }
+
         setProcessing(true);
         setErrors({});
         setSuccessMsg("");

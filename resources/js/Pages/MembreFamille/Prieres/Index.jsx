@@ -18,6 +18,41 @@ import {
 } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
+const NotificationBadge = ({ count }) => (
+    <span className="absolute top-4 right-4 inline-flex animate-pulse items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)]">
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="h-3.5 w-3.5"
+        >
+            <path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5" />
+            <path d="M9 17a3 3 0 006 0" />
+        </svg>
+        <span>{count > 99 ? "99+" : count}</span>
+    </span>
+);
+
+// Version inline pour les cartes de prière (sans position absolute)
+const NotificationBadgeInline = ({ count }) => (
+    <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)]">
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="h-3.5 w-3.5"
+        >
+            <path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5" />
+            <path d="M9 17a3 3 0 006 0" />
+        </svg>
+        <span>{count > 99 ? "99+" : count}</span>
+    </span>
+);
+
 function badgeClasses(status) {
     if (status === "Exaucement partage") {
         return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
@@ -687,7 +722,7 @@ export default function MembreFamillePrieresIndex({
                                                             {request.status}
                                                         </span>
                                                         {request.unreadMessagesCount > 0 && (
-                                                            <NotificationBadge
+                                                            <NotificationBadgeInline
                                                                 count={request.unreadMessagesCount}
                                                             />
                                                         )}
@@ -819,7 +854,7 @@ export default function MembreFamillePrieresIndex({
                                                                 id: request.id,
                                                             });
 
-                                                            // Mark messages as read for this prayer thread (simple fetch, not Inertia)
+                                                            // Mark messages as read for this prayer thread + update local state
                                                             fetch(withBasePath("", `/membre-famille/prieres/${request.id}/mark-read`), {
                                                                 method: 'POST',
                                                                 headers: {
@@ -828,7 +863,21 @@ export default function MembreFamillePrieresIndex({
                                                                     'Accept': 'application/json',
                                                                 },
                                                                 body: JSON.stringify({}),
-                                                            }).catch(() => {}); // Ignore errors silently
+                                                            })
+                                                                .then(() => {
+                                                                    // Update local state to hide badge immediately
+                                                                    setRequests((current) =>
+                                                                        current.map((r) =>
+                                                                            r.id === request.id ? { ...r, unreadMessagesCount: 0 } : r,
+                                                                        ),
+                                                                    );
+                                                                    setReceivedRequests((current) =>
+                                                                        current.map((r) =>
+                                                                            r.id === request.id ? { ...r, unreadMessagesCount: 0 } : r,
+                                                                        ),
+                                                                    );
+                                                                })
+                                                                .catch(() => {}); // Ignore errors silently
                                                         }}
                                                         className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[16px] bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
                                                     >

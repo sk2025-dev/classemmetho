@@ -11,6 +11,20 @@ const ACTE_TYPES = [
     { value: "deces", label: "Annonce Décès", icon: "DC" },
 ];
 
+// Regex Unicode pour valider un nom/prénom : lettres uniquement (avec accents, tirets, apostrophes, espaces, points)
+// Au moins une lettre, pas de chiffres, pas de caractères spéciaux interdits
+const NAME_REGEX = /^(?=.*\p{L})[\p{L}\s'\-\.,\/]+$/u;
+
+const NAME_FIELDS_BY_TYPE = {
+    bapteme: ['nom_enfant', 'parents', 'parrain', 'marraine'],
+    premiere_communion: ['nom_enfant', 'parents', 'parrain', 'marraine'],
+    bapteme_premiere_communion: ['nom_enfant', 'parents', 'parrain', 'marraine'],
+    confirmation: ['confirmand'],
+    mariage: ['conjoint_1', 'conjoint_2', 'conjoint_nom', 'conjoint_prenom', 'temoin_homme', 'temoin_femme'],
+    naissance: ['nom_enfant', 'nom_pere', 'nom_mere', 'parents', 'lien_enfant', 'declarant_nom', 'declarant_prenom', 'demandeur_nom', 'demandeur_prenom'],
+    deces: ['nom_defunt', 'temoin_homme', 'temoin_femme'],
+};
+
 const TYPE_FIELDS = {
     bapteme: [
         { key: "personne", label: "Nom de la personne à baptiser", required: true },
@@ -220,6 +234,19 @@ export default function ActeLiturgiqueRequestWizard({
         dynamicFields.forEach((f) => {
             if (f.required && !form.details[f.key]) next[`details.${f.key}`] = `${f.label} est obligatoire.`;
         });
+
+        // Validation stricte des noms/prénoms (regex Unicode)
+        const nameFields = NAME_FIELDS_BY_TYPE[form.type_acte] || [];
+        nameFields.forEach((field) => {
+            const value = form.details[field];
+            if (value !== undefined && value !== null && value !== '') {
+                const trimmed = String(value).trim();
+                if (trimmed !== '' && !NAME_REGEX.test(trimmed)) {
+                    next[`details.${field}`] = `${dynamicFields.find(f => f.key === field)?.label || field} doit contenir un nom valide (lettres uniquement, sans chiffres).`;
+                }
+            }
+        });
+
         setErrors(next);
         return Object.keys(next).length === 0;
     };

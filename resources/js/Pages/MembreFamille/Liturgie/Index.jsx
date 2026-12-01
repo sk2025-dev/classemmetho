@@ -4,10 +4,18 @@ import { ArrowLeft, Download } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Select2Single from "../../../Components/Select2Single";
 import {
     formatProgrammeRow,
     programmeStatutLabel,
 } from "../../Liturgie/forms/programmeObseques";
+import {
+    isAnnonceParoissiale,
+    isPriere,
+    getTypeLabel,
+    getRefusalInfo,
+} from "../../Liturgie/helpers/acteTypes";
+import { getStatusLabel, getBadgeClass, isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
 
 /* ── CONSTANTS ── */
 const IN_PROGRESS = [
@@ -20,13 +28,24 @@ const DEFAULT_PER_PAGE = 5;
 const FAMILY_PER_PAGE = 6;
 const ANN_PER_PAGE = 6;
 
-const ANNONCE_TYPES = [
+// Types pour l'onglet Annonces (flash info paroissiales uniquement)
+const ANNONCE_PAROISSIALE_TYPES = [
     {
-        value: "priere",
-        label: "Demande de prière",
-        emoji: "🙏",
-        color: "violet",
+        value: "annonce",
+        label: "Annonce paroissiale",
+        emoji: "📢",
+        color: "blue",
     },
+    {
+        value: "annonce_liturgique",
+        label: "Annonce liturgique",
+        emoji: "🕊️",
+        color: "purple",
+    },
+];
+
+// Types pour l'onglet Demandes de prière (familiales uniquement)
+const PRIERE_TYPES = [
     {
         value: "grace",
         label: "Action de grâce / Remerciement",
@@ -34,10 +53,16 @@ const ANNONCE_TYPES = [
         color: "amber",
     },
     {
-        value: "deces",
-        label: "Avis de décès / Assistance deuil",
-        emoji: "⚰️",
-        color: "slate",
+        value: "priere",
+        label: "Prière d'intercession",
+        emoji: "🙏",
+        color: "violet",
+    },
+    {
+        value: "generale",
+        label: "Demande de prière générale",
+        emoji: "🙏",
+        color: "sage",
     },
 ];
 
@@ -111,7 +136,7 @@ export default function Index({
     const annoncesEnCours = annonces.filter(
         (a) => !VALID.includes(a.statut),
     ).length;
-    const selectedType = ANNONCE_TYPES.find(
+    const selectedType = [...ANNONCE_PAROISSIALE_TYPES, ...PRIERE_TYPES].find(
         (t) => t.value === annonceForm.type_annonce,
     );
 
@@ -161,13 +186,13 @@ export default function Index({
     const goToAnn = (n) => setAnnPage(Math.max(1, Math.min(annTotalPages, n)));
 
     const openAnnonce = () => {
-        setAnnonceForm({ titre: "", contenu: "" });
+        setAnnonceForm({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
         setShowAnnonceModal(true);
     };
     const closeAnnonce = () => {
         if (annonceProcessing) return;
         setShowAnnonceModal(false);
-        setAnnonceForm({ titre: "", contenu: "" });
+        setAnnonceForm({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
     };
     const submitAnnonce = async () => {
         if (!annonceForm.titre.trim() || !annonceForm.contenu.trim()) {
@@ -590,7 +615,7 @@ export default function Index({
                                                 >
                                                     Voir le détail
                                                 </button>
-                                                {VALID.includes(acte.statut) && (
+                                                {acte.can_download_certificate || acte.can_download_fiche ? (
                                                     <>
                                                         <button
                                                             type="button"
@@ -617,6 +642,16 @@ export default function Index({
                                                             {isFicheType(acte.type_acte) ? "Fiche PDF" : "Certificat PDF"}
                                                         </button>
                                                     </>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="btn-pdf btn-disabled"
+                                                        disabled
+                                                        title={acte.download_blocked_reason || "Disponible après validation"}
+                                                    >
+                                                        <Download size={13} />{" "}
+                                                        {isFicheType(acte.type_acte) ? "Fiche PDF" : "Certificat PDF"}
+                                                    </button>
                                                 )}
                                             </div>
                                         </article>
@@ -976,7 +1011,7 @@ export default function Index({
                                 )}
 
                                 {pagedAnn.map((ann) => {
-                                    const t = ANNONCE_TYPES.find(
+                                    const t = [...ANNONCE_PAROISSIALE_TYPES, ...PRIERE_TYPES].find(
                                         (x) =>
                                             x.value === ann.type_annonce ||
                                             x.value === ann.type_acte,
@@ -1274,7 +1309,7 @@ export default function Index({
                                             gap: 10,
                                         }}
                                     >
-                                        {ANNONCE_TYPES.map((t) => {
+                                        {PRIERE_TYPES.map((t) => {
                                             const cnt = annonces.filter(
                                                 (a) =>
                                                     (a.type_annonce ||
@@ -1428,6 +1463,18 @@ export default function Index({
                                             {annonceForm.contenu.length}/2000
                                         </div>
                                     </Field>
+                                    <Field label="Date d'expiration">
+                                        <input
+                                            type="date"
+                                            className="ann-input"
+                                            min={new Date().toISOString().split('T')[0]}
+                                            value={annonceForm.date_expiration || ""}
+                                            onChange={(e) => setAnnonceForm((f) => ({ ...f, date_expiration: e.target.value }))}
+                                        />
+                                        <div className="ann-chars" style={{fontSize: 11, color: '#9ca3af', marginTop: 4}}>
+                                            Optionnel — laisser vide = permanent
+                                        </div>
+                                    </Field>
                                     <div className="ann-visibility">
                                         <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -1579,23 +1626,23 @@ export default function Index({
                                     }}
                                 >
                                     <span style={{ fontSize: 22 }}>
-                                        {ANNONCE_TYPES.find(
+                                        {([...ANNONCE_PAROISSIALE_TYPES, ...PRIERE_TYPES].find(
                                             (t) =>
                                                 t.value ===
                                                 (selectedAnnonce.type_annonce ||
                                                     selectedAnnonce.type_acte),
-                                        )?.emoji || "📢"}
+                                        ))?.emoji || "📢"}
                                     </span>
                                     Détail de l'annonce
                                 </div>
                                 <div className="modal-sub">
                                     {
-                                        ANNONCE_TYPES.find(
+                                        ([...ANNONCE_PAROISSIALE_TYPES, ...PRIERE_TYPES].find(
                                             (t) =>
                                                 t.value ===
                                                 (selectedAnnonce.type_annonce ||
                                                     selectedAnnonce.type_acte),
-                                        )?.label
+                                        ))?.label
                                     }
                                 </div>
                             </div>
@@ -1661,11 +1708,10 @@ export default function Index({
                             </div>
 
                             {/* Motif refus si applicable */}
-                            {String(selectedAnnonce.statut).startsWith(
-                                "REFUSEE",
-                            ) &&
-                                (selectedAnnonce.note_conducteur ||
-                                    selectedAnnonce.motif_refus) && (
+                            {(() => {
+                                const refusalInfo = getRefusalInfo(selectedAnnonce);
+                                if (!refusalInfo.isRefused) return null;
+                                return (
                                     <div className="ann-detail-refus">
                                         <svg
                                             width="13"
@@ -1678,14 +1724,15 @@ export default function Index({
                                             <path
                                                 strokeLinecap="round"
                                                 strokeLinejoin="round"
+                                                strokeWidth="2"
                                                 d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                                             />
                                         </svg>
                                         Motif :{" "}
-                                        {selectedAnnonce.note_conducteur ||
-                                            selectedAnnonce.motif_refus}
+                                        Par {refusalInfo.refusePar || "inconnu"} : {refusalInfo.motif || "—"}
                                     </div>
-                                )}
+                                );
+                            })()}
 
                             {/* PDF après validation pasteur */}
                             {VALID.includes(selectedAnnonce.statut) && (
@@ -1918,12 +1965,12 @@ function AnnonceDotTrack({ statut, expanded }) {
 }
 
 function ParoisseCard({ annonce }) {
-    const t = ANNONCE_TYPES.find((x) => x.value === annonce.type_annonce);
+    const t = ANNONCE_PAROISSIALE_TYPES.find((x) => x.value === annonce.type_annonce);
     return (
-        <div className={`pc-card pc-${t?.color}`}>
+        <div className={`pc-card pc-${t?.color || 'blue'}`}>
             <div className="pc-top">
                 <span className="pc-emoji">{t?.emoji || "📢"}</span>
-                <span className={`pc-badge pcb-${t?.color}`}>{t?.label}</span>
+                <span className={`pc-badge pcb-${t?.color || 'blue'}`}>{t?.label || 'Annonce'}</span>
             </div>
             {annonce.nom_concerne && (
                 <div className="pc-name">{annonce.nom_concerne}</div>
@@ -2076,26 +2123,17 @@ function annStatutLabel(s) {
     return m[s] || s;
 }
 function statusBadgeClass(s) {
-    if (s === "EN_ATTENTE_CONDUCTEUR") return "b-cond";
-    if (s === "TRANSMISE_AU_PASTEUR") return "b-pastor";
-    if (VALID.includes(s)) return "b-valid";
-    if (String(s).startsWith("REFUSEE")) return "b-refuse";
+    const pending = ["SOUMISE", "EN_ATTENTE_CONDUCTEUR", "TRANSMISE_AU_BUREAU_CONDUCTEUR", "TRANSMISE_AU_PASTEUR", "CEREMONIE_SOUMISE_AU_CONDUCTEUR", "CEREMONIE_TRANSMISE_AU_PASTEUR"];
+    const validated = ["VALIDEE", "PUBLIEE", "CELEBRE", "TERMINE", "ARCHIVEE", "CEREMONIE_VALIDEE_PAR_PASTEUR"];
+    const rejected = String(s).startsWith("REFUSEE") || String(s).startsWith("CEREMONIE_REFUSEE");
+
+    if (pending.includes(s)) return "b-cond"; // Using b-cond for pending (yellow)
+    if (validated.includes(s)) return "b-valid";
+    if (rejected) return "b-refuse";
     return "b-cond";
 }
 function statusLabel(s) {
-    const m = {
-        SOUMISE: "SOUMISE",
-        EN_ATTENTE_CONDUCTEUR: "CONDUCTEUR",
-        TRANSMISE_AU_PASTEUR: "PASTEUR",
-        VALIDEE: "VALIDÉE PAR LE PASTEUR",
-        PUBLIEE: "VALIDÉE PAR LE PASTEUR",
-        CELEBRE: "VALIDÉE PAR LE PASTEUR",
-        TERMINE: "VALIDÉE PAR LE PASTEUR",
-        ARCHIVEE: "VALIDÉE PAR LE PASTEUR",
-        REFUSEE_PAR_CONDUCTEUR: "REFUSÉE",
-        REFUSEE_PAR_PASTEUR: "REFUSÉE",
-    };
-    return m[s] || s;
+    return getStatusLabel(s);
 }
 function prettyType(t) {
     const m = {

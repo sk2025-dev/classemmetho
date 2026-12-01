@@ -1237,8 +1237,6 @@ const EditProgrammeModal = ({ isOpen, onClose, event, onSave }) => {
 
   if (!isOpen) return null;
 
-  const today = new Date().toISOString().split('T')[0];
-
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
@@ -1255,18 +1253,18 @@ const EditProgrammeModal = ({ isOpen, onClose, event, onSave }) => {
                 <input type="text" name="title" placeholder="Ex: Étude biblique, Réunion de prière..." value={formData.title} onChange={handleChange} required />
                 {errors.title && <small style={{ color: '#dc2626', marginTop: '4px' }}>{errors.title}</small>}
               </div>
-              
+
               <div className="form-group">
                 <label>Date de début *</label>
                 <span className="input-icon"><IconCalendar /></span>
-                <input type="date" name="start_date" value={formData.start_date} max={today} onChange={handleChange} required />
+                <input type="date" name="start_date" value={formData.start_date} onChange={handleChange} required />
                 {errors.start_date && <small style={{ color: '#dc2626', marginTop: '4px' }}>{errors.start_date}</small>}
               </div>
 
               <div className="form-group">
                 <label>Date de fin</label>
                 <span className="input-icon"><IconCalendar /></span>
-                <input type="date" name="end_date" value={formData.end_date} onChange={handleChange} min={formData.start_date || today} max={today} />
+                <input type="date" name="end_date" value={formData.end_date} onChange={handleChange} min={formData.start_date} />
                 <small style={{ fontSize: '0.7rem', color: '#6b7280' }}>Optionnelle - laisse vide pour une activité d'un jour</small>
                 {errors.end_date && <small style={{ color: '#dc2626', marginTop: '4px' }}>{errors.end_date}</small>}
               </div>

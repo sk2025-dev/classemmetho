@@ -6,6 +6,11 @@ import MiniCalendar from "@/Components/MiniCalendar";
 import Select2Single from "@/Components/Select2Single";
 import { withBasePath } from "../../../Utils/urlHelper";
 import { formatProgrammeRow } from "../../Liturgie/forms/programmeObseques";
+import {
+    getTypeLabel,
+    getRefusalInfo,
+} from "../../Liturgie/helpers/acteTypes";
+import { isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
 
 function Pagination({ paginator }) {
     if (!paginator || !paginator.links) return null;
@@ -24,7 +29,22 @@ function Pagination({ paginator }) {
 }
 
 /* ── ANNONCE TYPES (shared) ── */
-const ANNONCE_TYPES = [
+const ANNONCE_PAROISSIALE_TYPES_LOCAL = [
+    {
+        value: "annonce",
+        label: "Annonce paroissiale",
+        emoji: "📢",
+        color: "blue",
+    },
+    {
+        value: "annonce_liturgique",
+        label: "Annonce liturgique",
+        emoji: "🕊️",
+        color: "purple",
+    },
+];
+
+const PRIERE_TYPES_LOCAL = [
     {
         value: "grace",
         label: "Prière d'action de grâce / remerciement",
@@ -37,7 +57,21 @@ const ANNONCE_TYPES = [
         emoji: "🙏",
         color: "violet",
     },
+    {
+        value: "generale",
+        label: "Demande de prière générale",
+        emoji: "🙏",
+        color: "sage",
+    },
+    {
+        value: "felicitations",
+        label: "Félicitations",
+        emoji: "🎉",
+        color: "pink",
+    },
 ];
+
+const ANNONCE_TYPES = [...ANNONCE_PAROISSIALE_TYPES_LOCAL, ...PRIERE_TYPES_LOCAL];
 
 const MOTIFS_GRACE = [
     { value: "guerison", label: "Guérison" },
@@ -2849,7 +2883,16 @@ export default function Index({
                                                     Voir détail
                                                 </button>
                                                 {isActe && (
-                                                    <button className="btn-pdf" onClick={() => { const t = String(item.type_acte||'').toLowerCase(); window.open(t==='naissance'||t==='deces'?`/pasteur/liturgie/${item.id}/fiche?preview=1`:`/pasteur/liturgie/${item.id}/fiche-conducteur?preview=1`,'_blank'); }}>
+                                                    <button
+                                                        className={`btn-pdf ${item.can_download_fiche || item.can_download_certificate ? '' : 'btn-disabled'}`}
+                                                        disabled={!(item.can_download_fiche || item.can_download_certificate)}
+                                                        title={item.download_blocked_reason || (item.can_download_fiche || item.can_download_certificate ? '' : 'Disponible après validation')}
+                                                        onClick={() => {
+                                                            if (!(item.can_download_fiche || item.can_download_certificate)) return;
+                                                            const t = String(item.type_acte || '').toLowerCase();
+                                                            window.open(t === 'naissance' || t === 'deces' ? `/pasteur/liturgie/${item.id}/fiche?preview=1` : `/pasteur/liturgie/${item.id}/fiche-conducteur?preview=1`, '_blank');
+                                                        }}
+                                                    >
                                                         Voir la fiche
                                                     </button>
                                                 )}
@@ -3113,7 +3156,11 @@ export default function Index({
                                                         <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0" />
                                                     </svg>
                                                     Classe {item.classe?.nom || item.classe_id || '—'}
-                                                    {isActe && item.note_pastorale && <> · <em>{item.note_pastorale}</em></>}
+                                                    {(() => {
+                                                    const refusalInfo = getRefusalInfo(item);
+                                                    if (!refusalInfo.isRefused || !refusalInfo.motif) return null;
+                                                    return <> · Par {refusalInfo.refusePar || "inconnu"} : <em>{refusalInfo.motif}</em></>;
+                                                })()}
                                                 </div>
                                             </div>
                                             <div className="hist-right">
@@ -3131,16 +3178,16 @@ export default function Index({
                                                 {isActe && item.statut === 'VALIDEE' && ((item.type_acte === 'mariage' && item.details?.date_souhaitee && item.details?.fiche_pasteur_envoyee) || item.type_acte === 'bapteme') && (
                                                     <button className="btn-pdf" onClick={() => finalizeActe(item)}>Marquer {finalLabelForType(item.type_acte)}</button>
                                                 )}
-                                                {isActe && ['deces', 'naissance'].includes(item.type_acte) && (
+                                                {isActe && ['deces', 'naissance'].includes(item.type_acte) && item.can_download_fiche && (
                                                     <button className="btn-pdf" onClick={() => window.open(withBasePath("", `/pasteur/liturgie/${item.id}/certificat`), '_blank')}>Télécharger la fiche</button>
                                                 )}
-                                                {!isActe && ['priere', 'grace'].includes(item.type_acte) && !item.statut?.includes('REFUS') && (
+                                                {!isActe && ['priere', 'grace'].includes(item.type_acte) && item.can_download_fiche && !item.statut?.includes('REFUS') && (
                                                     <button className="btn-pdf" onClick={() => window.open(withBasePath("", `/pasteur/liturgie/${item.id}/fiche-priere`), '_blank')}>Télécharger la fiche</button>
                                                 )}
-                                                {isActe && item.type_acte === 'mariage' && ['CEREMONIE_VALIDE_PAR_PASTEUR', 'CEREMONIE_VALIDEE_PAR_PASTEUR'].includes(item.details?.ceremonie_statut) && (
+                                                {isActe && item.type_acte === 'mariage' && item.can_download_certificate && ['CEREMONIE_VALIDE_PAR_PASTEUR', 'CEREMONIE_VALIDEE_PAR_PASTEUR'].includes(item.details?.ceremonie_statut) && (
                                                     <button className="btn-pdf" onClick={() => window.open(withBasePath("", `/pasteur/liturgie/${item.id}/certificat`), '_blank')}>Télécharger certificat</button>
                                                 )}
-                                                {isActe && item.type_acte === 'bapteme' && item.details?.fiche_bapteme_envoyee && (
+                                                {isActe && item.type_acte === 'bapteme' && item.can_download_certificate && item.details?.fiche_bapteme_envoyee && (
                                                     <button className="btn-pdf" onClick={() => window.open(withBasePath("", `/pasteur/liturgie/${item.id}/certificat`), '_blank')}>Télécharger certificat</button>
                                                 )}
                                             </div>
@@ -3271,10 +3318,9 @@ export default function Index({
                                                     .trim()
                                                     .toUpperCase();
                                                 const badgeClass =
-                                                    statut.includes("REFUSEE")
+                                                    isRejectedStatus(statut)
                                                         ? "badge-refuse"
-                                                        : statut ===
-                                                            "CEREMONIE_VALIDEE_PAR_PASTEUR"
+                                                        : isValidatedStatus(statut)
                                                           ? "badge-valide"
                                                           : "badge-transmis";
 
@@ -3947,7 +3993,7 @@ export default function Index({
                             })()}
                         </div>
                         <div className="modal-foot">
-                            {activeActe?.statut === "TRANSMISE_AU_PASTEUR" && (
+                            {activeActe?.can_download_fiche && (
                                 <button
                                     className="btn-modal btn-ghost"
                                     onClick={() => {
@@ -3964,6 +4010,24 @@ export default function Index({
                                 >
                                     Voir la fiche du conducteur
                                 </button>
+                            )}
+                            {activeActe?.can_download_certificate && (
+                                <button
+                                    className="btn-modal btn-ghost"
+                                    onClick={() => {
+                                        window.open(
+                                            withBasePath("", `/pasteur/liturgie/${activeActe.id}/certificat?preview=1`),
+                                            "_blank"
+                                        );
+                                    }}
+                                >
+                                    Voir le certificat
+                                </button>
+                            )}
+                            {!activeActe?.can_download_fiche && !activeActe?.can_download_certificate && activeActe?.download_blocked_reason && (
+                                <span className="modal-blocked-reason" style={{fontSize: 12, color: '#dc2626', marginRight: 8}}>
+                                    {activeActe.download_blocked_reason}
+                                </span>
                             )}
                             <button
                                 className="btn-modal btn-ghost"
@@ -5626,7 +5690,7 @@ export default function Index({
                                         <input
                                             className="ann-input"
                                             type="date"
-                                            max={new Date().toISOString().split('T')[0]}
+                                            min={new Date().toISOString().split('T')[0]}
                                             value={annonceForm.date_annonce}
                                             onChange={(e) =>
                                                 setAnnonceForm((f) => ({
@@ -5641,7 +5705,7 @@ export default function Index({
                                         <input
                                             className="ann-input"
                                             type="date"
-                                            max={new Date().toISOString().split('T')[0]}
+                                            min={new Date().toISOString().split('T')[0]}
                                             value={annonceForm.date_publication}
                                             onChange={(e) =>
                                                 setAnnonceForm((f) => ({
@@ -5656,7 +5720,7 @@ export default function Index({
                                         <input
                                             className="ann-input"
                                             type="date"
-                                            max={new Date().toISOString().split('T')[0]}
+                                            min={annonceForm.date_publication || new Date().toISOString().split('T')[0]}
                                             value={annonceForm.date_expiration}
                                             onChange={(e) =>
                                                 setAnnonceForm((f) => ({
