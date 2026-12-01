@@ -3,7 +3,7 @@
 <p>Nous avons le regret de vous informer que votre
     <strong>{{ $acte->isAnnonce() ? 'annonce' : 'demande d\'acte liturgique' }}</strong>
     a été <strong>refusée</strong> par
-    {{ $refusePar === 'conducteur' ? 'votre conducteur de classe' : 'le pasteur' }}.
+    {{ $acte->refuse_par ?: ($refusePar === 'conducteur' ? 'votre conducteur de classe' : 'le pasteur') }}.
 </p>
 
 <p>
@@ -12,10 +12,8 @@
     {{ $acte->classe ? '&mdash; Classe : <strong>' . $acte->classe->nom . '</strong>' : '' }}
 </p>
 
-@if($refusePar === 'conducteur' && $acte->note_conducteur)
-<p>Motif communiqué par le conducteur : <em>{{ $acte->note_conducteur }}</em></p>
-@elseif($refusePar === 'pasteur' && $acte->note_pastorale)
-<p>Motif communiqué par le pasteur : <em>{{ $acte->note_pastorale }}</em></p>
+@if($acte->motif_refus)
+<p>Motif communiqué par {{ $acte->refuse_par ?: 'le décideur' }} : <em>{{ $acte->motif_refus }}</em></p>
 @endif
 
 <p>Si vous avez des questions, veuillez contacter votre conducteur de classe.</p>
