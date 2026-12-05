@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useMemo } from "react";
 import { usePage } from "@inertiajs/react";
 import useToast from "../Hooks/useToast";
 import ToastContainer from "./ToastContainer";
@@ -11,9 +11,10 @@ import {
 
 export default function GlobalFormErrorHandler() {
     const { props } = usePage();
-    const errors = props?.errors || {};
     const { toasts, removeToast, error } = useToast();
     const lastHandledSignatureRef = useRef(null);
+
+    const errors = useMemo(() => props?.errors || {}, [props?.errors]);
 
     useEffect(() => {
         const hasErrors = Object.keys(errors).length > 0;

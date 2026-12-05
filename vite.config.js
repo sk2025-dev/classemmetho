@@ -12,6 +12,9 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
+    optimizeDeps: {
+        include: ['react-dom'],
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**', '**/node_modules/**'],

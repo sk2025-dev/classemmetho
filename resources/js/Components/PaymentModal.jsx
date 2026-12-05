@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Loader, ExternalLink } from "lucide-react";
 import { withBasePath } from "../Utils/urlHelper";
 
@@ -14,15 +14,15 @@ export function PaymentModal({
     onSuccess,
     onError,
 }) {
-    const [isWaiting, setIsWaiting] = useState(false);
     const [error, setError] = useState(null);
+    const [popupOpen, setPopupOpen] = useState(false);
     const popupRef = useRef(null);
     const pollingRef = useRef(null);
     const [pollingCount, setPollingCount] = useState(0);
     const popupCheckRef = useRef(null);
 
     // Vérifier le statut du paiement
-    const checkPaymentStatus = async () => {
+    const checkPaymentStatus = useCallback(async () => {
         try {
             const res = await fetch(
                 withBasePath("", `/responsable-famille/tresorerie/paiement/${paiementId}/verify`),
@@ -66,10 +66,10 @@ export function PaymentModal({
             console.error("Erreur lors de la vérification du paiement:", err);
         }
         return false;
-    };
+    }, [paiementId, onSuccess, onClose, onError]);
 
     // Vérifier que la popup existe toujours
-    const checkPopupStatus = () => {
+    const checkPopupStatus = useCallback(() => {
         if (popupRef.current && popupRef.current.closed) {
             // La popup a été fermée
             clearInterval(popupCheckRef.current);
@@ -78,14 +78,14 @@ export function PaymentModal({
                 // Ne rien faire, le polling continue
             }
         }
-    };
+    }, [pollingCount]);
 
     useEffect(() => {
         if (!isOpen || !paymentUrl || !paiementId) {
             return;
         }
 
-        setIsWaiting(true);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setError(null);
 
         // Ouvrir la popup
@@ -98,9 +98,10 @@ export function PaymentModal({
             setError(
                 "La popup a été bloquée. Veuillez autoriser les popups et réessayer."
             );
-            setIsWaiting(false);
             return;
         }
+
+        setPopupOpen(true);
 
         // Vérifier régulièrement si la popup est fermée
         popupCheckRef.current = setInterval(() => {
@@ -131,8 +132,9 @@ export function PaymentModal({
             if (popupRef.current && !popupRef.current.closed) {
                 popupRef.current.close();
             }
+            setPopupOpen(false);
         };
-    }, [isOpen, paymentUrl, paiementId, pollingCount]);
+    }, [isOpen, paymentUrl, paiementId, pollingCount, checkPaymentStatus, checkPopupStatus, onClose, onError, onSuccess]);
 
     const handleClose = () => {
         if (pollingRef.current) clearInterval(pollingRef.current);
@@ -357,11 +359,13 @@ export function PaymentModal({
                                 fois le paiement confirmé.
                             </p>
 
-                            {popupRef.current && !popupRef.current.closed && (
+                            {popupOpen && (
                                 <button
-                                    onClick={() =>
-                                        popupRef.current?.focus()
-                                    }
+                                    onClick={() => {
+                                        if (popupRef.current && !popupRef.current.closed) {
+                                            popupRef.current.focus();
+                                        }
+                                    }}
                                     style={{
                                         background: "#1d9e75",
                                         color: "white",

@@ -30,7 +30,7 @@ export function migrateCorruptedStorageData() {
                         );
                         // Remplacer par la valeur initiale
                         localStorage.setItem(key, JSON.stringify(initialValue));
-                        console.log(`[Migration] ✓ ${key} réinitialisé à`, initialValue);
+                        console.warn(`[Migration] ✓ ${key} réinitialisé à`, initialValue);
                     }
                 } catch (parseError) {
                     console.warn(`[Migration] Erreur parsing ${key}:`, parseError.message);
@@ -39,7 +39,7 @@ export function migrateCorruptedStorageData() {
             }
         });
 
-        console.log('[Migration] Nettoyage du localStorage terminé');
+        console.warn('[Migration] Nettoyage du localStorage terminé');
     } catch (error) {
         console.error('[Migration] Erreur lors de la migration:', error);
     }

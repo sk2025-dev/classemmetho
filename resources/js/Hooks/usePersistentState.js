@@ -75,7 +75,7 @@ export function usePersistentState(storageKey, initialValue, options = {}) {
             if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
                 dataToSave = { ...value };
                 excludeKeys.forEach(key => {
-                    if (dataToSave.hasOwnProperty(key)) {
+                    if (Object.hasOwn(dataToSave, key)) {
                         delete dataToSave[key];
                     }
                 });
@@ -103,7 +103,7 @@ export function usePersistentState(storageKey, initialValue, options = {}) {
         } catch (error) {
             console.warn(`Erreur lors de la sauvegarde de ${storageKey} dans localStorage:`, error);
         }
-    }, [storageKey, value, excludeKeys]);
+    }, [storageKey, value, excludeKeys, initialValue]);
 
     return [value, setValue];
 }
@@ -118,9 +118,9 @@ export function debugPersistedData() {
     // console.log('[DEBUG] Données persistées dans localStorage:');
     persistedKeys.forEach(key => {
         try {
-            const value = JSON.parse(window.localStorage.getItem(key));
+            JSON.parse(window.localStorage.getItem(key));
             // console.log(`${key}:`, value);
-        } catch (e) {
+        } catch {
             // console.log(`${key}: [ERREUR PARSING]`);
         }
     });

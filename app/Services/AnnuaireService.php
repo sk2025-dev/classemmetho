@@ -286,21 +286,24 @@ class AnnuaireService
             $query->where('id', $filters['classe']);
         }
 
-        if ($roleScope === 'conducteur' && Auth::id()) {
+        if (in_array($roleScope, ['conducteur', 'bureau_conducteur'], true) && Auth::id()) {
             $authUser = Auth::user();
-            $classeIds = [];
-            if ($authUser?->classe_id) {
-                $classeIds[] = $authUser->classe_id;
-            }
-            if ($authUser?->identifier) {
-                $conductedClassIds = Classe::where('conducteur', $authUser->identifier)->pluck('id')->toArray();
-                $classeIds = array_merge($classeIds, $conductedClassIds);
-            }
-            $classeIds = array_filter(array_unique($classeIds));
-            if (!empty($classeIds)) {
-                $query->whereIn('id', $classeIds);
-            } else {
-                $query->where('id', 0);
+            // bureau_conducteur a accès à toutes les classes
+            if ($roleScope !== 'bureau_conducteur') {
+                $classeIds = [];
+                if ($authUser?->classe_id) {
+                    $classeIds[] = $authUser->classe_id;
+                }
+                if ($authUser?->identifier) {
+                    $conductedClassIds = Classe::where('conducteur', $authUser->identifier)->pluck('id')->toArray();
+                    $classeIds = array_merge($classeIds, $conductedClassIds);
+                }
+                $classeIds = array_filter(array_unique($classeIds));
+                if (!empty($classeIds)) {
+                    $query->whereIn('id', $classeIds);
+                } else {
+                    $query->where('id', 0);
+                }
             }
         }
 
@@ -427,6 +430,7 @@ class AnnuaireService
 
         switch ($roleScope) {
             case 'conducteur':
+            case 'bureau_conducteur':
                 if ($authUserId !== null) {
                     $classeIds = [];
                     if ($authUser?->classe_id) {
@@ -436,11 +440,14 @@ class AnnuaireService
                         $conductedClassIds = Classe::where('conducteur', $authUser->identifier)->pluck('id')->toArray();
                         $classeIds = array_merge($classeIds, $conductedClassIds);
                     }
-                    $classeIds = array_filter(array_unique($classeIds));
-                    if (!empty($classeIds)) {
-                        $query->whereIn('classe_id', $classeIds);
-                    } else {
-                        $query->where('classe_id', 0);
+                    // bureau_conducteur a accès à toutes les classes (pas de filtre restrictif)
+                    if ($roleScope !== 'bureau_conducteur') {
+                        $classeIds = array_filter(array_unique($classeIds));
+                        if (!empty($classeIds)) {
+                            $query->whereIn('classe_id', $classeIds);
+                        } else {
+                            $query->where('classe_id', 0);
+                        }
                     }
                 }
                 break;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, router, usePage } from "@inertiajs/react";
 import GoodbyeLoader from "../Components/GoodbyeLoader";
 import ProfilePhoto from "@/Components/ProfilePhoto";
@@ -139,7 +139,7 @@ function AppHeader({ auth, onLogout, basePath }) {
                         <a
                             href={guideUrl}
                             target="_blank"
-                            rel="noopener"
+                            rel="noopener noreferrer"
                             title="Guide d'utilisation"
                             className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
                         >
@@ -329,7 +329,7 @@ function AppHeader({ auth, onLogout, basePath }) {
                                         <a
                                             href={withBase("/guide-utilisateur/index.html")}
                                             target="_blank"
-                                            rel="noopener"
+                                            rel="noopener noreferrer"
                                             className="flex items-center gap-3 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors"
                                             onClick={() =>
                                                 setProfileOpen(false)

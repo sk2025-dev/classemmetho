@@ -6,6 +6,7 @@ use App\Helpers\PhotoHelper;
 use App\Models\ActeLiturgique;
 use App\Support\FimecoAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -58,6 +59,27 @@ class HandleInertiaRequests extends Middleware
 
                 $userRole = $user?->role;
 
+                // Vérifier si la colonne target_role existe (fallback pour migrations non appliquées)
+                $hasTargetRole = Schema::hasColumn('actes_liturgiques', 'target_role');
+
+                $selectFields = [
+                    'id',
+                    'type_acte',
+                    'details',
+                    'membre_id',
+                    'family_id',
+                    'classe_id',
+                    'created_by',
+                    'date_souhaitee',
+                    'date_publication',
+                    'created_at',
+                    'statut',
+                ];
+
+                if ($hasTargetRole) {
+                    $selectFields[] = 'target_role';
+                }
+
                 return ActeLiturgique::query()
                     ->with(['membre:id,prenom,nom', 'family:id,nom', 'createur:id,prenom,nom,role'])
                     ->whereIn('statut', ['VALIDEE', 'PUBLIEE'])
@@ -100,27 +122,16 @@ class HandleInertiaRequests extends Middleware
                         });
                     })
                     // Ciblage par role : visible si pas de cible (legacy), cible "all", ou cible == role de l'utilisateur
-                    ->where(function ($q) use ($userRole) {
-                        $q->whereNull('target_role')
-                          ->orWhere('target_role', 'all')
-                          ->orWhere('target_role', $userRole);
+                    ->when($hasTargetRole, function ($q) use ($userRole) {
+                        $q->where(function ($sub) use ($userRole) {
+                            $sub->whereNull('target_role')
+                                ->orWhere('target_role', 'all')
+                                ->orWhere('target_role', $userRole);
+                        });
                     })
                     ->latest()
                     ->limit(20)
-                    ->get([
-                        'id',
-                        'type_acte',
-                        'details',
-                        'membre_id',
-                        'family_id',
-                        'classe_id',
-                        'created_by',
-                        'date_souhaitee',
-                        'date_publication',
-                        'created_at',
-                        'statut',
-                        'target_role',
-                    ]);
+                    ->get($selectFields);
             },
             'auth' => [
                 'user' => $request->user() ? [

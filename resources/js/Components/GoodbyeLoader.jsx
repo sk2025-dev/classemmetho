@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { withBasePath } from "../Utils/urlHelper";
 
 export default function GoodbyeLoader({ userName, onAnimationComplete }) {

@@ -14,7 +14,7 @@ class FamilyFactory extends Factory
     {
         return [
             'nom' => fake()->unique()->lastName(),
-            'code' => fake()->unique()->bothify('FAM-####'),
+            'code_famille' => fake()->unique()->bothify('FAM-####'),
             'responsable_id' => User::factory()->responsableFamille(),
         ];
     }

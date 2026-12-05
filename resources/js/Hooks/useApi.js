@@ -59,7 +59,7 @@ export function useFetch(url, options = {}) {
                 abortControllerRef.current.abort()
             }
         }
-    }, [url])
+    }, [url, options])
 
     return { data, loading, error }
 }

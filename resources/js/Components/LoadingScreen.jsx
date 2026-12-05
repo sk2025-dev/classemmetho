@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from '@inertiajs/react';
 import { LoadingScreenComponent } from '../Utils/loadingScreenTemplate.jsx';
 
@@ -6,19 +6,6 @@ import { LoadingScreenComponent } from '../Utils/loadingScreenTemplate.jsx';
  * Hook pour gérer l'écran de chargement
  */
 export const useLoadingScreen = () => {
-    const show = useCallback((duration = 2000) => {
-        const loadingScreen = document.getElementById('loadingScreen');
-        if (loadingScreen) {
-            loadingScreen.classList.remove('hidden');
-            loadingScreen.style.opacity = '1';
-            loadingScreen.style.pointerEvents = 'auto';
-
-            if (duration > 0) {
-                setTimeout(() => hide(), duration);
-            }
-        }
-    }, []);
-
     const hide = useCallback(() => {
         const loadingScreen = document.getElementById('loadingScreen');
         if (loadingScreen) {
@@ -30,6 +17,19 @@ export const useLoadingScreen = () => {
         }
     }, []);
 
+    const show = useCallback((duration = 2000) => {
+        const loadingScreen = document.getElementById('loadingScreen');
+        if (loadingScreen) {
+            loadingScreen.classList.remove('hidden');
+            loadingScreen.style.opacity = '1';
+            loadingScreen.style.pointerEvents = 'auto';
+
+            if (duration > 0) {
+                setTimeout(() => hide(), duration);
+            }
+        }
+    }, [hide]);
+
     return { show, hide };
 };
 
@@ -37,22 +37,21 @@ export const useLoadingScreen = () => {
  * Composant principal du loading screen
  */
 export default function LoadingScreen({ isVisible = true, duration = 2000 }) {
-    const [show, setShow] = useState(isVisible);
+    const [timeoutExpired, setTimeoutExpired] = useState(false);
 
     useEffect(() => {
         if (!isVisible) {
-            setShow(false);
             return;
         }
 
         const timer = setTimeout(() => {
-            setShow(false);
+            setTimeoutExpired(true);
         }, duration);
 
         return () => clearTimeout(timer);
     }, [isVisible, duration]);
 
-    if (!show) return null;
+    if (!isVisible || timeoutExpired) return null;
 
     return (
         <div className="loading-screen" id="loadingScreen">

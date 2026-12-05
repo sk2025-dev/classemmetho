@@ -1,5 +1,4 @@
-﻿import React from "react";
-import Select, { components } from "react-select";
+﻿import Select, { components } from "react-select";
 import { Check, ChevronsUpDown, X } from "lucide-react";
 
 const VARIANT_STYLES = {

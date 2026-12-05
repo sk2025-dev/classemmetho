@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Instagram, Facebook, RotateCw } from "lucide-react";
 
 // Format ID-1 (carte PVC standard : 85.6 x 54 mm)

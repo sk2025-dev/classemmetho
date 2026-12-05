@@ -175,7 +175,7 @@ class SacrementWorkflowService
                         $acte->details = array_merge($acte->details ?? [], $data['details']);
                         $suivi['etape'] = 'soumis';
                         unset($suivi['controle']);
-                        $this->notifyConducteurs($acte, 'Dossier soumis après complément');
+                        $this->notifyConducteurs($acte, 'Dossier corrigé et re-soumis par la famille : ' . $acte->reference, 'sacrement_soumis');
                         break;
                     case 'valider':
                     case 'retourner':
@@ -208,13 +208,16 @@ class SacrementWorkflowService
                         $acte->conducteur_id = $actor->id;
                         $acte->note_conducteur = $comment;
                         $acte->statut = $action === 'exclure' ? 'REFUSEE_PAR_CONDUCTEUR' : 'EN_ATTENTE_CONDUCTEUR';
+                        if ($action === 'retourner') {
+                            $this->notifyFamily($acte, 'Votre dossier a été retourné pour correction par le conducteur : ' . $comment, 'sacrement_a_corriger');
+                        }
                         break;
                     case 'annuler':
                         abort_unless(Access::owns($actor, $acte) || ($actor->role === 'admin' && $stage === 'brouillon' && ! $campaign->isCurrentlyOpen()), 403);
                         $this->require(in_array($stage, ['brouillon', 'soumis', 'a_corriger', 'controle'], true), 'Un dossier transmis ne peut plus être retiré par la famille.');
                         $this->require($comment !== '', 'Le motif est obligatoire.');
                         $suivi['etape'] = 'annule';
-                        $acte->statut = 'TERMINE';
+                        $acte->statut = 'ANNULEE';
                         break;
                     case 'planifier':
                         abort_unless($actor->role === 'pasteur', 403);
@@ -274,7 +277,19 @@ class SacrementWorkflowService
                 $acte->save();
                 $this->history($acte, $actor, $action.($comment ? ' : '.$comment : ''), $previous);
                 if (! in_array($action, ['corriger', 'soumettre'], true)) {
-                    $this->notifyFamily($acte, 'Inscription : '.$suivi['etape']);
+                    $type = match ($action) {
+                        'valider' => 'sacrement_valide',
+                        'retourner' => 'sacrement_a_corriger',
+                        'exclure' => 'sacrement_refuse',
+                        'annuler' => 'sacrement_annule',
+                        'planifier' => 'sacrement_planifie',
+                        'rectifier' => 'sacrement_rectifie',
+                        'celebrer' => 'sacrement_celebre',
+                        'reporter' => 'sacrement_reporte',
+                        'archiver' => 'sacrement_archive',
+                        default => 'sacrement_update',
+                    };
+                    $this->notifyFamily($acte, 'Inscription : '.$suivi['etape'], $type);
                 }
             }
         });
@@ -536,34 +551,34 @@ class SacrementWorkflowService
         }
     }
 
-    private function notifyFamily(ActeLiturgique $acte, string $message): void
+    private function notifyFamily(ActeLiturgique $acte, string $message, string $type = 'sacrement_update'): void
     {
         $users = User::where('family_id', $acte->family_id)->where(fn ($q) => $q->whereIn('role', ['responsable_famille', 'responsable'])->orWhere('is_family_responsible', true))->get();
         foreach ($users as $user) {
-            $this->notify($user, $message.' ('.$acte->reference.')');
+            $this->notify($user, $message.' ('.$acte->reference.')', $type, $acte->id);
         }
     }
 
-    private function notifyConducteurs(ActeLiturgique $acte, string $message): void
+    private function notifyConducteurs(ActeLiturgique $acte, string $message, string $type = 'sacrement_update'): void
     {
         foreach (User::where('role', 'conducteur')->where('classe_id', $acte->classe_id)->get() as $user) {
-            $this->notify($user, $message);
+            $this->notify($user, $message, $type, $acte->id);
         }
     }
 
-    private function notifyReviewers(string $stage, string $message): void
+    private function notifyReviewers(string $stage, string $message, string $type = 'sacrement_update'): void
     {
         $users = $stage === 'pasteur' ? User::where('role', 'pasteur')->get()
             : User::whereIn('role', ['bureau_conducteur', 'conducteur'])->with('fonction')->get()->filter(fn ($u) => Access::bureau($u));
         foreach ($users as $user) {
-            $this->notify($user, $message);
+            $this->notify($user, $message, $type);
         }
     }
 
-    private function notify(User $user, string $message): void
+    private function notify(User $user, string $message, string $type = 'sacrement_update', ?int $acteId = null): void
     {
         Notification::create(['user_id' => $user->id, 'channel' => 'in_app', 'to' => $user->email ?? '',
             'subject' => 'Baptême et première communion', 'body' => $message,
-            'data' => ['link' => route('sacrements.index')], 'sent_at' => now()]);
+            'data' => ['link' => route('sacrements.index'), 'type' => $type, 'acte_id' => $acteId], 'sent_at' => now()]);
     }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const DAY_NAMES = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
@@ -184,12 +184,6 @@ export default function MiniCalendar({
     highlightId = null,
     title = "Calendrier",
 }) {
-    const [currentMonth, setCurrentMonth] = useState(() => {
-        const today = new Date();
-        return new Date(today.getFullYear(), today.getMonth(), 1);
-    });
-    const [selectedDate, setSelectedDate] = useState(null);
-
     const eventsByDate = useMemo(() => {
         const grouped = {};
         events.forEach((event) => {
@@ -222,53 +216,65 @@ export default function MiniCalendar({
     const defaultKey = sortedKeys[0] || null;
     const todayKey = formatKey(new Date());
 
+    const computeInitialState = () => {
+        // Si highlightId est fourni, l'utiliser
+        if (highlightId && eventsById[highlightId]) {
+            const { dateKey, dateValue } = eventsById[highlightId];
+            return {
+                selectedDate: dateKey,
+                currentMonth: new Date(dateValue.getFullYear(), dateValue.getMonth(), 1),
+            };
+        }
+
+        // Sinon calculer le fallback
+        if (sortedKeys.length === 0) {
+            return { selectedDate: null, currentMonth: new Date() };
+        }
+
+        // Compute fallback date
+        const computedFallback = (() => {
+            if (todayKey && eventsByDate[todayKey]?.length) {
+                return todayKey;
+            }
+            if (todayKey) {
+                return (
+                    sortedKeys.find((key) => key >= todayKey) ||
+                    sortedKeys[sortedKeys.length - 1]
+                );
+            }
+            return sortedKeys[sortedKeys.length - 1];
+        })();
+
+        const fallback = computedFallback || defaultKey;
+
+        if (fallback) {
+            const parsed = parseDate(fallback);
+            return {
+                selectedDate: fallback,
+                currentMonth: parsed
+                    ? new Date(parsed.getFullYear(), parsed.getMonth(), 1)
+                    : new Date(),
+            };
+        }
+
+        return { selectedDate: null, currentMonth: new Date() };
+    };
+
+    const [currentMonth, setCurrentMonth] = useState(() => computeInitialState().currentMonth);
+    const [selectedDate, setSelectedDate] = useState(() => computeInitialState().selectedDate);
+
+    // Synchroniser avec highlightId quand il change
     useEffect(() => {
         if (highlightId && eventsById[highlightId]) {
             const { dateKey, dateValue } = eventsById[highlightId];
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setSelectedDate(dateKey);
+             
             setCurrentMonth(
                 new Date(dateValue.getFullYear(), dateValue.getMonth(), 1),
             );
-            return;
         }
-
-        if (sortedKeys.length === 0) {
-            setSelectedDate(null);
-            return;
-        }
-
-        let fallback = null;
-        if (todayKey && eventsByDate[todayKey]?.length) {
-            fallback = todayKey;
-        } else if (todayKey) {
-            fallback =
-                sortedKeys.find((key) => key >= todayKey) ||
-                sortedKeys[sortedKeys.length - 1];
-        } else {
-            fallback = sortedKeys[sortedKeys.length - 1];
-        }
-
-        if (!fallback) {
-            fallback = defaultKey;
-        }
-
-        if (fallback) {
-            setSelectedDate(fallback);
-            const parsed = parseDate(fallback);
-            if (parsed) {
-                setCurrentMonth(
-                    new Date(parsed.getFullYear(), parsed.getMonth(), 1),
-                );
-            }
-        }
-    }, [
-        highlightId,
-        eventsById,
-        eventsByDate,
-        sortedKeys,
-        todayKey,
-        defaultKey,
-    ]);
+    }, [highlightId, eventsById]);
 
     const selectedEvents = selectedDate ? eventsByDate[selectedDate] || [] : [];
 

@@ -40,35 +40,39 @@ export const useToastWithErrorHandling = () => {
 
         // Afficher le toast selon le type d'erreur
         switch (result.type) {
-            case 'UniqueConstraintViolation':
+            case 'UniqueConstraintViolation': {
                 error(
                     `🔐 ${result.message}`,
                     5000
                 );
                 break;
+            }
 
-            case 'ValidationError':
+            case 'ValidationError': {
                 const errorMessages = Object.values(result.errors || {}).flat();
                 error(
                     `❌ Erreurs de validation:\n${errorMessages.join('\n')}\n\nMerci de corriger les champs marqués en rouge`,
                     6000
                 );
                 break;
+            }
 
-            case 'DatabaseConstraintViolation':
+            case 'DatabaseConstraintViolation': {
                 warning(
                     `⚠️ ${result.message}`,
                     5000
                 );
                 break;
+            }
 
-            default:
+            default: {
                 const errorMessage = result.message || 'Une erreur s\'est produite';
                 const fullError = result.error ? `${errorMessage}\n\nDétails: ${result.error}` : errorMessage;
                 error(
                     fullError,
                     5000
                 );
+            }
         }
     };
 
@@ -93,7 +97,7 @@ export const useToastWithErrorHandling = () => {
 /**
  * Mettre en surbrillance les champs en erreur
  */
-const highlightErrorFields = (errors) => {
+const _highlightErrorFields = (errors) => {
     Object.keys(errors || {}).forEach(fieldName => {
         const cleanFieldName = fieldName.replace(/\./g, '_');
         const field = document.querySelector(
@@ -124,7 +128,7 @@ const highlightErrorFields = (errors) => {
 /**
  * Scroller jusqu'au premier champ en erreur
  */
-const scrollToErrorField = (fieldName) => {
+const _scrollToErrorField = (fieldName) => {
     const field = document.querySelector(`[name="${fieldName}"]`);
     if (field) {
         setTimeout(() => {

@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePage } from "@inertiajs/react";
 import { withBasePath } from "../Utils/urlHelper";
 
 export default function WelcomeLoader({ userName, redirectUrl, photoUrl }) {
     const { app } = usePage().props;
     const basePath = app?.basePath || "";
-    const withBase = (path) => withBasePath(basePath, path);
+    const withBase = useCallback((path) => withBasePath(basePath, path), [basePath]);
 
     const [photoFailed, setPhotoFailed] = useState(false);
     const hasPhoto =
@@ -37,7 +37,7 @@ export default function WelcomeLoader({ userName, redirectUrl, photoUrl }) {
             document.body.style.overflow = "auto";
             document.body.style.pointerEvents = "auto";
         };
-    }, [redirectUrl]);
+    }, [redirectUrl, withBase]);
 
     return (
         <div className="welcome-loader">

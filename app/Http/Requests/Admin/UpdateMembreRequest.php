@@ -41,6 +41,7 @@ class UpdateMembreRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'identifier')->ignore($userId),
             ],
+            'is_president_conducteurs' => ['nullable', 'boolean'],
         ];
     }
 }

@@ -4,8 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class AdminSeeder extends Seeder
 {
@@ -14,7 +12,7 @@ class AdminSeeder extends Seeder
      */
     public function run(): void
     {
-        // Créer l'admin par défaut
+        // Créer l'admin par défaut - le cast 'hashed' sur User::$casts hache automatiquement
         $admin = User::updateOrCreate(
             ['email' => 'admin@classemetho.local'],
             [
@@ -22,7 +20,7 @@ class AdminSeeder extends Seeder
                 'code_membre' => 'A001',
                 'nom' => 'Administrateur',
                 'prenom' => 'Admin',
-                'password' => Hash::make('admin123'),
+                'password' => 'admin123',
                 'role' => 'admin',
                 'email_verified_at' => now(),
                 'must_change_password' => true,

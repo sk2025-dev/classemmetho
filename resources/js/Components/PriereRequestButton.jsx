@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { router } from "@inertiajs/react";
 import { Sparkles, Megaphone, User, MessageSquare, Calendar, Clock, HandHeart, ChevronRight } from "lucide-react";

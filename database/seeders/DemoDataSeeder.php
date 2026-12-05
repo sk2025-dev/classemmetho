@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Models\User;
 use App\Models\Family;
@@ -78,7 +77,7 @@ class DemoDataSeeder extends Seeder
             return;
         }
 
-        $password = Hash::make('password123');
+        $password = 'password123';
         $now = now();
 
         // 1. Admin (already created by AdminSeeder, but ensure it exists)

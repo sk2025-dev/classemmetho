@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
 
 /**
@@ -7,9 +7,7 @@ import { Html5Qrcode } from "html5-qrcode";
  * @param {boolean} props.active - démarre/arrête la caméra
  */
 export default function QrCodeScanner({ onScan, active = true }) {
-    const containerId = useRef(
-        `qr-scanner-${Math.random().toString(36).slice(2)}`,
-    ).current;
+    const containerId = useId();
     const scannerRef = useRef(null);
     const [error, setError] = useState(null);
 

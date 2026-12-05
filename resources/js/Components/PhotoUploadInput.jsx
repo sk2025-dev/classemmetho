@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Upload, Trash2, Camera, X } from "lucide-react";
 import { withBasePath } from "../Utils/urlHelper";
 
@@ -16,6 +16,7 @@ export default function PhotoUploadInput({
     enableCamera = false,
 }) {
     const [preview, setPreview] = useState(initialPhotoUrl);
+    const previewRef = useRef(initialPhotoUrl);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
     const [showCamera, setShowCamera] = useState(false);
@@ -23,8 +24,14 @@ export default function PhotoUploadInput({
     const [availableCameras, setAvailableCameras] = useState([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState("");
     const [cameraLabel, setCameraLabel] = useState("");
+    const [streamActive, setStreamActive] = useState(false);
     const videoRef = useRef(null);
     const streamRef = useRef(null);
+
+    // Sync previewRef with preview state for cleanup
+    useEffect(() => {
+        previewRef.current = preview;
+    }, [preview]);
 
     function isInfraredCameraLabel(label) {
         const normalized = String(label || "").toLowerCase();
@@ -45,6 +52,7 @@ export default function PhotoUploadInput({
     const sizeClass = sizeMap[size] || sizeMap.md;
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setPreview((currentPreview) => {
             if (
                 currentPreview &&
@@ -68,7 +76,7 @@ export default function PhotoUploadInput({
             video.srcObject = streamRef.current;
 
             try {
-                await new Promise((resolve, reject) => {
+                await new Promise((resolve) => {
                     let resolved = false;
 
                     const finish = () => {
@@ -78,15 +86,6 @@ export default function PhotoUploadInput({
                         resolved = true;
                         cleanup();
                         resolve();
-                    };
-
-                    const fail = () => {
-                        if (resolved) {
-                            return;
-                        }
-                        resolved = true;
-                        cleanup();
-                        reject(new Error("Video init timeout"));
                     };
 
                     const onLoadedMetadata = () => {
@@ -130,7 +129,7 @@ export default function PhotoUploadInput({
                         "Caméra active",
                 );
                 setCameraReady(true);
-            } catch (err) {
+            } catch {
                 // Stream init timed out but camera may still be usable — allow capture.
                 setCameraReady(true);
             }
@@ -156,7 +155,7 @@ export default function PhotoUploadInput({
             }
 
             return cameras;
-        } catch (_err) {
+        } catch {
             return [];
         }
     };
@@ -185,6 +184,7 @@ export default function PhotoUploadInput({
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         streamRef.current = stream;
         setCameraLabel(stream.getVideoTracks?.()[0]?.label || "Caméra active");
+        setStreamActive(true);
         return stream;
     };
 
@@ -284,6 +284,7 @@ export default function PhotoUploadInput({
 
     const stopCamera = () => {
         setCameraReady(false);
+        setStreamActive(false);
         if (streamRef.current) {
             streamRef.current.getTracks().forEach((track) => track.stop());
             streamRef.current = null;
@@ -351,7 +352,7 @@ export default function PhotoUploadInput({
 
         try {
             await startCamera(nextDeviceId);
-        } catch (_err) {
+        } catch {
             setError("Impossible d'utiliser cette caméra.");
         }
     };
@@ -405,8 +406,8 @@ export default function PhotoUploadInput({
     useEffect(() => {
         return () => {
             stopCamera();
-            if (preview && preview.startsWith("blob:")) {
-                URL.revokeObjectURL(preview);
+            if (previewRef.current && previewRef.current.startsWith("blob:")) {
+                URL.revokeObjectURL(previewRef.current);
             }
         };
     }, []);
@@ -576,7 +577,7 @@ export default function PhotoUploadInput({
                                 <button
                                     type="button"
                                     onClick={capturePhoto}
-                                    disabled={!streamRef.current}
+                                    disabled={!streamActive}
                                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
                                 >
                                     <Camera size={16} /> Capturer

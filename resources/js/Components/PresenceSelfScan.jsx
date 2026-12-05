@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import axios from "axios";
 import QrCodeScanner from "@/Components/QrCodeScanner";
 import { withBasePath } from "../Utils/urlHelper";

@@ -16,7 +16,7 @@ export default class ErrorBoundary extends React.Component {
         };
     }
 
-    static getDerivedStateFromError(error) {
+    static getDerivedStateFromError(_error) {
         return { hasError: true };
     }
 
@@ -69,7 +69,7 @@ export default class ErrorBoundary extends React.Component {
                                 Veuillez réessayer ou actualiser la page.
                             </p>
 
-                            {process.env.NODE_ENV === "development" &&
+                            {import.meta.env.DEV &&
                                 this.state.error && (
                                     <details className="mb-6 text-left">
                                         <summary className="font-bold text-red-600 mb-2 cursor-pointer">
