@@ -16,12 +16,20 @@ class StoreActeLiturgiqueRequest extends FormRequest
     }
 
     /**
-     * Regex Unicode pour valider un nom/prénom : lettres uniquement (avec accents, tirets, apostrophes, espaces, points)
-     * Au moins une lettre, pas de chiffres, pas de caractères spéciaux interdits
+     * Regex Unicode pour valider un nom/prénom : lettres uniquement (avec accents, tirets, apostrophes, espaces, points, virgules, esperluette)
+     * Au moins DEUX lettres, pas de chiffres, pas de caractères spéciaux interdits
      */
     protected function nameRegex(): string
     {
-        return '/^(?=.*\p{L})[\p{L}\s\'\-\.,\/]+$/u';
+        return '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+    }
+
+    /**
+     * Regex Unicode pour valider un lieu : au moins 2 lettres
+     */
+    protected function lieuRegex(): string
+    {
+        return '/^(?=(?:.*\p{L}){2,}).+$/u';
     }
 
     /**
@@ -233,6 +241,39 @@ class StoreActeLiturgiqueRequest extends FormRequest
                             $validator->errors()->add(
                                 "details.{$field}",
                                 "Le champ {$field} doit contenir un nom valide (lettres uniquement, sans chiffres)."
+                            );
+                        }
+                    }
+                }
+            }
+        });
+
+        // Validation stricte des lieux (bapteme_lieu, lieu) pour tous les types d'actes concernés
+        $validator->after(function ($validator) {
+            $details = (array) $this->input('details', []);
+            $type = $this->input('type_acte');
+
+            // Champs lieu à valider selon le type d'acte
+            $lieuFieldsByType = [
+                'bapteme' => ['bapteme_lieu'],
+                'premiere_communion' => ['bapteme_lieu', 'lieu'],
+                'bapteme_premiere_communion' => ['bapteme_lieu', 'lieu'],
+                'confirmation' => ['lieu'],
+                'mariage' => ['lieu'],
+                'naissance' => ['lieu_naissance'],
+                'deces' => ['lieu_deces'],
+            ];
+
+            $lieuFields = $lieuFieldsByType[$type] ?? [];
+
+            foreach ($lieuFields as $field) {
+                if (isset($details[$field]) && $details[$field] !== null && $details[$field] !== '') {
+                    $value = trim((string) $details[$field]);
+                    if ($value !== '') {
+                        if (!preg_match($this->lieuRegex(), $value)) {
+                            $validator->errors()->add(
+                                "details.{$field}",
+                                "Le champ {$field} doit contenir un lieu valide (au moins 2 lettres)."
                             );
                         }
                     }

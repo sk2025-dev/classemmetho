@@ -48,6 +48,7 @@ class ActeLiturgiqueService
         'PUBLIEE',
         'CELEBRE',
         'TERMINE',
+        'ANNULEE',
         'REFUSEE_PAR_CONDUCTEUR',
         'REFUSEE_PAR_PASTEUR',
         'REFUSEE_PAR_ADMIN',
@@ -185,7 +186,7 @@ class ActeLiturgiqueService
                 }
             }
 
-            if ($actor->role === 'bureau_conducteur' || $actingAsBureau) {
+            if ($actor->role === 'bureau_conducteur' || $actingAsBureau || $actor->role === 'admin') {
                 $update['bureau_conducteur_id'] = $actor->id;
                 if ($commentaire !== null && trim((string) $commentaire) !== '') {
                     $update['note_admin'] = $commentaire;
@@ -452,23 +453,23 @@ class ActeLiturgiqueService
     {
         $map = [
             'membre_famille' => [
-                'SOUMISE' => [],
-                'EN_ATTENTE_CONDUCTEUR' => [],
-                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => [],
+                'SOUMISE' => ['ANNULEE'],
+                'EN_ATTENTE_CONDUCTEUR' => ['ANNULEE'],
+                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['ANNULEE'],
                 'REFUSEE_PAR_BUREAU_CONDUCTEUR' => [],
-                'TRANSMISE_AU_PASTEUR' => [],
-                'VALIDEE' => [],
+                'TRANSMISE_AU_PASTEUR' => ['ANNULEE'],
+                'VALIDEE' => ['ANNULEE'],
                 'REFUSEE_PAR_CONDUCTEUR' => [],
                 'REFUSEE_PAR_PASTEUR' => [],
                 'ARCHIVEE' => [],
             ],
             'responsable_famille' => [
-                'SOUMISE' => [],
-                'EN_ATTENTE_CONDUCTEUR' => [],
-                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => [],
+                'SOUMISE' => ['ANNULEE'],
+                'EN_ATTENTE_CONDUCTEUR' => ['ANNULEE'],
+                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['ANNULEE'],
                 'REFUSEE_PAR_BUREAU_CONDUCTEUR' => [],
-                'TRANSMISE_AU_PASTEUR' => [],
-                'VALIDEE' => [],
+                'TRANSMISE_AU_PASTEUR' => ['ANNULEE'],
+                'VALIDEE' => ['ANNULEE'],
                 'REFUSEE_PAR_CONDUCTEUR' => [],
                 'REFUSEE_PAR_PASTEUR' => [],
                 'ARCHIVEE' => [],
@@ -518,7 +519,7 @@ class ActeLiturgiqueService
                 'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'REFUSEE_PAR_ADMIN'],
                 'REFUSEE_PAR_BUREAU_CONDUCTEUR'  => [],
                 'TRANSMISE_AU_PASTEUR'           => ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'REFUSEE_PAR_ADMIN'],
-                'VALIDEE'                        => ['PUBLIEE', 'CELEBRE', 'TERMINE', 'ARCHIVEE'],
+                'VALIDEE'                        => ['PUBLIEE', 'CELEBRE', 'TERMINE', 'ARCHIVEE', 'REFUSEE_PAR_ADMIN'],
                 'PUBLIEE'                        => ['ARCHIVEE'],
                 'CELEBRE'                        => ['ARCHIVEE'],
                 'TERMINE'                        => ['ARCHIVEE'],
@@ -568,8 +569,12 @@ class ActeLiturgiqueService
             return ['allowed' => false, 'reason' => 'Un certificat PDF est disponible uniquement pour les actes de baptême et mariage.'];
         }
 
+        // Le président des conducteurs (rôle president_conducteurs avec fonction "Président des conducteurs")
+        // agit comme bureau_conducteur pour les téléchargements
+        $effectiveRole = $this->getEffectiveRoleForBureau($user, $role);
+
         // Règles par rôle
-        return match ($role) {
+        return match ($effectiveRole) {
             'membre_famille', 'responsable_famille' => $this->canDownloadCertificateForFamille($acte, $user),
             'conducteur' => $this->canDownloadCertificateForConducteur($acte, $user),
             'pasteur' => $this->canDownloadCertificateForPasteur($acte, $user),
@@ -594,8 +599,12 @@ class ActeLiturgiqueService
             return ['allowed' => false, 'reason' => 'Une fiche PDF est disponible uniquement pour les actes de naissance et décès.'];
         }
 
+        // Le président des conducteurs (rôle president_conducteurs avec fonction "Président des conducteurs")
+        // agit comme bureau_conducteur pour les téléchargements
+        $effectiveRole = $this->getEffectiveRoleForBureau($user, $role);
+
         // Règles par rôle
-        return match ($role) {
+        return match ($effectiveRole) {
             'membre_famille', 'responsable_famille' => $this->canDownloadFicheForFamille($acte, $user),
             'conducteur' => $this->canDownloadFicheForConducteur($acte, $user),
             'pasteur' => $this->canDownloadFicheForPasteur($acte, $user),
@@ -820,22 +829,29 @@ class ActeLiturgiqueService
         $typeActe = strtolower((string) $acte->type_acte);
         $statut = $acte->statut;
 
-        // Bureau : même règles que conducteur
-        if ($typeActe === 'naissance') {
-            if (in_array($statut, ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
-                return ['allowed' => true, 'reason' => null];
-            }
-            return ['allowed' => false, 'reason' => "La fiche est disponible après transmission au Bureau des Conducteurs."];
+        // Bureau (Président des conducteurs) : accès à la fiche pour TOUS les types d'actes
+        // dès TRANSMISE_AU_BUREAU_CONDUCTEUR (car bureau_conducteur_id peut être null avant validation)
+        // Statuts autorisés : TRANSMISE_AU_BUREAU_CONDUCTEUR, TRANSMISE_AU_PASTEUR, VALIDEE, PUBLIEE, ARCHIVE, CELEBRE, TERMINE,
+        // REFUSEE_PAR_BUREAU_CONDUCTEUR, REFUSEE_PAR_PASTEUR
+        $ficheAccessibleStatuts = [
+            'TRANSMISE_AU_BUREAU_CONDUCTEUR',
+            'TRANSMISE_AU_PASTEUR',
+            'VALIDEE',
+            'PUBLIEE',
+            'ARCHIVEE',
+            'CELEBRE',
+            'TERMINE',
+            'REFUSEE_PAR_BUREAU_CONDUCTEUR',
+            'REFUSEE_PAR_PASTEUR',
+        ];
+
+        // Types d'actes qui ont une fiche conducteur (tous les actes liturgiques transmis au bureau)
+        // La fiche conducteur est la fiche reçue du conducteur, disponible dès TRANSMISE_AU_BUREAU_CONDUCTEUR
+        if (in_array($statut, $ficheAccessibleStatuts, true)) {
+            return ['allowed' => true, 'reason' => null];
         }
 
-        if ($typeActe === 'deces') {
-            if (in_array($statut, ['VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true)) {
-                return ['allowed' => true, 'reason' => null];
-            }
-            return ['allowed' => false, 'reason' => "La fiche est disponible après validation du pasteur."];
-        }
-
-        return ['allowed' => false, 'reason' => 'Type d\'acte non supporté pour fiche.'];
+        return ['allowed' => false, 'reason' => "La fiche est disponible après transmission au Bureau des Conducteurs."];
     }
 
     /**
@@ -858,5 +874,18 @@ class ActeLiturgiqueService
         if (! $result['allowed']) {
             abort(422, $result['reason'] ?? 'Accès non autorisé à la fiche.');
         }
+    }
+
+    /**
+     * Détermine le rôle effectif pour l'accès au Bureau des conducteurs.
+     * Un utilisateur avec is_president_conducteurs = true agit comme 'bureau_conducteur'.
+     * La SEULE source de vérité est le booléen is_president_conducteurs.
+     */
+    private function getEffectiveRoleForBureau(User $user, string $role): string
+    {
+        if ($user->isPresidentConducteurs()) {
+            return 'bureau_conducteur';
+        }
+        return $role;
     }
 }

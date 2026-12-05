@@ -4,6 +4,8 @@ namespace App\Http\Requests\ActesLiturgiques;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Http\Exceptions\HttpResponseException;
 
 class TransitionActeLiturgiqueRequest extends FormRequest
 {
@@ -25,6 +27,7 @@ class TransitionActeLiturgiqueRequest extends FormRequest
                 'TERMINE',
                 'REFUSEE_PAR_CONDUCTEUR',
                 'REFUSEE_PAR_PASTEUR',
+                'REFUSEE_PAR_ADMIN',
                 'ARCHIVEE',
             ])],
             'commentaire' => ['nullable', 'string'],
@@ -41,11 +44,21 @@ class TransitionActeLiturgiqueRequest extends FormRequest
                 'REFUSEE_PAR_CONDUCTEUR',
                 'REFUSEE_PAR_BUREAU_CONDUCTEUR',
                 'REFUSEE_PAR_PASTEUR',
+                'REFUSEE_PAR_ADMIN',
             ];
 
             if (in_array($status, $refusStatuts, true) && $comment === '') {
                 $validator->errors()->add('commentaire', 'Le motif est obligatoire en cas de refus.');
             }
         });
+    }
+
+    protected function failedValidation(Validator $validator)
+    {
+        throw new HttpResponseException(response()->json([
+            'success' => false,
+            'message' => $validator->errors()->first(),
+            'errors' => $validator->errors(),
+        ], 422));
     }
 }

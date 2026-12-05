@@ -9,6 +9,13 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // SQLite ne supporte pas les ENUM ni ->change()
+        // Cette migration a déjà été exécutée en production (MySQL/PostgreSQL)
+        // On saute les modifications d'enum pour SQLite
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // Ajouter les types annonce à l'enum type_acte
         Schema::table('actes_liturgiques', function (Blueprint $table) {
             // Créer une table temporaire pour la nouvelle enum

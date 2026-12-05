@@ -7,6 +7,13 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // SQLite ne supporte pas SHOW COLUMNS ni ALTER TABLE ... MODIFY COLUMN ni les ENUM
+        // Cette migration a déjà été exécutée en production (MySQL/PostgreSQL)
+        // On la saute pour SQLite
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         $tableName = 'actes_liturgiques';
         $columnName = 'type_acte';
 
@@ -33,6 +40,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         $tableName = 'actes_liturgiques';
         $columnName = 'type_acte';
 

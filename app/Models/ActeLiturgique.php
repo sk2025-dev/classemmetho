@@ -52,12 +52,14 @@ class ActeLiturgique extends Model
         'details' => 'array',
         'suivi_sacrement' => 'array',
         'est_principale' => 'boolean',
+        'est_annonce' => 'boolean',
         'vu_par_demandeur' => 'boolean',
     ];
 
     // Constantes pour les types d'actes
     public const TYPE_BAPTEME = 'bapteme';
     public const TYPE_PREMIERE_COMMUNION = 'premiere_communion';
+    public const TYPE_BAPTEME_PREMIERE_COMMUNION = 'bapteme_premiere_communion';
     public const TYPE_MARIAGE = 'mariage';
     public const TYPE_NAISSANCE = 'naissance';
     public const TYPE_DECES = 'deces';
@@ -119,6 +121,7 @@ class ActeLiturgique extends Model
     public const STATUT_TERMINE = 'TERMINE';
     public const STATUT_PUBLIEE = 'PUBLIEE';
     public const STATUT_ARCHIVEE = 'ARCHIVEE';
+    public const STATUT_ANNULEE = 'ANNULEE';
 
     public const STATUTS_BLOQUANT_NOUVELLE_DEMANDE = [
         self::STATUT_Soumise,
@@ -371,6 +374,7 @@ class ActeLiturgique extends Model
         return [
             self::TYPE_BAPTEME => 'Baptême',
             self::TYPE_PREMIERE_COMMUNION => 'Première Communion',
+            self::TYPE_BAPTEME_PREMIERE_COMMUNION => 'Baptême + Première communion',
             self::TYPE_MARIAGE => 'Mariage',
             self::TYPE_NAISSANCE => 'Naissance',
             self::TYPE_DECES => 'Décès',
@@ -387,12 +391,14 @@ class ActeLiturgique extends Model
         return [
             self::STATUT_Soumise => 'Soumise',
             self::STATUT_EN_ATTENTE_CONDUCTEUR => 'En attente du conducteur',
+            self::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR => 'Transmise au Bureau des Conducteurs',
             self::STATUT_TRANSMISE_AU_PASTEUR => 'Transmise au pasteur',
             self::STATUT_VALIDEE => 'Validée',
             self::STATUT_REFUSEE_PAR_CONDUCTEUR => 'Refusée par le conducteur',
             self::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR => 'Refusée par le Bureau des Conducteurs',
             self::STATUT_REFUSEE_PAR_PASTEUR => 'Refusée par le pasteur',
             self::STATUT_REFUSEE_PAR_ADMIN => 'Refusée par l\'admin',
+            self::STATUT_ANNULEE => 'Annulée',
             self::STATUT_CELEBRE => 'Célébré',
             self::STATUT_TERMINE => 'Terminé',
             self::STATUT_PUBLIEE => 'Publiée',

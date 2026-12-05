@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -15,23 +16,29 @@ return new class extends Migration
             $table->id();
             $table->string('reference')->unique();
 
-            $table->enum('type_acte', [
-                'bapteme',
-                'premiere_communion',
-                'mariage',
-                'naissance',
-                'deces',
-            ]);
+            // SQLite ne supporte pas les ENUM natifs, on utilise string
+            if (DB::getDriverName() === 'sqlite') {
+                $table->string('type_acte', 50);
+                $table->string('statut', 60)->default('SOUMISE');
+            } else {
+                $table->enum('type_acte', [
+                    'bapteme',
+                    'premiere_communion',
+                    'mariage',
+                    'naissance',
+                    'deces',
+                ]);
 
-            $table->enum('statut', [
-                'SOUMISE',
-                'EN_ATTENTE_CONDUCTEUR',
-                'TRANSMISE_AU_PASTEUR',
-                'VALIDEE',
-                'REFUSEE_PAR_CONDUCTEUR',
-                'REFUSEE_PAR_PASTEUR',
-                'ARCHIVEE',
-            ])->default('SOUMISE');
+                $table->enum('statut', [
+                    'SOUMISE',
+                    'EN_ATTENTE_CONDUCTEUR',
+                    'TRANSMISE_AU_PASTEUR',
+                    'VALIDEE',
+                    'REFUSEE_PAR_CONDUCTEUR',
+                    'REFUSEE_PAR_PASTEUR',
+                    'ARCHIVEE',
+                ])->default('SOUMISE');
+            }
 
             $table->foreignId('membre_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
