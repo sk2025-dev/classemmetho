@@ -551,7 +551,7 @@ class LiturgieController extends Controller
     public function updateProgramme(Request $request, int $id)
     {
         $user = Auth::user();
-        $acte = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur'])->findOrFail($id);
+        $acte = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])->findOrFail($id);
 
         $isOwner = (int) $acte->created_by === (int) $user->id;
         $isFamilyMember = $acte->membre_id

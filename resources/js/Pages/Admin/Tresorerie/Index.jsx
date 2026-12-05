@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import useToast from "../../../Hooks/useToast";
@@ -9,7 +9,6 @@ import {
     DollarSign,
     PieChart,
     Download,
-    Plus,
     ArrowLeft,
     ChevronLeft,
     ChevronRight,
@@ -25,7 +24,6 @@ export default function AdminTresorerie({
     dons: donsProp,
 }) {
     const [activeTab, setActiveTab] = useState("dashboard");
-    const [isSubmitting, setIsSubmitting] = useState(false);
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
     const [selectedCotisation, setSelectedCotisation] = useState(null);
     const [cotisationsPage, setCotisationsPage] = useState(1);
@@ -33,7 +31,7 @@ export default function AdminTresorerie({
     const [paiementsPage, setPaiementsPage] = useState(1);
     const PAIEMENTS_PER_PAGE = 10;
     const [donSearch, setDonSearch] = useState("");
-    const { error, success } = useToast();
+    useToast();
 
     const emptyStats = {
         cotisationsTotales: 0,
@@ -79,99 +77,6 @@ export default function AdminTresorerie({
         "",
         `/admin/tresorerie/export?scope=annual&year=${encodeURIComponent(currentYearValue)}`,
     );
-
-    // Debug: Log les dons reçus
-    React.useEffect(() => {
-        console.log('Dons reçus du serveur:', donsProp);
-        console.log('Dons affichés:', dons);
-    }, [donsProp, dons]);
-
-    const getCsrfToken = () => {
-        const token = document.querySelector('meta[name="csrf-token"]');
-        return token ? token.getAttribute("content") : "";
-    };
-
-    const postJson = async (url, payload, method = "POST") => {
-        const response = await fetch(url, {
-            method,
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": getCsrfToken(),
-                Accept: "application/json",
-            },
-            credentials: "same-origin",
-            body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-            throw new Error("Requête API invalide");
-        }
-    };
-
-    const handleAddCotisation = async () => {
-        if (isSubmitting) return;
-
-        const nom = window.prompt(
-            "Nom de la cotisation ?",
-            "Nouvelle cotisation",
-        );
-        if (!nom) return;
-
-        const montantInput = window.prompt("Montant (F CFA) ?", "15000");
-        const montant = Number(montantInput || 0);
-        if (!Number.isFinite(montant) || montant < 100) {
-            error("Montant invalide.");
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
-            await postJson(withBasePath("", "/api/admin/tresorerie/cotisations"), {
-                nom,
-                montant,
-                periodicite: "MENSUEL",
-                statut: "ACTIVE",
-                classe_id: null,
-            });
-            success("Cotisation créée.");
-            window.location.reload();
-        } catch (error) {
-            error("Échec de création de la cotisation.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    const handleEditCotisation = async (cotisation) => {
-        if (isSubmitting) return;
-
-        const montantInput = window.prompt(
-            `Nouveau montant pour ${cotisation.nom} (F CFA)`,
-            String(cotisation.montant || 0),
-        );
-        if (!montantInput) return;
-
-        const montant = Number(montantInput);
-        if (!Number.isFinite(montant) || montant < 100) {
-            error("Montant invalide.");
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
-            await postJson(
-                withBasePath("", `/api/admin/tresorerie/cotisations/${cotisation.id}`),
-                { montant },
-                "PUT",
-            );
-            success("Cotisation mise à jour.");
-            window.location.reload();
-        } catch (error) {
-            error("Échec de mise à jour de la cotisation.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
 
     const handleViewCotisation = (cotisation) => {
         setSelectedCotisation(cotisation);

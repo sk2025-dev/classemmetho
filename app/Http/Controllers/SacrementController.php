@@ -26,10 +26,36 @@ class SacrementController extends Controller
     {
         $user = $request->user();
         abort_unless(Access::allowed($user), 403);
-        $campaigns = CampagneSacrement::latest('id')->get();
-        $campaign = $request->filled('campagne_id') ? $campaigns->firstWhere('id', (int) $request->campagne_id) : $campaigns->first();
-        $query = ActeLiturgique::with(['membre:id,nom,prenom', 'classe:id,nom', 'historiques.acteur:id,nom,prenom', 'piecesJointes'])
-            ->whereNotNull('campagne_id')->where('campagne_id', $campaign?->id ?? 0);
+
+        // Récupérer toutes les campagnes, mais privilégier la campagne actuellement ouverte
+        $campaigns = CampagneSacrement::orderBy('annee', 'desc')->get();
+        $openCampaign = $campaigns->first(fn ($c) => $c->statut === CampagneSacrement::STATUT_OUVERTE && $c->isCurrentlyOpen());
+
+        // Sélection de la campagne : priorité au paramètre, puis campagne ouverte, puis la plus récente
+        $campaign = $request->filled('campagne_id')
+            ? $campaigns->firstWhere('id', (int) $request->campagne_id)
+            : ($openCampaign ?? $campaigns->first());
+
+        // Construire la requête de base
+        $query = ActeLiturgique::with([
+            'membre:id,nom,prenom',
+            'classe:id,nom',
+            'historiques.acteur:id,nom,prenom',
+            'piecesJointes',
+        ]);
+
+        // Filtre par campagne : si une campagne est sélectionnée, filtrer par son ID
+        // Sinon, pour admin/pasteur/bureau, afficher toutes les campagnes
+        if ($campaign) {
+            $query->where('campagne_id', $campaign->id);
+        } elseif (in_array($user->role, ['admin', 'pasteur'], true) || Access::bureau($user)) {
+            // Pas de filtre campagne pour les rôles élevés = toutes les campagnes
+        } else {
+            // Pour les autres rôles, ne rien afficher si aucune campagne n'est sélectionnée
+            $query->whereRaw('1 = 0');
+        }
+
+        // Filtres par rôle (hormis admin/pasteur qui voient tout)
         if (! in_array($user->role, ['admin', 'pasteur'], true)) {
             $query->where(function ($q) use ($user) {
                 $q->whereRaw('1 = 0');
@@ -44,7 +70,8 @@ class SacrementController extends Controller
                 }
             });
         }
-        // A draft belongs only to its family; administration can identify abandoned drafts for closure.
+
+        // Exclure les brouillons sauf pour le propriétaire ou admin
         $query->where(function ($q) use ($user) {
             if ($user->role === 'admin') {
                 return;
@@ -57,6 +84,8 @@ class SacrementController extends Controller
                 $q->orWhere('family_id', $user->family_id);
             }
         });
+
+        // Filtres additionnels
         foreach (['classe_id', 'type_acte'] as $field) {
             if ($request->filled($field)) {
                 $query->where($field, $request->input($field));
@@ -68,7 +97,9 @@ class SacrementController extends Controller
         if ($request->filled('search')) {
             $query->whereHas('membre', fn ($q) => $q->where('nom', 'like', '%'.$request->search.'%')->orWhere('prenom', 'like', '%'.$request->search.'%'));
         }
+
         $actes = $query->latest('id')->paginate(30)->withQueryString();
+
         $actes->through(function ($acte) use ($user, $campaign) {
             $row = $acte->toArray();
             $row['bapteme_a_verifier'] = $acte->type_acte === 'premiere_communion' && ! (bool) \App\Models\UserSacrement::where('user_id', $acte->membre_id)->value('baptise');
@@ -81,7 +112,14 @@ class SacrementController extends Controller
 
             return $row;
         });
-        $lists = ListeSacrement::with('classe:id,nom')->where('campagne_id', $campaign?->id ?? 0);
+
+        // Listes de sacrements : filtrer par campagne si sélectionnée
+        $lists = ListeSacrement::with('classe:id,nom');
+        if ($campaign) {
+            $lists->where('campagne_id', $campaign->id);
+        } elseif (! in_array($user->role, ['admin', 'pasteur'], true) && ! Access::bureau($user)) {
+            $lists->whereRaw('1 = 0');
+        }
         if (! in_array($user->role, ['admin', 'pasteur'], true) && ! Access::bureau($user)) {
             if ($user->role === 'conducteur') {
                 $lists->where('classe_id', $user->classe_id ?? 0);
@@ -112,8 +150,10 @@ class SacrementController extends Controller
             'inscriptionType' => in_array($request->input('type_acte'), CampagneSacrementService::TYPES_GATED, true) ? $request->input('type_acte') : 'bapteme',
             'ouvrirInscription' => $request->boolean('inscription') && Access::canRegister($user) && $campaign?->isCurrentlyOpen(),
             'anciensDossiers' => $user->role === 'admin' ? ActeLiturgique::with('membre:id,nom,prenom')->whereNull('campagne_id')->whereIn('type_acte', CampagneSacrementService::TYPES_GATED)->whereIn('statut', ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE'])->orderBy('id')->limit(100)->get(['id', 'reference', 'membre_id', 'type_acte', 'statut']) : [],
-            'campagnes' => $campaigns, 'campagne' => $campaign ? $campaign->toArray() + ['est_ouverte' => $campaign->isCurrentlyOpen()] : null,
-            'dossiers' => $actes, 'listes' => $lists->latest('id')->get(),
+            'campagnes' => $campaigns->map(fn ($c) => $c->toArray() + ['est_ouverte' => $c->isCurrentlyOpen()]),
+            'campagne' => $campaign ? $campaign->toArray() + ['est_ouverte' => $campaign->isCurrentlyOpen()] : null,
+            'dossiers' => $actes,
+            'listes' => $lists->latest('id')->get(),
             'membres' => $members,
             'classes' => in_array($user->role, ['admin', 'pasteur'], true) || Access::bureau($user) ? Classe::orderBy('nom')->get(['id', 'nom']) : [],
             'droits' => ['inscrire' => Access::canRegister($user), 'responsable' => Access::responsable($user), 'conducteur' => $user->role === 'conducteur',

@@ -1,5 +1,4 @@
-import React from "react";
-import { Link, router } from "@inertiajs/react";
+import { Link } from "@inertiajs/react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
 
@@ -130,7 +129,6 @@ const NotificationBadge = ({ count }) => (
 );
 
 export default function Dashboard({
-    role,
     pendingInscriptions = 0,
     pendingTransfers = 0,
     pendingLiturgieCount = 0,
@@ -253,10 +251,7 @@ export default function Dashboard({
             : []),
     ];
 
-    const isPresidentConducteurs =
-        String(auth?.user?.fonction?.nom || "")
-            .trim()
-            .toLowerCase() === "président des conducteurs";
+    const isPresidentConducteurs = !!auth?.user?.is_president_conducteurs;
 
     if (isPresidentConducteurs) {
         menuItems.push({
@@ -268,11 +263,6 @@ export default function Dashboard({
             bg: "bg-orange-100",
         });
     }
-
-    const handleLogout = (e) => {
-        e.preventDefault();
-        router.post(withBasePath("", "/logout"));
-    };
 
     // Utilise uniquement le layout MainLayout qui fournit déjà le header
     return (

@@ -189,4 +189,13 @@ class CampagneSacrementService
     {
         return ['acteur_id' => $actor, 'action' => $action, 'motif' => $motif, 'date' => now()->toIso8601String()];
     }
+
+    /**
+     * Archive une campagne fermée (délégation au workflow service).
+     */
+    public function archiver(CampagneSacrement $campagne, int $adminId): void
+    {
+        $workflow = app(\App\Services\SacrementWorkflowService::class);
+        $workflow->archiveCampaign(app(\App\Models\User::class)->findOrFail($adminId), $campagne->id);
+    }
 }

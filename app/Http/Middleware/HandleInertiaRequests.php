@@ -148,6 +148,7 @@ class HandleInertiaRequests extends Middleware
                             $request->user()->nom
                         ),
                     'role' => $request->user()->role,
+                    'is_president_conducteurs' => (bool) $request->user()->is_president_conducteurs,
                     'is_secretariat' => (bool) $request->user()->is_secretariat,
                     'can_manage_fimeco' => FimecoAccess::canManage($request->user()),
                     'can_manage_fimeco_classe' => FimecoAccess::isPointFocal($request->user()),

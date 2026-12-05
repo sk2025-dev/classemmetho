@@ -48,7 +48,7 @@ return new class extends Migration
 
         // MySQL nécessite un index simple sur class_id avant de pouvoir supprimer
         // l'index composite special_events_class_id_date_index qui est utilisé par la FK
-        if (Schema::hasColumn('special_events', 'class_id')) {
+        if (Schema::hasColumn('special_events', 'class_id') && DB::getDriverName() === 'mysql') {
             $indexExists = DB::select("SHOW INDEX FROM special_events WHERE Key_name = 'special_events_class_id_index'");
             if (empty($indexExists)) {
                 Schema::table('special_events', function (Blueprint $table): void {

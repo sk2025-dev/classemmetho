@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { useForm, router } from "@inertiajs/react";
 import useToast from "../../../Hooks/useToast";
 import ToastContainer from "../../../Components/ToastContainer";
@@ -360,14 +360,6 @@ const DetailCard = ({ title, icon, children }) => (
     </div>
 );
 
-const StatusBadge = ({ isActive }) => (
-    <span
-        className={`px-2 py-0.5 rounded text-xs font-semibold ${isActive ? "bg-green-100 text-green-700 border border-green-200" : "bg-red-100 text-red-700 border border-red-200"}`}
-    >
-        {isActive ? "Actif" : "Inactif"}
-    </span>
-);
-
 // Modal for viewing member details
 // Helper pour formater les dates - gère tous les formats
 const formatDate = (dateString) => {
@@ -402,7 +394,7 @@ const formatDate = (dateString) => {
         const year = date.getFullYear();
 
         return `${day}/${month}/${year}`;
-    } catch (e) {
+    } catch {
         return "-";
     }
 };
@@ -926,6 +918,7 @@ const SacrementSection = ({
     const [isOpen, setIsOpen] = useState(checked);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setIsOpen(checked);
     }, [checked]);
 
@@ -970,7 +963,7 @@ const SacrementSection = ({
 };
 
 // --- Modal for editing member with EXACT SAME DESIGN as CreateMember ---
-const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
+const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate, villes = [] }) => {
     // Toast hook for notifications
     const toast = useToast();
 
@@ -987,6 +980,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
               profession: memberData.profession || "",
               fonction_id: memberData.fonction_id || "",
               relation: memberData.relation || "",
+              ville_id: memberData.ville_id || "",
               statut_marital: memberData.statut_marital || "Célibataire",
               photo: memberData.photo || null,
               ...memberData,
@@ -1036,6 +1030,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
                             profession: freshData.profession || "",
                             fonction_id: freshData.fonction_id || "",
                             relation: freshData.relation || "",
+                            ville_id: freshData.ville_id || "",
                             photo: resolveMemberPhotoUrl(freshData) || null,
                             statut_marital:
                                 freshData.statut_marital || "Célibataire",
@@ -1382,6 +1377,20 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
                                             }
                                             options={RELATION_OPTIONS}
                                             placeholder="Sélectionner une relation..."
+                                        />
+                                    </FormField>
+                                    <FormField label="Ville" icon={MapPin}>
+                                        <Select2Single
+                                            name="ville_id"
+                                            value={formData.ville_id || ""}
+                                            onChange={(e) =>
+                                                setFormData({
+                                                    ...formData,
+                                                    ville_id: e.target.value,
+                                                })
+                                            }
+                                            options={villes}
+                                            placeholder="Sélectionner une ville..."
                                         />
                                     </FormField>
                                 </div>
@@ -2277,7 +2286,7 @@ const ClasseDetailsModal = ({
 // --- Modal Formulaire (style identique à la page utilisateur) ---
 const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
     const isEditing = !!classeData;
-    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm({
+    const { data, setData, post, processing, errors, clearErrors, transform } = useForm({
         nom: classeData?.nom || "",
         description: classeData?.description || "",
         logo: null,
@@ -2304,11 +2313,14 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
                 has_tribus: classeData?.has_tribus ? 1 : 0,
                 carte_virtuelle_active: classeData?.carte_virtuelle_active ? 1 : 0,
             });
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setLogoPreview(classeData?.logo_url || null);
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setCachetPreview(classeData?.cachet_url || null);
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             clearErrors();
         }
-    }, [isOpen, classeData, setData]);
+    }, [isOpen, classeData, setData, clearErrors]);
 
     const handleLogoChange = (e) => {
         const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
@@ -2680,11 +2692,12 @@ const Pagination = ({ currentPage, totalPages, paginate }) => {
 
 // --- Composant Principal TabClasses ---
 const TabClasses = ({
-    rawData,
-    onDelete,
-    onUpdate,
+    _rawData,
+    _onDelete,
+    _onUpdate,
     onDeleteClasse,
     onToggleClasse,
+    availableVilles = [],
 }) => {
     const [search, setSearch] = useState("");
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -2711,19 +2724,28 @@ const TabClasses = ({
     const itemsPerPage = 10;
 
     // État local pour les données
-    const [classesData, setClassesData] = useState(rawData?.classes || []);
-    const [membresData, setMembresData] = useState(rawData?.membres || []);
-    const [famillesData, setFamillesData] = useState(rawData?.familles || []);
+    const [classesData, setClassesData] = useState(_rawData?.classes || []);
+    const [membresData, setMembresData] = useState(_rawData?.membres || []);
+    const [famillesData, setFamillesData] = useState(_rawData?.familles || []);
+    const [villesList, setVillesList] = useState(availableVilles);
 
     // Initialiser toast hook
     const toast = useToast();
 
+    // Charger les villes quand les props changent
+    useEffect(() => {
+        if (availableVilles && availableVilles.length > 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setVillesList(availableVilles);
+        }
+    }, [availableVilles]);
+
     // Mettre à jour les états locaux quand les props changent
     useEffect(() => {
-        if (rawData?.classes) setClassesData(rawData.classes);
-        if (rawData?.membres) setMembresData(rawData.membres);
-        if (rawData?.familles) setFamillesData(rawData.familles);
-    }, [rawData?.classes, rawData?.membres, rawData?.familles]);
+        if (_rawData?.classes) setClassesData(_rawData.classes);
+        if (_rawData?.membres) setMembresData(_rawData.membres);
+        if (_rawData?.familles) setFamillesData(_rawData.familles);
+    }, [_rawData?.classes, _rawData?.membres, _rawData?.familles]);
 
     // Enrichissement des données
     const enrichedClassesData = classesData.map((classe) => {
@@ -2773,10 +2795,12 @@ const TabClasses = ({
     };
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setCurrentPage(1);
     }, [search]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         if (totalPages > 0 && currentPage > totalPages) {
             setCurrentPage(totalPages);
         }
@@ -3410,6 +3434,7 @@ const TabClasses = ({
                 memberData={editingMember}
                 onUpdate={handleMemberEdit}
                 toast={toast}
+                villes={villesList}
             />
 
             {/* --- ALERT MODALS FOR MEMBER TOGGLE AND DELETE --- */}

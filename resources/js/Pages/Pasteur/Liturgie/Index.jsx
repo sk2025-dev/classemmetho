@@ -11,6 +11,7 @@ import {
     getRefusalInfo,
 } from "../../Liturgie/helpers/acteTypes";
 import { isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
+import { BookOpen, Sparkles } from "lucide-react";
 
 function Pagination({ paginator }) {
     if (!paginator || !paginator.links) return null;
@@ -2253,6 +2254,27 @@ export default function Index({
                             </div>
 
                             <div className="hero-header-actions">
+                                <Link
+                                    href={withBasePath("", "/sacrements")}
+                                    className="btn-hero-sacrements"
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 8,
+                                        padding: "10px 16px",
+                                        background: "linear-gradient(90deg, #7C3AED, #4F46E5)",
+                                        color: "#fff",
+                                        border: "none",
+                                        borderRadius: 10,
+                                        fontWeight: 700,
+                                        fontSize: 13,
+                                        textDecoration: "none",
+                                        boxShadow: "0 4px 14px rgba(124, 58, 237, 0.3)",
+                                    }}
+                                    title="Accéder au module Baptême & Première communion"
+                                >
+                                    <BookOpen size={16} /> <Sparkles size={16} /> Baptême & Communion
+                                </Link>
                                 <button
                                     className="btn-hero-annonce"
                                     onClick={() => {

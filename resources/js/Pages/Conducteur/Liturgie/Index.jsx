@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizePhotoUrl } from "@/Helpers/PhotoUrlHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
@@ -69,23 +69,36 @@ function FichesMariageModal({ open, onClose, acte, ids, selectedActes = [], onEd
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState("");
 
+    // Track previous open state to detect when modal opens
+    const prevOpenRef = useRef(open);
     useEffect(() => {
+        const wasClosed = !prevOpenRef.current && open;
+        prevOpenRef.current = open;
+
         if (!open) return;
-        setSendError("");
-        setDestinataire("");
-        setSubject("Fiche finale des mariages");
-        setMessage(
-            "Bonjour,\n\nVeuillez trouver en pièce jointe la fiche finale des mariages.\n\nBien cordialement.",
-        );
+
+        // Reset form state when modal opens
+        if (wasClosed) {
+            setSendError("");
+            setDestinataire("");
+            setSubject("Fiche finale des mariages");
+            setMessage(
+                "Bonjour,\n\nVeuillez trouver en pièce jointe la fiche finale des mariages.\n\nBien cordialement.",
+            );
+        }
+
+        // Compute the state updates based on current props
+        let shouldSetLoading = true;
+        let shouldSetSelectedDate = false;
+        let shouldSetPdfUrl = "";
+        let shouldFetchDates = false;
 
         if (nativeFiche) {
-            setLoading(false);
-            setPdfUrl("");
-            return;
-        }
-        if (acte) {
-            setLoading(false);
-            setSelectedDate(null);
+            shouldSetLoading = false;
+            shouldSetPdfUrl = "";
+        } else if (acte) {
+            shouldSetLoading = false;
+            shouldSetSelectedDate = true;
             const type = String(acte.type_acte || "").toLowerCase();
             const previewUrl =
                 type === "naissance" || type === "deces"
@@ -97,27 +110,32 @@ function FichesMariageModal({ open, onClose, acte, ids, selectedActes = [], onEd
                           "",
                           `/conducteur/liturgie/${acte.id}/fiche-conducteur?preview=1`,
                       );
-            setPdfUrl(previewUrl);
-            return;
-        }
-        if (ids?.length > 0) {
-            setLoading(false);
-            setSelectedDate(null);
-            setPdfUrl(
-                withBasePath(
-                    "",
-                    `/conducteur/liturgie/${ids[0]}/fiche-conducteur?preview=1&ids=${ids.join(",")}`,
-                ),
+            shouldSetPdfUrl = previewUrl;
+        } else if (ids?.length > 0) {
+            shouldSetLoading = false;
+            shouldSetSelectedDate = true;
+            shouldSetPdfUrl = withBasePath(
+                "",
+                `/conducteur/liturgie/${ids[0]}/fiche-conducteur?preview=1&ids=${ids.join(",")}`,
             );
-            return;
+        } else {
+            shouldSetLoading = true;
+            shouldSetSelectedDate = true;
+            shouldSetPdfUrl = "";
+            shouldFetchDates = true;
         }
-        setLoading(true);
-        setSelectedDate(null);
-        setPdfUrl("");
-        axios
-            .get(withBasePath("", "/api/conducteur/liturgie/fiches-dates"))
-            .then((res) => setDates(res.data?.dates || []))
-            .finally(() => setLoading(false));
+
+        // Apply state updates
+        if (shouldSetLoading !== undefined) setLoading(shouldSetLoading);
+        if (shouldSetSelectedDate) setSelectedDate(null);
+        if (shouldSetPdfUrl !== undefined) setPdfUrl(shouldSetPdfUrl);
+
+        if (shouldFetchDates) {
+            axios
+                .get(withBasePath("", "/api/conducteur/liturgie/fiches-dates"))
+                .then((res) => setDates(res.data?.dates || []))
+                .finally(() => setLoading(false));
+        }
     }, [open, acte, ids, nativeFiche]);
 
     const handleSendFromApp = async () => {
@@ -585,27 +603,21 @@ export default function Index({
         setFicheModalActe(null);
         setFicheModalSelectedIds([]);
     };
-    const openFicheModalForSelected = () => {
-        if (selectedIds.size === 0) {
-            showToast(
-                "Sélectionnez au moins une demande pour afficher la fiche.",
-            );
-            return;
-        }
-        setFicheModalActe(null);
-        setFicheModalSelectedIds(Array.from(selectedIds));
-        setFicheModalOpen(true);
-    };
     const openFicheModalForActe = (acte) => {
         setFicheModalSelectedIds([]);
         setFicheModalActe(acte);
         setFicheModalOpen(true);
     };
     /* ── ACTES state ── */
+    const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [localActes, setLocalActes] = useState(actes);
+    const prevActesRef = useRef(actes);
     useEffect(() => {
-        setLocalActes(actes);
-        setSelectedIds(new Set());
+        if (prevActesRef.current !== actes) {
+            prevActesRef.current = actes;
+            setLocalActes(actes);
+            setSelectedIds(new Set());
+        }
     }, [actes]);
 
     useEffect(() => {
@@ -634,7 +646,6 @@ export default function Index({
         String(selected?.type_acte || "").toLowerCase() === "mariage";
     const [toast, setToast] = useState("");
     const [soumisesPage, setSoumisesPage] = useState(1);
-    const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [historiquePage, setHistoriquePage] = useState(1);
     const [selectedCeremonyIds, setSelectedCeremonyIds] = useState(
         () => new Set(),
@@ -712,9 +723,6 @@ export default function Index({
         : annonceForm.type_annonce === "priere"
         ? MOTIFS_INTERCESSION.find((m) => m.value === annonceForm.motif)?.label
         : null;
-    const selectedActeType = ACTE_TYPES.find(
-        (t) => t.value === createForm.type_acte,
-    );
     const requiredActeFields = ACTE_REQUIRED_FIELDS[createForm.type_acte] || [];
 
     /* ── COMPUTED actes ── */
@@ -802,7 +810,7 @@ export default function Index({
         1,
         Math.ceil(historique.length / HISTO_PER_PAGE),
     );
-    const pagedHistorique = historique.slice(
+    const _pagedHistorique = historique.slice(
         (historiquePage - 1) * HISTO_PER_PAGE,
         historiquePage * HISTO_PER_PAGE,
     );
@@ -1067,35 +1075,42 @@ export default function Index({
             .filter((a) => a.statut === "SOUMISE")
             .every((a) => annSelectedIds.has(a.id));
 
+    // Compute corrected page numbers during render to avoid setState in effects
+    const correctedSoumisesPage = Math.min(soumisesPage, soumisesTotalPages);
+    const correctedHistoriquePage = Math.min(historiquePage, historiqueTotalPages);
+    const correctedAnnoncesPage = Math.min(annoncesPage, annTotalPages);
+
+    // Track previous filter/search to reset pagination
+    const prevFilterRef = useRef(quickFilter);
+    const prevSearchRef = useRef(searchTerm);
     useEffect(() => {
-        if (soumisesPage > soumisesTotalPages)
-            setSoumisesPage(soumisesTotalPages);
-    }, [soumisesPage, soumisesTotalPages]);
-    useEffect(() => {
-        if (historiquePage > historiqueTotalPages)
-            setHistoriquePage(historiqueTotalPages);
-    }, [historiquePage, historiqueTotalPages]);
-    useEffect(() => {
-        if (annoncesPage > annTotalPages) setAnnoncesPage(annTotalPages);
-    }, [annoncesPage, annTotalPages]);
-    useEffect(() => {
-        if (quickFilter === "mes_demandes") {
-            setTab("soumises");
+        const filterChanged = prevFilterRef.current !== quickFilter;
+        const searchChanged = prevSearchRef.current !== searchTerm;
+        prevFilterRef.current = quickFilter;
+        prevSearchRef.current = searchTerm;
+
+        if (filterChanged || searchChanged) {
+            setSelectedIds(new Set());
+            setSoumisesPage(1);
+            setHistoriquePage(1);
+            setAnnoncesPage(1);
+            if (quickFilter === "mes_demandes") {
+                setTab("soumises");
+            }
+            if (quickFilter === "mes_annonces") {
+                setTab("annonces");
+                setAnnoncesSubTab("pending");
+            }
         }
-        if (quickFilter === "mes_annonces") {
-            setTab("annonces");
-            setAnnoncesSubTab("pending");
-        }
-    }, [quickFilter]);
-    useEffect(() => {
-        setSelectedIds(new Set());
-        setSoumisesPage(1);
-        setHistoriquePage(1);
-        setAnnoncesPage(1);
     }, [quickFilter, searchTerm]);
-    // Sync localAnnonces with rawAnnonces when props change (e.g. page reload)
+
+    // Sync localAnnonces with rawAnnonces when props change
+    const prevRawAnnoncesRef = useRef(rawAnnonces);
     useEffect(() => {
-        setLocalAnnonces(rawAnnonces);
+        if (prevRawAnnoncesRef.current !== rawAnnonces) {
+            prevRawAnnoncesRef.current = rawAnnonces;
+            setLocalAnnonces(rawAnnonces);
+        }
     }, [rawAnnonces]);
 
 
@@ -1135,7 +1150,7 @@ export default function Index({
             const value = String(createForm.details?.[field] || "").trim();
             if (!value) {
                 showToast(
-                    `Le champ \"${ACTE_DETAIL_LABELS[field] || field}\" est requis.`,
+                    `Le champ "${ACTE_DETAIL_LABELS[field] || field}" est requis.`,
                 );
                 return;
             }
@@ -1606,7 +1621,7 @@ export default function Index({
             );
             setAnnSelectedIds(new Set());
             showToast("✅ Demandes de prière transmises au Bureau des Conducteurs.");
-        } catch (e) {
+        } catch (_e) {
             showToast("Echec de la validation groupée.");
         } finally {
             setAnnonceProcessing(false);
@@ -1653,7 +1668,7 @@ export default function Index({
             );
             setAnnSelectedIds(new Set());
             showToast("Demandes de prière refusées.");
-        } catch (e) {
+        } catch (_e) {
             showToast("Echec du refus groupé.");
         } finally {
             setAnnonceProcessing(false);
@@ -1682,7 +1697,7 @@ export default function Index({
             );
             const newA = res.data?.annonce || {
                 ...annonceForm,
-                id: Date.now(),
+                id: crypto.randomUUID(),
                 statut: "SOUMISE",
                 created_at: new Date().toISOString(),
             };

@@ -78,6 +78,8 @@ class AppServiceProvider extends ServiceProvider
                         'code_membre' => Auth::user()->code_membre,
                         'identifier' => Auth::user()->identifier,
                         'role' => Auth::user()->role,
+                        'is_president_conducteurs' => (bool) Auth::user()->is_president_conducteurs,
+                        'is_secretariat' => (bool) Auth::user()->is_secretariat,
                     ] : null,
                 ];
             },

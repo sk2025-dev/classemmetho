@@ -189,9 +189,11 @@ class SacrementWorkflowService
                                 if (! $record->baptise) {
                                     $baptism = $acte->details ?? [];
                                     $this->require(! empty($baptism['bapteme_date']) && trim($baptism['bapteme_lieu'] ?? '') !== '', 'Baptême à vérifier : complétez la date et le lieu du baptême reçu avant la validation du conducteur.');
+                                    // Regex Unicode stricte pour lieu : au moins 2 lettres (cohérence avec frontend et dossierRules)
+                                    $strictLieuRegex = '/^(?=(?:.*\p{L}){2,}).+$/u';
                                     \Illuminate\Support\Facades\Validator::make($baptism, [
                                         'bapteme_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
-                                        'bapteme_lieu' => ['required', 'string', 'max:255'],
+                                        'bapteme_lieu' => ['required', 'string', 'max:255', 'regex:' . $strictLieuRegex],
                                     ])->validate();
                                     $record->fill(['baptise' => true, 'bapteme_date' => $baptism['bapteme_date'], 'bapteme_lieu' => $baptism['bapteme_lieu']])->save();
                                     $suivi['bapteme_verifie'] = ['date' => $baptism['bapteme_date'], 'lieu' => $baptism['bapteme_lieu'], 'acteur_id' => $actor->id, 'verifie_le' => now()->toIso8601String()];

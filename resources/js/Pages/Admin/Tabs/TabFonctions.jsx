@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useForm, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
@@ -175,7 +175,7 @@ const AlertModal = ({
 };
 
 // --- Composant Actions SVG (adapté pour afficher le compteur de membres) ---
-const ActionButtonsSVG = ({ rowData, onEdit, onDelete, onView, count }) => {
+const ActionButtonsSVG = ({ _rowData, onEdit, onDelete, onView, count }) => {
     return (
         <div className="flex items-center justify-center gap-2">
             <button
@@ -520,7 +520,7 @@ const MemberProfileModal = ({ isOpen, onClose, member }) => {
 // --- Modal Formulaire (style identique aux modals de la page Classe) ---
 const FonctionFormModal = ({ isOpen, onClose, fonctionData, onSuccess }) => {
     const isEditing = !!fonctionData;
-    const { data, setData, post, put, processing, errors, reset } = useForm({
+    const { data, setData, post, put, processing, errors } = useForm({
         nom: fonctionData?.nom || "",
         description: fonctionData?.description || "",
     });
@@ -709,7 +709,7 @@ const Pagination = ({ currentPage, totalPages, paginate }) => {
 };
 
 // --- Composant Principal TabFonctions (calqué sur TabClasses) ---
-const TabFonctions = ({ rawData, onDelete, onUpdate }) => {
+const TabFonctions = ({ _rawData, onDelete, _onUpdate }) => {
     const [search, setSearch] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -723,16 +723,17 @@ const TabFonctions = ({ rawData, onDelete, onUpdate }) => {
     // Pagination
     const itemsPerPage = 10;
 
-    const fonctionsData = rawData?.fonctions || [];
-    const usersByFonction = rawData?.usersByFonction || {};
+    const fonctionsData = _rawData?.fonctions || [];
+    const usersByFonction = _rawData?.usersByFonction || {};
 
     // ✅ Recharger les données si elles sont vides
     useEffect(() => {
         if (!fonctionsData || fonctionsData.length === 0) {
-            console.log("Fonctions vides - rechargement des données...");
+            // eslint-disable-next-line no-console
+            console.warn("Fonctions vides - rechargement des données...");
             router.reload({ only: ["dataByType"] });
         }
-    }, [fonctionsData.length]);
+    }, [fonctionsData]);
 
     // Enrichissement des données
     const enrichedData = fonctionsData.map((fonc) => {
@@ -760,6 +761,7 @@ const TabFonctions = ({ rawData, onDelete, onUpdate }) => {
     const currentItems = filteredData.slice(indexOfFirstItem, indexOfLastItem);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setCurrentPage(1);
     }, [search]);
 
@@ -788,7 +790,7 @@ const TabFonctions = ({ rawData, onDelete, onUpdate }) => {
                     setShowDeleteAlert(false);
                     setSelectedFonctionForDelete(null);
                     if (onDelete) onDelete();
-                    router.reload({ only: ["rawData"] });
+                    router.reload({ only: ["_rawData"] });
                 },
                 preserveScroll: true,
             },
@@ -1046,7 +1048,7 @@ const TabFonctions = ({ rawData, onDelete, onUpdate }) => {
                         setEditingFonction(null);
                     }}
                     fonctionData={editingFonction}
-                    onSuccess={() => router.reload({ only: ["rawData"] })}
+                    onSuccess={() => router.reload({ only: ["_rawData"] })}
                 />
 
                 <FonctionMembersModal

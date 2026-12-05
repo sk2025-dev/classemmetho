@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, router } from "@inertiajs/react";
 import axios from "axios";
 import {
@@ -13,7 +13,7 @@ import {
     CheckCircle, XCircle, Clock, FileText,
     ChevronDown, ChevronUp, AlertCircle, Send, RotateCcw,
     User, BookOpen, Calendar, Hash, Bell, RefreshCw, Search,
-    Eye, Download, AlertTriangle,
+    Eye, Download, AlertTriangle, Sparkles,
 } from "lucide-react";
 
 /* ─── Helpers ────────────────────────────────────────── */
@@ -81,7 +81,7 @@ function Pagination({ paginator, onPage }) {
 }
 
 /* ─── ActeCard ────────────────────────────────────────── */
-function ActeCard({ acte, onValidate, onRefuse, onReturn, onViewDetails, isProcessing, selected, onToggleSelect }) {
+function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected, onToggleSelect }) {
     const { error } = useToast();
     const [expanded, setExpanded] = useState(false);
     const [motifRefus, setMotifRefus] = useState("");
@@ -966,15 +966,24 @@ export default function TabValidationActes({
                     )}
                 </div>
 
-                <button
-                    onClick={handleManualRefresh}
-                    disabled={isRefreshing}
-                    className="inline-flex items-center gap-2 text-gray-500 hover:text-gray-800 px-3 py-2 rounded-full hover:bg-gray-100 transition-all text-xs font-medium"
-                    title="Actualiser"
-                >
-                    <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
-                    {isRefreshing ? "Actualisation..." : "Actualiser"}
-                </button>
+                <div className="flex items-center gap-3">
+                    <Link
+                        href={withBasePath("", "/sacrements")}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-gradient-to-r from-purple-700 to-indigo-700 text-white rounded-full hover:from-purple-800 hover:to-indigo-800 transition-all shadow-sm"
+                        title="Accéder au module Baptême & Première communion"
+                    >
+                        <BookOpen size={14} /> <Sparkles size={14} /> Baptême & Communion
+                    </Link>
+                    <button
+                        onClick={handleManualRefresh}
+                        disabled={isRefreshing}
+                        className="inline-flex items-center gap-2 text-gray-500 hover:text-gray-800 px-3 py-2 rounded-full hover:bg-gray-100 transition-all text-xs font-medium"
+                        title="Actualiser"
+                    >
+                        <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
+                        {isRefreshing ? "Actualisation..." : "Actualiser"}
+                    </button>
+                </div>
             </div>
 
             {/* Bannière de nouvelles demandes (pulsante) */}

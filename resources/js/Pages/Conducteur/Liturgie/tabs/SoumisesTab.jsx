@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import { Link } from "@inertiajs/react";
+import { withBasePath } from "../../../../Utils/urlHelper";
+import { BookOpen, Sparkles } from "lucide-react";
 
 const BADGE_CONFIG = {
     bapteme_premiere_communion: { label: 'Baptême + Première communion', emoji: '💧', bg: '#dbeafe', color: '#1d4ed8' },
@@ -100,6 +103,27 @@ export default function SoumisesTab({
                         </div>
                     </div>
                     <div className="panel-actions">
+                        <Link
+                            href={withBasePath("", "/sacrements")}
+                            className="btn-sacrements"
+                            style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 6,
+                                padding: "8px 14px",
+                                background: "linear-gradient(90deg, #7C3AED, #4F46E5)",
+                                color: "#fff",
+                                border: "none",
+                                borderRadius: 8,
+                                fontWeight: 700,
+                                fontSize: 13,
+                                textDecoration: "none",
+                                boxShadow: "0 2px 8px rgba(124, 58, 237, 0.3)",
+                            }}
+                            title="Accéder au module Baptême & Première communion"
+                        >
+                            <BookOpen size={14} /> <Sparkles size={14} /> Baptême & Communion
+                        </Link>
                         <span className="panel-count-badge">
                             {soumises.length + annEnAttente.length}
                         </span>

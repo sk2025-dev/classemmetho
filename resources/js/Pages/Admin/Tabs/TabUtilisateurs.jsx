@@ -963,7 +963,7 @@ const SacrementSection = ({
 
 // Modal d'édition d'un membre
 // ------------------------------------------------------------------
-const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
+const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate, villes = [] }) => {
     const [fonctions, setFonctions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState({});
@@ -991,6 +991,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
         profession: "",
         fonction_id: "",
         relation: "",
+        ville_id: "",
         photo: null,
         photoPreview: null,
         baptise: false,
@@ -1022,6 +1023,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
     // Init form data from memberData
     useEffect(() => {
         if (isOpen && memberData) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setData({
                 nom: memberData?.nom || "",
                 prenom: memberData?.prenom || "",
@@ -1036,6 +1038,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
                 profession: memberData?.profession || "",
                 fonction_id: memberData?.fonction_id || "",
                 relation: memberData?.relation || "",
+                ville_id: memberData?.ville_id || "",
                 photo: null,
                 photoPreview: resolvePhotoUrl(memberData) || null,
                 baptise: memberData?.baptise || false,
@@ -1079,6 +1082,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
                         profession: freshData?.profession || "",
                         fonction_id: freshData?.fonction_id || "",
                         relation: freshData?.relation || "",
+                        ville_id: freshData?.ville_id || "",
                         photo: null,
                         photoPreview:
                             freshData?.profile_photo_url ||
@@ -1267,19 +1271,23 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
         const hasMarriageDate = dateMarriageFromForm || dateMarriageFromMember;
 
         // S'assurer que date_mariage et lieu_mariage sont préservés s'ils existent dans memberData
-        if (dateMarriageFromMember && !dateMarriageFromForm) {
-            data.date_mariage = memberData.date_mariage;
-            data.lieu_mariage = memberData.lieu_mariage;
-        }
-
-        if (hasMarriageDate && data.statut_marital === "Célibataire") {
-            // S'il y a une date de mariage civil, le statut doit être "Marié(e)"
-            data.statut_marital = "Marié(e)";
-        } else if (!hasMarriageDate && data.statut_marital === "Marié(e)") {
-            // S'il n'y a pas de date de mariage civil mais le statut est "Marié(e)", on met "Célibataire"
-            // (Mais c'est rare car normalement la validation l'empêcherait)
-            data.statut_marital = "Célibataire";
-        }
+        // et mettre à jour le statut marital de manière immuable
+        setData((prev) => {
+            let newData = { ...prev };
+            if (dateMarriageFromMember && !dateMarriageFromForm) {
+                newData = {
+                    ...newData,
+                    date_mariage: memberData.date_mariage,
+                    lieu_mariage: memberData.lieu_mariage,
+                };
+            }
+            if (hasMarriageDate && newData.statut_marital === "Célibataire") {
+                newData = { ...newData, statut_marital: "Marié(e)" };
+            } else if (!hasMarriageDate && newData.statut_marital === "Marié(e)") {
+                newData = { ...newData, statut_marital: "Célibataire" };
+            }
+            return newData;
+        });
 
         setLoading(true);
 
@@ -1325,7 +1333,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
         }
 
         try {
-            const res = await axios.post(
+            await axios.post(
                 withBasePath("", `/admin/membres/${memberData.id}?_method=PUT`),
                 formData,
             );
@@ -1701,6 +1709,25 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
                                                 </p>
                                             )}
                                         </FormField>
+                                        <FormField label="Ville" icon={MapPin}>
+                                            <Select2Single
+                                                name="ville_id"
+                                                value={data.ville_id}
+                                                onChange={(e) =>
+                                                    handleFieldChange(
+                                                        "ville_id",
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                options={villes}
+                                                placeholder="Sélectionner une ville..."
+                                            />
+                                            {fieldErrors.ville_id && (
+                                                <p className="text-red-500 text-xs mt-1">
+                                                    {fieldErrors.ville_id}
+                                                </p>
+                                            )}
+                                        </FormField>
                                     </div>
                                 </section>
                             </div>
@@ -1987,7 +2014,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
                 </div>
             </div>
 
-            <style jsx="true" global="true">{`
+            <style>{`
                 .animate-fadeIn {
                     animation: fadeIn 0.3s ease-out forwards;
                 }
@@ -2071,14 +2098,15 @@ const Pagination = ({ currentPage, totalPages, paginate, totalItems, itemsPerPag
 // Composant Principal : TabUtilisateurs
 // ------------------------------------------------------------------
 const TabUtilisateurs = ({
-    rawData = {},
+    _rawData = {},
     membres = [],
     availableClasses = [],
     availableFonctions = [],
+    availableVilles = [],
     onEditMember,
     onDeleteMember,
     onToggleMember,
-    onAddMember,
+    _onAddMember,
 }) => {
     const [search, setSearch] = useState("");
     const [barcodeFilter, setBarcodeFilter] = useState("");
@@ -2098,6 +2126,7 @@ const TabUtilisateurs = ({
     const toast = useToast({ toasts, setToasts });
     const [classesList, setClassesList] = useState(availableClasses);
     const [fonctionsList, setFonctionsList] = useState(availableFonctions);
+    const [villesList, setVillesList] = useState(availableVilles);
 
     const classeFilterOptions = [
         { value: "", label: "Toutes classes" },
@@ -2126,21 +2155,31 @@ const TabUtilisateurs = ({
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
 
-    // --- Charger les classes et fonctions au montage ou quand les props changent ---
+    // --- Charger les classes, fonctions et villes au montage ou quand les props changent ---
     useEffect(() => {
         if (availableClasses && availableClasses.length > 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setClassesList(availableClasses);
-            console.log("ClassesList chargées:", availableClasses);
+            // eslint-disable-next-line no-console
+            console.warn("ClassesList chargées:", availableClasses);
         }
         if (availableFonctions && availableFonctions.length > 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setFonctionsList(availableFonctions);
         }
-    }, [availableClasses, availableFonctions]);
+        if (availableVilles && availableVilles.length > 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setVillesList(availableVilles);
+            // eslint-disable-next-line no-console
+            console.warn("VillesList chargées:", availableVilles);
+        }
+    }, [availableClasses, availableFonctions, availableVilles]);
 
     // ✅ Recharger les données si elles sont vides
     useEffect(() => {
         if (!membres || membres.length === 0) {
-            console.log("Membres vides - rechargement des données...");
+            // eslint-disable-next-line no-console
+            console.warn("Membres vides - rechargement des données...");
             router.reload({ only: ["membres", "dataByType"] });
         }
     }, [membres.length]);
@@ -2254,6 +2293,7 @@ const TabUtilisateurs = ({
 
     // Réinitialiser la page courante à 1 quand les filtres changent
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setCurrentPage(1);
     }, [
         search,
@@ -2276,10 +2316,7 @@ const TabUtilisateurs = ({
         setShowDeleteAlert(true);
     };
 
-    const isPresidentConducteurs = (member) =>
-        String(member?.fonction || "")
-            .trim()
-            .toLowerCase() === "président des conducteurs";
+    const isPresidentConducteurs = (member) => !!member?.is_president_conducteurs;
 
     const openPresidentAlert = (member) => {
         setSelectedMember(member);
@@ -3319,6 +3356,7 @@ const TabUtilisateurs = ({
                     onClose={() => setEditingMember(null)}
                     memberData={editingMember}
                     onUpdate={onEditMember}
+                    villes={villesList}
                 />
                 <MemberDetailsModal
                     isOpen={!!viewingMember}

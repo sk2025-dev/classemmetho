@@ -20,6 +20,7 @@ export default function AdminPage({
     membres: initialMembres = [], // ✅ Liste des membres (utilisateurs)
     availableClasses: initialAvailableClasses = [], // ✅ Classes disponibles
     availableFonctions: initialAvailableFonctions = [], // ✅ Fonctions disponibles
+    availableVilles: initialAvailableVilles = [], // ✅ Villes disponibles
     // total_users_count = 0, // ✅ Total global des personnes (unused)
     carteVirtuelleTheme = "",
     pasteurPrincipalNom = "",
@@ -496,6 +497,7 @@ export default function AdminPage({
                         membres={membresData}
                         availableClasses={initialAvailableClasses}
                         availableFonctions={initialAvailableFonctions}
+                        availableVilles={initialAvailableVilles}
                         onEditMember={handleUpdateMember}
                         onDeleteMember={handleDeleteMember}
                         onToggleMember={handleToggleMember}
@@ -518,6 +520,7 @@ export default function AdminPage({
                             classes: classesData,
                         }}
                         membresData={initialMembres}
+                        availableVilles={initialAvailableVilles}
                         onAddClass={handleSaveClass}
                         onEditClass={handleUpdateClass}
                         onDeleteClasse={handleDeleteClass}
@@ -541,6 +544,7 @@ export default function AdminPage({
                     <TabInscriptionBapteme
                         campagnes={campagnesSacrements}
                         status={campagneSacrementStatus}
+                        toast={toast}
                     />
                 )}
 

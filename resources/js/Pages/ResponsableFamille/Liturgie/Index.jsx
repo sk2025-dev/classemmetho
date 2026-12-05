@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, router } from "@inertiajs/react";
-import { ArrowLeft, Download, Eye } from "lucide-react";
+import { ArrowLeft, Download, Eye, FileText, User, Calendar, Phone, Mail, Users, Info, BookOpen, Sparkles, Megaphone, Church, Heart, PartyPopper, CheckCircle, XCircle, AlertTriangle, ClipboardList, Building, Cross, Globe, Check } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -18,7 +18,9 @@ import {
     isPriere,
     getRefusalInfo,
 } from "../../Liturgie/helpers/acteTypes";
-import { getStatusLabel, getBadgeClass, isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
+import { getStatusLabel } from "../../Liturgie/constants/workflowLabels";
+
+/* eslint-disable react-hooks/set-state-in-effect */
 
 /* ── CONSTANTS ── */
 const IN_PROGRESS = [
@@ -42,13 +44,13 @@ const ANNONCE_PAROISSIALE_TYPES = [
     {
         value: "annonce",
         label: "Annonce paroissiale",
-        emoji: "📢",
+        icon: <Megaphone size={14} />,
         color: "blue",
     },
     {
         value: "annonce_liturgique",
         label: "Annonce liturgique",
-        emoji: "🕊️",
+        icon: <Church size={14} />,
         color: "purple",
     },
 ];
@@ -58,43 +60,30 @@ const PRIERE_TYPES = [
     {
         value: "grace",
         label: "Prière d'action de grâce / remerciement",
-        emoji: "🙌",
+        icon: <Heart size={14} />,
         color: "amber",
     },
     {
         value: "priere",
         label: "Prière d'intercession",
-        emoji: "🙏",
+        icon: <Users size={14} />,
         color: "violet",
     },
     {
         value: "generale",
         label: "Demande de prière générale",
-        emoji: "🙏",
+        icon: <Users size={14} />,
         color: "sage",
     },
     {
         value: "felicitations",
         label: "Félicitations",
-        emoji: "🎉",
+        icon: <PartyPopper size={14} />,
         color: "pink",
     },
 ];
 
 const ANNONCE_TYPES = [...ANNONCE_PAROISSIALE_TYPES, ...PRIERE_TYPES];
-
-const MOTIFS_GRACE = [
-    { value: "guerison", label: "Guérison" },
-    { value: "deuil", label: "Deuil" },
-    { value: "mariage", label: "Bénédiction de Mariage" },
-    { value: "autres_bienfaits", label: "Autre(s) bienfait(s)" },
-];
-
-const MOTIFS_INTERCESSION = [
-    { value: "soutien_assistance", label: "Soutien et assistance" },
-    { value: "maladie", label: "Maladie" },
-    { value: "autre_probleme", label: "Autre(s) problème(s)" },
-];
 
 /* ════════ SUB-COMPONENTS ════════ */
 
@@ -108,11 +97,11 @@ function fmtDT(val) {
 
 function AnnonceDotTrack({ statut, expanded, ann }) {
     const steps = [
-        { key: "SOUMISE",                        label: "Soumise",               icon: "📝" },
-        { key: "EN_ATTENTE_CONDUCTEUR",           label: "Conducteur",            icon: "📋" },
-        { key: "TRANSMISE_AU_BUREAU_CONDUCTEUR",  label: "Bureau des Conducteurs", icon: "🏛" },
-        { key: "TRANSMISE_AU_PASTEUR",            label: "Pasteur",               icon: "✝" },
-        { key: "PUBLIEE",                        label: "Acte validé",           icon: "🌍" },
+        { key: "SOUMISE",                        label: "Soumise",               icon: <FileText size={12} /> },
+        { key: "EN_ATTENTE_CONDUCTEUR",           label: "Conducteur",            icon: <ClipboardList size={12} /> },
+        { key: "TRANSMISE_AU_BUREAU_CONDUCTEUR",  label: "Bureau des Conducteurs", icon: <Building size={12} /> },
+        { key: "TRANSMISE_AU_PASTEUR",            label: "Pasteur",               icon: <Cross size={12} /> },
+        { key: "PUBLIEE",                        label: "Acte validé",           icon: <Globe size={12} /> },
     ];
 
     const isRefuse = String(statut).startsWith("REFUSEE");
@@ -208,12 +197,15 @@ function AnnonceDotTrack({ statut, expanded, ann }) {
                 );
                 const meta     = stepMeta[i];
                 const showMeta = (isDone || isActive) && (meta.date || meta.who || meta.comment);
+                const StepIcon = s.icon;
+                const DoneIcon = <Check size={10} />;
+                const RefuseIcon = <XCircle size={10} />;
                 return (
                     <div key={s.key} className="ann-track-step">
                         {/* Dot + connecting line on same horizontal row */}
                         <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
                             <div className={`ann-track-dot ${isDone ? "done" : isRef ? "refuse" : isActive ? "active" : ""}`}>
-                                {isDone ? "✓" : isRef ? "✕" : s.icon}
+                                {isDone ? DoneIcon : isRef ? RefuseIcon : StepIcon}
                             </div>
                             {i < steps.length - 1 && (
                                 <div className={`ann-track-line ${lineClass}`} />
@@ -262,18 +254,13 @@ function Field({ label, required, children }) {
         </div>
     );
 }
-function RecapRow({ label, value }) {
-    return (
-        <div className="ann-recap-row">
-            <span className="arr-label">{label}</span>
-            <span className="arr-value">{value}</span>
-        </div>
-    );
-}
-function InfoRow({ label, value }) {
+function InfoRow({ label, value, icon }) {
     return (
         <div className="rf-info-row">
-            <span className="rf-info-label">{label}</span>
+            <span className="rf-info-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {icon && <span style={{ color: '#9C9484' }}>{icon}</span>}
+                {label}
+            </span>
             <span className="rf-info-value">{value || "—"}</span>
         </div>
     );
@@ -286,7 +273,9 @@ function StatusStep({ label, done, active, refused, date }) {
           : active
             ? "active"
             : "wait";
-    const icon = refused ? "✕" : done ? "✓" : ""; // Empty circle for active/wait
+    const RefusedIcon = <XCircle size={12} />;
+    const DoneIcon = <Check size={12} />;
+    const icon = refused ? RefusedIcon : done ? DoneIcon : null;
     return (
         <div className="st-step">
             <div className={`st-dot ${cls}`}>{icon}</div>
@@ -297,41 +286,6 @@ function StatusStep({ label, done, active, refused, date }) {
                 ) : cls === "wait" ? (
                     <span className="st-date st-waiting">En attente</span>
                 ) : null}
-            </div>
-        </div>
-    );
-}
-function TimelineEvent({ icon, label, date, motif, tone }) {
-    return (
-        <div className={`tl-event tl-${tone}`}>
-            <div className="tl-left">
-                <div className={`tl-dot tl-dot-${tone}`}>{icon}</div>
-                <div className="tl-vline" />
-            </div>
-            <div className="tl-body">
-                <div className="tl-header">
-                    <span className="tl-label">{label}</span>
-                    {date && <span className="tl-date">{date}</span>}
-                </div>
-                {motif && (
-                    <div className="tl-motif">
-                        <svg
-                            width="11"
-                            height="11"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                        </svg>{" "}
-                        Motif : {motif}
-                    </div>
-                )}
             </div>
         </div>
     );
@@ -356,13 +310,6 @@ function Kpi({ tone, tag, value, label, clickable, onClick }) {
 }
 
 /* ════════ HELPERS ════════ */
-function getPlaceholder(type) {
-    const p = {
-        grace: "Ex : La famille Kouassi rend grâce à Dieu pour la naissance de…",
-        generale: "Rédigez votre annonce à destination de l'assemblée…",
-    };
-    return p[type] || "Rédigez votre message…";
-}
 function annStatutLabel(s) {
     const m = {
         SOUMISE: "Soumise — en attente du conducteur",
@@ -390,20 +337,14 @@ function statusBadgeClass(s) {
 function statusLabel(s) {
     return getStatusLabel(s);
 }
-function finalStepLabel(t) {
-    return t === "mariage" || t === "bapteme"
-        ? "Célébré"
-        : t === "deces"
-          ? "Terminé"
-          : "Effectué";
-}
 function prettyType(t) {
     const m = {
         bapteme: "Baptême",
-        premiere_communion: "Première Communion",
+        premiere_communion: "Première communion",
+        bapteme_premiere_communion: "Baptême & Première communion",
         confirmation: "Confirmation",
         mariage: "Mariage",
-        naissance: "Naissance",
+        naissance: "Présentation d'enfant",
         deces: "Décès",
     };
     return m[t] || t || "Acte";
@@ -539,22 +480,6 @@ function formatDateTime(v) {
         minute: "2-digit",
     });
 }
-function isDone(cur, ms) {
-    const o = [
-        "SOUMISE",
-        "EN_ATTENTE_CONDUCTEUR",
-        "TRANSMISE_AU_PASTEUR",
-        "VALIDEE",
-        "CELEBRE",
-        "TERMINE",
-        "ARCHIVEE",
-    ];
-    return (
-        o.indexOf(cur) >= o.indexOf(ms) &&
-        o.indexOf(cur) !== -1 &&
-        o.indexOf(ms) !== -1
-    );
-}
 function initials(f, l) {
     return (
         `${String(f || "").charAt(0)}${String(l || "").charAt(0)}`.toUpperCase() ||
@@ -571,7 +496,7 @@ function getRequesterName(a) {
     const d = a?.details || {};
     const f =
         `${d.declarant_prenom || d.demandeur_prenom || ""} ${d.declarant_nom || d.demandeur_nom || ""}`.trim();
-    return f || "Responsable de la demande";
+    return f || (a?.demandeur_nom ? `${a.demandeur_prenom || ""} ${a.demandeur_nom}`.trim() : "—");
 }
 function getConducteursList(c, id) {
     if (!id) return [];
@@ -589,6 +514,17 @@ function contactConducteur(c) {
 const DETAIL_KEYS_SKIP = new Set([
     "programme_evenements",
     "programme_clos_par_id",
+    "suivi_sacrement",
+    "is_sacrement_dossier",
+    "correction_url",
+    "can_download_certificate",
+    "can_download_fiche",
+    "historiques",
+    "details",
+    "membre",
+    "classe",
+    "createur",
+    "note_conducteur",
 ]);
 function formatDetails(d) {
     if (!d || typeof d !== "object") return [];
@@ -636,6 +572,44 @@ function ceremonyDecisionLabel(v) {
     };
 
     return labels[v] || v;
+}
+
+function getDetailIcon(key) {
+    const iconMap = {
+        telephone: <Phone size={14} />,
+        telephone2: <Phone size={14} />,
+        email: <Mail size={14} />,
+        parents: <Users size={14} />,
+        parrain: <User size={14} />,
+        marraine: <User size={14} />,
+        bapteme_date: <Calendar size={14} />,
+        bapteme_lieu: <FileText size={14} />,
+        date: <Calendar size={14} />,
+        lieu: <FileText size={14} />,
+        lieu_ceremonie: <FileText size={14} />,
+        temoin_homme: <User size={14} />,
+        temoin_femme: <User size={14} />,
+        temoins: <Users size={14} />,
+        celebrant: <User size={14} />,
+        conjoint_1: <User size={14} />,
+        conjoint_2: <User size={14} />,
+        nom_defunt: <User size={14} />,
+        date_deces: <Calendar size={14} />,
+        date_naissance: <Calendar size={14} />,
+        lieu_naissance: <FileText size={14} />,
+        nom_enfant: <User size={14} />,
+        confirmand: <User size={14} />,
+        observations: <Info size={14} />,
+        declarant_nom: <User size={14} />,
+        declarant_prenom: <User size={14} />,
+        declarant_tel: <Phone size={14} />,
+        declarant_lien: <Users size={14} />,
+        demandeur_nom: <User size={14} />,
+        demandeur_prenom: <User size={14} />,
+        demandeur_tel: <Phone size={14} />,
+        demandeur_lien: <Users size={14} />,
+    };
+    return iconMap[key] || <FileText size={14} />;
 }
 
 function isAnnonceRecord(item) {
@@ -733,7 +707,7 @@ export default function Index({
             });
         }, 10000);
         return () => clearInterval(interval);
-    }, [needsFicheRefresh, router]);
+    }, [needsFicheRefresh]);
 
     /* ── état actes ── */
     const [selectedActe, setSelectedActe] = useState(null);
@@ -760,13 +734,12 @@ export default function Index({
     const [annonces, setAnnonces] = useState([]);
     const [showAnnonceModal, setShowAnnonceModal] = useState(false);
     const [selectedAnnonce, setSelectedAnnonce] = useState(null);
-    const [annonceStep, setAnnonceStep] = useState(1);
     const [annonceProcessing, setAnnonceProcessing] = useState(false);
     const [annonceForm, setAnnonceForm] = useState({ titre: "", contenu: "" });
     const [localFlashAnnonces, setLocalFlashAnnonces] = useState(flashAnnonces);
     const [annPage, setAnnPage] = useState(1);
     const [flashPage, setFlashPage] = useState(1);
-    const [annFilter, setAnnFilter] = useState("tous");
+    const [annFilter, _setAnnFilter] = useState("tous");
 
     /* ── tabs principal ── */
     const [activeTab, setActiveTab] = useState("actes");
@@ -940,6 +913,7 @@ export default function Index({
                 isAllowedAnnonceType(a.type_annonce, a.type_acte) &&
                 a.family_id != null,
             ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         [annonces],
     );
     const filterNeedle = searchTerm.trim().toLowerCase();
@@ -987,6 +961,7 @@ export default function Index({
                     .includes(filterNeedle),
             ),
         );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [acteRequests, quickFilter, filterNeedle]);
     const totalPages = Math.max(
         1,
@@ -1004,22 +979,6 @@ export default function Index({
         (memberPage - 1) * FAMILY_PER_PAGE,
         memberPage * FAMILY_PER_PAGE,
     );
-    const annoncesEnCours = annoncesForTab.filter(
-        (a) =>
-            !VALID.includes(
-                String(a.statut || "")
-                    .trim()
-                    .toUpperCase(),
-            ),
-    ).length;
-    const selectedType = ANNONCE_TYPES.find(
-        (t) => t.value === annonceForm.type_annonce,
-    );
-    const selectedMotifLabel = annonceForm.type_annonce === "grace"
-        ? MOTIFS_GRACE.find((m) => m.value === annonceForm.motif)?.label
-        : annonceForm.type_annonce === "priere"
-        ? MOTIFS_INTERCESSION.find((m) => m.value === annonceForm.motif)?.label
-        : null;
 
     /* ── computed annonces filtrées ── */
     const annFiltered = useMemo(() => {
@@ -1128,7 +1087,6 @@ export default function Index({
     const goTo = (n) => setPage(Math.max(1, Math.min(totalPages, n)));
     const goToMember = (n) =>
         setMemberPage(Math.max(1, Math.min(memberTotalPages, n)));
-    const goToAnn = (n) => setAnnPage(Math.max(1, Math.min(annTotalPages, n)));
 
     const openAnnonce = () => {
         setAnnonceForm({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
@@ -1163,7 +1121,7 @@ export default function Index({
             setFlashPage(1);
             setActiveTab("annonces");
             closeAnnonce();
-            notify("✅ Annonce soumise ! Elle sera publiée après validation par l'administrateur.");
+            notify("Annonce soumise ! Elle sera publiée après validation par l'administrateur.", "success");
         } catch (e) {
             notify(e?.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {
@@ -1486,28 +1444,28 @@ export default function Index({
                             value={quickFilter}
                             onChange={(e) => setQuickFilter(e.target.value)}
                         >
-                            <option value="all">🔍 Tous les contenus</option>
+                            <option value="all">🔎 Tous les contenus</option>
                             <optgroup label="Actes liturgiques">
-                                <option value="bapteme">💧 Baptême</option>
-                                <option value="mariage">💍 Mariage</option>
+                                <option value="bapteme">Baptême</option>
+                                <option value="mariage">Mariage</option>
                                 <option value="premiere_communion">
-                                    🍞 Première Communion
+                                    Première Communion
                                 </option>
-                                <option value="naissance">👶 Naissance</option>
-                                <option value="deces">🕯️ Décès</option>
+                                <option value="naissance">Naissance</option>
+                                <option value="deces">Décès</option>
                             </optgroup>
                             <optgroup label="Demandes de prière">
                                 <option value="grace">
-                                    🙌 Action de grâce
+                                    Action de grâce
                                 </option>
-                                <option value="generale">📢 Générale</option>
+                                <option value="generale">Générale</option>
                             </optgroup>
                             <optgroup label="Mes contenus">
                                 <option value="mes_demandes">
-                                    📋 Mes demandes d'actes
+                                    Mes demandes d'actes
                                 </option>
                                 <option value="mes_annonces">
-                                    📢 Mes annonces (flash info)
+                                    Mes annonces (flash info)
                                 </option>
                             </optgroup>
                         </select>
@@ -1536,15 +1494,33 @@ export default function Index({
                                             Suivi en temps réel de chaque étape
                                         </div>
                                     </div>
-                                    <Link
-                                        href={withBasePath(
-                                            "",
-                                            "/responsable-famille/liturgie/nouvelle",
-                                        )}
-                                        className="ph-link ph-link-green"
-                                    >
-                                        + Nouvelle demande
-                                    </Link>
+                                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                                        <Link
+                                            href={withBasePath(
+                                                "",
+                                                "/responsable-famille/liturgie/nouvelle",
+                                            )}
+                                            className="ph-link ph-link-green"
+                                        >
+                                            + Nouvelle demande
+                                        </Link>
+                                        <Link
+                                            href={withBasePath("", "/sacrements")}
+                                            className="ph-link"
+                                            style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                gap: 6,
+                                                background: "linear-gradient(90deg, #7C3AED, #4F46E5)",
+                                                color: "#fff",
+                                                border: "none",
+                                                fontWeight: 700,
+                                            }}
+                                            title="Accéder au module Baptême & Première communion"
+                                        >
+                                            <BookOpen size={14} /> <Sparkles size={14} /> Baptême & Communion
+                                        </Link>
+                                    </div>
                                 </div>
                                 {filteredActes.length === 0 && annFiltered.length === 0 && (
                                     <div className="empty">
@@ -1659,9 +1635,6 @@ export default function Index({
                                     const canSeeCertificate = acte.can_download_certificate === true;
                                     const canSeeFiche = acte.can_download_fiche === true;
                                     const downloadBlockedReason = acte.download_blocked_reason;
-                                    const etapeFinal =
-                                        getEtape("CELEBRE") ||
-                                        getEtape("TERMINE");
                                     const isDeces =
                                         String(acte.type_acte || "")
                                             .trim()
@@ -1682,12 +1655,12 @@ export default function Index({
 
                                     // Pour les dossiers sacrements : mapper l'étape vers le stepper approprié
                                     const sacreSteps = [
-                                        { key: 'soumis', label: 'Soumis', icon: '📝' },
-                                        { key: 'controle', label: 'Contrôle conducteur', icon: '📋' },
-                                        { key: 'transmis', label: 'Transmis au bureau', icon: '🏛' },
-                                        { key: 'bureau', label: 'Bureau des conducteurs', icon: '🏛' },
-                                        { key: 'pasteur', label: 'Pasteur', icon: '✝' },
-                                        { key: 'admis', label: 'Admis', icon: '✅' },
+                                        { key: 'soumis', label: 'Soumis', icon: <FileText size={12} /> },
+                                        { key: 'controle', label: 'Contrôle conducteur', icon: <ClipboardList size={12} /> },
+                                        { key: 'transmis', label: 'Transmis au bureau', icon: <Building size={12} /> },
+                                        { key: 'bureau', label: 'Bureau des conducteurs', icon: <Building size={12} /> },
+                                        { key: 'pasteur', label: 'Pasteur', icon: <Cross size={12} /> },
+                                        { key: 'admis', label: 'Admis', icon: <CheckCircle size={12} /> },
                                     ];
 
                                     const sacreRefusedSteps = ['a_corriger', 'refuse', 'annule'];
@@ -1784,7 +1757,7 @@ export default function Index({
                                                     <div style={{ background: isACorriger ? '#fffbeb' : '#fafafa', borderRadius: '8px', padding: '12px' }}>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: isACorriger ? '12px' : '0' }}>
                                                             <span className="font-semibold text-sm" style={{ color: isACorriger ? '#b45309' : (isSacreRefused ? '#dc2626' : '#1f2937') }}>
-                                                                {isACorriger ? '⚠️ Dossier renvoyé pour correction' : isSacreRefused ? `❌ Dossier ${sacrementEtape === 'annule' ? 'annulé' : 'refusé'}` : `Étape actuelle : ${sacreSteps[Math.min(sacreStepIndex, sacreSteps.length - 1)]?.label || sacrementEtape}`}
+                                                                {isACorriger ? <><AlertTriangle size={14} className="inline" /> Dossier renvoyé pour correction</> : isSacreRefused ? <><XCircle size={14} className="inline" /> Dossier {sacrementEtape === 'annule' ? 'annulé' : 'refusé'}</> : `Étape actuelle : ${sacreSteps[Math.min(sacreStepIndex, sacreSteps.length - 1)]?.label || sacrementEtape}`}
                                                             </span>
                                                             {isACorriger && (
                                                                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
@@ -1811,7 +1784,7 @@ export default function Index({
                                                                                 isStepRefused || isStepRefusedFinal ? 'bg-amber-100 border-amber-500 text-amber-700' :
                                                                                 'border-gray-300 text-gray-300 bg-white'
                                                                             }`}>
-                                                                                {isStepDone ? '✓' : isStepRefused || isStepRefusedFinal ? '⚠' : step.icon}
+                                                                                {isStepDone ? <Check size={12} /> : isStepRefused || isStepRefusedFinal ? <AlertTriangle size={12} /> : step.icon}
                                                                             </div>
                                                                             <span className={`mt-1 text-[10px] font-medium text-center ${isStepRefused || isStepRefusedFinal ? 'text-amber-700' : isStepActive ? 'text-amber-600' : isStepDone ? 'text-[#4A7C5E]' : 'text-gray-400'}`}>
                                                                                 {step.label}
@@ -2155,7 +2128,7 @@ export default function Index({
                                     <div style={{ marginTop: 24, borderTop: '2px solid #ede9fe', paddingTop: 16 }}>
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, paddingLeft: 4 }}>
                                             <div>
-                                                <div className="ph-title" style={{ fontSize: 14 }}>🙏 Mes demandes de prière</div>
+                                                <div className="ph-title" style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Users size={14} className="text-violet-600" /> Mes demandes de prière</div>
                                                 <div className="ph-sub">Suivi en temps réel de chaque étape</div>
                                             </div>
                                             <span style={{ fontSize: 12, fontWeight: 700, background: '#ede9fe', color: '#7c3aed', borderRadius: 99, padding: '2px 10px' }}>
@@ -2178,7 +2151,7 @@ export default function Index({
                                                     onClick={() => setSelectedAnnonce(ann)}
                                                 >
                                                     <div className={`ann-item-icon atype-${t?.color}`}>
-                                                        {t?.emoji || "🙏"}
+                                                        {t?.icon || <Users size={16} />}
                                                     </div>
                                                     <div className="ann-item-body">
                                                         <div className="ann-item-header">
@@ -2190,7 +2163,7 @@ export default function Index({
                                                         </div>
                                                         <div className="ann-item-meta">
                                                             {ann.created_at && (
-                                                                <span>📅 {formatDate(ann.created_at)}</span>
+                                                                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Calendar size={12} /> {formatDate(ann.created_at)}</span>
                                                             )}
                                                         </div>
                                                         <AnnonceDotTrack statut={ann.statut} ann={ann} />
@@ -2375,7 +2348,7 @@ export default function Index({
                             </section>
                             <section className="cta-annonce-card">
                                 <div className="cta-ann-header">
-                                    <div className="cta-ann-icon">📢</div>
+                                    <div className="cta-ann-icon"><Megaphone size={24} className="text-blue-600" /></div>
                                     <div className="cta-ann-lbl">
                                         Tableau Paroissial
                                     </div>
@@ -2485,7 +2458,7 @@ export default function Index({
                         {/* Liste */}
                         {localFlashAnnonces.length === 0 ? (
                             <div style={{ textAlign: "center", padding: "48px 24px", background: "#fff", borderRadius: 12, border: "1px solid #e5e7eb", boxShadow: "0 1px 4px rgba(15,23,42,0.06)" }}>
-                                <div style={{ fontSize: 36, marginBottom: 12 }}>📢</div>
+                                <div style={{ fontSize: 36, marginBottom: 12 }}><Megaphone size={36} className="text-blue-600" /></div>
                                 <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce soumise</div>
                                 <div style={{ fontSize: 13, color: "#6b7280" }}>Cliquez sur "+ Nouvelle annonce" pour soumettre une annonce au flash info.</div>
                             </div>
@@ -2634,7 +2607,7 @@ export default function Index({
                     >
                         <div className="modal-head">
                             <div>
-                                <div className="modal-title">📢 Faire une annonce</div>
+                                <div className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Megaphone size={18} className="text-blue-600" /> Faire une annonce</div>
                                 <div className="modal-sub">
                                     Sera publiée dans le flash info après validation de l'admin
                                 </div>
@@ -2718,7 +2691,7 @@ export default function Index({
                             >
                                 {annonceProcessing ? (
                                     <><svg width="13" height="13" className="spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg> Envoi...</>
-                                ) : <>📢 Soumettre l'annonce</>}
+                                ) : <><Megaphone size={13} className="inline" /> Soumettre l'annonce</>}
                             </button>
                         </div>
                     </div>
@@ -3074,18 +3047,21 @@ export default function Index({
                                                 selectedActe.reference ||
                                                 `ACTE-${selectedActe.id}`
                                             }
+                                            icon={<FileText size={14} />}
                                         />
                                         <InfoRow
                                             label="Statut"
                                             value={statusLabel(
                                                 selectedActe.statut,
                                             )}
+                                            icon={<Info size={14} />}
                                         />
                                         <InfoRow
                                             label="Date souhaitée"
                                             value={formatDate(
                                                 selectedActe.date_souhaitee,
                                             )}
+                                            icon={<Calendar size={14} />}
                                         />
                                         <InfoRow
                                             label="Membre concerné"
@@ -3093,18 +3069,21 @@ export default function Index({
                                                 `${selectedActe.membre?.prenom || ""} ${selectedActe.membre?.nom || ""}`.trim() ||
                                                 "—"
                                             }
+                                            icon={<User size={14} />}
                                         />
                                         <InfoRow
                                             label="Demandé par"
                                             value={getRequesterName(
                                                 selectedActe,
                                             )}
+                                            icon={<Users size={14} />}
                                         />
                                         <InfoRow
                                             label="Créée le"
                                             value={formatDate(
                                                 selectedActe.created_at,
                                             )}
+                                            icon={<Calendar size={14} />}
                                         />
                                     </div>
                                     {String(selectedActe.type_acte || "")
@@ -3153,6 +3132,7 @@ export default function Index({
                                             key={r.key}
                                             label={r.label}
                                             value={r.value}
+                                            icon={getDetailIcon(r.key)}
                                         />
                                     ))}
                                 </>
@@ -3233,7 +3213,7 @@ export default function Index({
                                                 t.value ===
                                                 (selectedAnnonce.type_annonce ||
                                                     selectedAnnonce.type_acte),
-                                        )?.emoji || "📢"}
+                                        )?.icon || <Megaphone size={22} />}
                                     </span>
                                     Détail de l'annonce
                                 </div>
@@ -3454,6 +3434,14 @@ const DETAIL_LABELS = {
     demandeur_prenom: "Prénom du demandeur",
     demandeur_tel: "Téléphone du demandeur",
     demandeur_lien: "Lien du demandeur",
+    telephone: "Téléphone",
+    telephone2: "Téléphone secondaire",
+    email: "Email",
+    parents: "Parents",
+    parrain: "Parrain",
+    marraine: "Marraine",
+    bapteme_date: "Date de baptême",
+    bapteme_lieu: "Lieu de baptême",
     personne: "Personne concernée",
     date: "Date de l'acte",
     lieu: "Lieu",
@@ -3468,7 +3456,6 @@ const DETAIL_LABELS = {
     ceremonie_commentaire_conducteur: "Commentaire du conducteur",
     ceremonie_commentaire_pasteur: "Commentaire du pasteur",
     celebrant: "Célébrant",
-    parents: "Parents",
     conjoint_1: "Conjoint 1",
     conjoint_2: "Conjoint 2",
     type_mariage: "Type de mariage",

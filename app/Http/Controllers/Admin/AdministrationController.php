@@ -13,6 +13,7 @@ use App\Models\Classe;
 use App\Models\ClassTransferRequest;
 use App\Services\TransferWorkflowService;
 use App\Helpers\PhotoHelper;
+use App\Models\Ville;
 
 use App\Models\Fonction; // <--- MODÈLE FONCTIONS CONSERVÉ
 use App\Models\User;
@@ -402,6 +403,22 @@ class AdministrationController extends Controller
             'nom' => 'Toutes les fonctions',
         ]);
 
+        $availableVilles = Ville::orderBy('nom')
+            ->get(['id', 'nom'])
+            ->map(function ($v) {
+                return [
+                    'id' => $v->id,
+                    'value' => $v->id,
+                    'label' => $v->nom,
+                    'nom' => $v->nom,
+                ];
+            })->prepend([
+                'id' => null,
+                'value' => null,
+                'label' => 'Toutes les villes',
+                'nom' => 'Toutes les villes',
+            ]);
+
         // ═══════════════════════════════════════════════════════════════
         // ÉTAPE 9: CRÉER LES FAMILLES FORMATÉES
         // ═══════════════════════════════════════════════════════════════
@@ -476,6 +493,7 @@ class AdministrationController extends Controller
             'membres' => $membersFormatted,
             'availableClasses' => $availableClasses,
             'availableFonctions' => $availableFonctions,
+            'availableVilles' => $availableVilles,
             'total_users_count' => $totalUsersCount,  // ✅ Total global des personnes
             'carteVirtuelleTheme' => \App\Models\SiteSetting::get(
                 \App\Http\Controllers\Admin\SiteSettingController::CARTE_THEME_KEY,
@@ -690,16 +708,12 @@ class AdministrationController extends Controller
             return back()->with('error', 'Seul un conducteur peut être désigné président des conducteurs.');
         }
 
-        $fonction = Fonction::firstOrCreate(
-            ['nom' => 'Président des conducteurs'],
-            ['description' => 'Préside le bureau des conducteurs']
-        );
-
-        User::where('fonction_id', $fonction->id)
+        // Retirer le titre de président des conducteurs aux autres conducteurs
+        User::where('is_president_conducteurs', true)
             ->where('id', '!=', $user->id)
-            ->update(['fonction_id' => null]);
+            ->update(['is_president_conducteurs' => false]);
 
-        $user->fonction_id = $fonction->id;
+        $user->is_president_conducteurs = true;
         $user->save();
 
         return back()->with('success', 'Président des conducteurs désigné avec succès.');
@@ -709,10 +723,8 @@ class AdministrationController extends Controller
     {
         $user = User::findOrFail($id);
 
-        $fonction = Fonction::where('nom', 'Président des conducteurs')->first();
-
-        if ($fonction && $user->fonction_id === $fonction->id) {
-            $user->fonction_id = null;
+        if ($user->is_president_conducteurs) {
+            $user->is_president_conducteurs = false;
             $user->save();
         }
 

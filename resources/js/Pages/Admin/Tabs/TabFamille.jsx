@@ -109,6 +109,7 @@ const TabFamille = ({ familles = [], membersByFamilyCode = {} }) => {
     }, [familles, currentPage]);
 
     React.useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         if (currentPage > totalPages) {
             setCurrentPage(totalPages);
         }

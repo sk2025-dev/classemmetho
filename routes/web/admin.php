@@ -79,6 +79,8 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
         ->name('admin.liturgie.campagne_sacrements.fermer');
     Route::post('/admin/liturgie/campagne-sacrements/{campagne}/reouvrir', [\App\Http\Controllers\Admin\CampagneSacrementController::class, 'reouvrir'])
         ->name('admin.liturgie.campagne_sacrements.reouvrir');
+    Route::post('/admin/liturgie/campagne-sacrements/{campagne}/archiver', [\App\Http\Controllers\Admin\CampagneSacrementController::class, 'archiver'])
+        ->name('admin.liturgie.campagne_sacrements.archiver');
 
     // Module Trésorerie (Admin)
     Route::get('/admin/tresorerie', [\App\Http\Controllers\Admin\TresorerieController::class, 'index'])

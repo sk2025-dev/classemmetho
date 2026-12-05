@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class InscriptionRequest extends FormRequest
 {
@@ -23,7 +24,7 @@ class InscriptionRequest extends FormRequest
             'password' => ['nullable', 'string', 'min:8'],
             'telephone' => ['required_if:type,famille', 'string', 'max:50'],
             'date_naissance' => ['required_if:type,famille', 'date', 'before_or_equal:today'],
-            'genre' => ['required_if:type,famille', 'string', 'max:20'],
+            'genre' => ['required_if:type,famille', 'in:M,F'],
             'profession' => ['required_if:type,famille', 'string', 'max:255'],
             'statutMarital' => ['required_if:type,famille', 'string', 'max:50'],
 
@@ -42,6 +43,7 @@ class InscriptionRequest extends FormRequest
             'membres' => ['nullable', 'array'],
             'membres.*.nom' => ['required_with:membres', 'string', 'max:255'],
             'membres.*.prenom' => ['required_with:membres', 'string', 'max:255'],
+            'membres.*.genre' => ['required_with:membres', 'in:M,F'],
             'membres.*.relation' => ['required_with:membres', 'string', 'max:100'],
 
             'consentement' => ['required_if:type,famille', 'accepted'],
@@ -66,13 +68,75 @@ class InscriptionRequest extends FormRequest
             'telephone.required_if' => 'Le téléphone du responsable est requis.',
             'date_naissance.required_if' => 'La date de naissance est requise.',
             'genre.required_if' => 'Le genre est requis.',
+            'genre.in' => 'Le genre doit être M ou F.',
             'profession.required_if' => 'La profession est requise.',
             'statutMarital.required_if' => 'Le statut marital est requis.',
 
             // Membres
             'membres.*.nom.required_with' => 'Le nom du membre est requis.',
             'membres.*.prenom.required_with' => 'Le prénom du membre est requis.',
+            'membres.*.genre.required_with' => 'Le genre du membre est requis.',
+            'membres.*.genre.in' => 'Le genre du membre doit être M ou F.',
             'membres.*.relation.required_with' => 'La relation / lien filial est requise pour chaque membre.',
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function ($validator) {
+            // Validation responsable: genre <-> relation
+            $genre = $this->input('genre');
+            $relation = $this->input('relation');
+
+            if ($genre && $relation && !$this->isRelationCompatibleWithGender($relation, $genre)) {
+                $validator->errors()->add('relation', "La relation « {$relation} » n'est pas compatible avec le genre « {$genre} ».");
+            }
+
+            // Validation membres: genre <-> relation
+            $membres = $this->input('membres', []);
+            foreach ($membres as $index => $membre) {
+                $mGenre = $membre['genre'] ?? null;
+                $mRelation = $membre['relation'] ?? null;
+
+                if ($mGenre && $mRelation && !$this->isRelationCompatibleWithGender($mRelation, $mGenre)) {
+                    $validator->errors()->add("membres.{$index}.relation", "La relation « {$mRelation} » n'est pas compatible avec le genre « {$mGenre} ».");
+                }
+            }
+        });
+    }
+
+    private function isRelationCompatibleWithGender(string $relation, string $gender): bool
+    {
+        $relationsByGender = [
+            'M' => [
+                'Père', 'Grand-père', 'Fils', 'Frère', 'Oncle', 'Cousin',
+                'Époux', 'Beau-père', 'Beau-fils', 'Tuteur', 'Neveu',
+                'Demi-frère', 'Petit-fils', 'Arrière-grand-père', 'Beau-frère',
+                'Gendre', 'Parrain', 'Responsable', 'Chef de famille'
+            ],
+            'F' => [
+                'Mère', 'Grand-mère', 'Fille', 'Sœur', 'Tante', 'Cousine',
+                'Épouse', 'Belle-mère', 'Belle-fille', 'Tutrice', 'Nièce',
+                'Demi-sœur', 'Petite-fille', 'Arrière-grand-mère', 'Belle-sœur',
+                'Marraine'
+            ],
+            'both' => [
+                'Ami de la famille', 'Conjoint(e)', 'Autre'
+            ],
+        ];
+
+        $maleRelations = $relationsByGender['M'];
+        $femaleRelations = $relationsByGender['F'];
+        $neutralRelations = $relationsByGender['both'];
+
+        if ($gender === 'M') {
+            return in_array($relation, $maleRelations) || in_array($relation, $neutralRelations);
+        }
+
+        if ($gender === 'F') {
+            return in_array($relation, $femaleRelations) || in_array($relation, $neutralRelations);
+        }
+
+        return true;
     }
 }

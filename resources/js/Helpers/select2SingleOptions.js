@@ -1,6 +1,6 @@
 export const GENDER_OPTIONS = [
     { value: "M", label: "Masculin" },
-    { value: "F", label: "Feminin" },
+    { value: "F", label: "Féminin" },
 ];
 
 export const EMPLOYMENT_STATUS_OPTIONS = [

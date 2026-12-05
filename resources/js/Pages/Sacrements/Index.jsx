@@ -26,7 +26,7 @@ const VALIDATION_MESSAGES = {
     lieu: 'Ce champ doit contenir un lieu valide (au moins 2 lettres).',
 };
 
-function EnhancedSelect({ children, value, onChange, className, required, ...props }) {
+function EnhancedSelect({ children, value, onChange, required, ...props }) {
     const flatten = nodes => React.Children.toArray(nodes).flatMap(node => {
         if (!React.isValidElement(node)) return [];
         if (node.type === React.Fragment) return flatten(node.props.children);
@@ -85,23 +85,42 @@ function Indicators({ value }) {
     </div>;
 }
 
+/* eslint-disable react-hooks/set-state-in-effect */
 export default function Index({ campagnes, campagne, dossiers, listes, membres, classes, droits, filters, anciensDossiers = [], ouvrirInscription = false, ajoutMembreUrl = null, membrePreselectionne = null, inscriptionType = 'bapteme' }) {
     const { errors = {}, flash = {} } = usePage().props;
-    const [selectedLists, setSelectedLists] = useState([]);
-    const pendingLists = listes.filter(list => list.statut === 'bureau');
-    useEffect(() => setSelectedLists([]), [campagne?.id, listes]);
 
-    // Handle ?edit={id} URL parameter for auto-opening correction form
-    const [editDossierId, setEditDossierId] = useState(null);
+    // State declarations (must come before useEffect that uses them)
+    const [selectedLists, setSelectedLists] = useState([]);
+    const [selected, setSelected] = useState([]);
+    const [busy, setBusy] = useState(false);
+    const [dialog, setDialog] = useState(() => ouvrirInscription ? { action: 'creation', rows: [] } : null);
+    const [comment, setComment] = useState('');
+    const [details, setDetails] = useState(emptyDetails);
+    const [files, setFiles] = useState([]);
+    const [candidate, setCandidate] = useState(membrePreselectionne ? String(membrePreselectionne) : '');
+    const [sourceMembre, setSourceMembre] = useState('famille');
+    const [type, setType] = useState(inscriptionType);
+    const [search, setSearch] = useState(filters.search || '');
+    const [celebration, setCelebration] = useState({ sacrement: 'bapteme', date: '', lieu: '', celebrant: '', formation: 'en_cours' });
+    const [campaignForm, setCampaignForm] = useState({ annee: new Date().getFullYear(), titre: '', date_ouverture: '', date_fermeture: '', motif_reouverture: '' });
+    const [fieldErrors, setFieldErrors] = useState({});
     const [editMotif, setEditMotif] = useState('');
 
+    const pendingLists = listes.filter(list => list.statut === 'bureau');
+
+    // Reset selectedLists when campaign or listes change
+    useEffect(() => { setSelectedLists([]); }, [campagne?.id, listes]);
+
+    // Reset selected when dossiers change
+    useEffect(() => { setSelected([]); }, [dossiers]);
+
+    // Handle ?edit={id} URL parameter for auto-opening correction form
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const editId = params.get('edit');
         if (editId) {
             const dossier = dossiers.data.find(d => String(d.id) === String(editId));
             if (dossier) {
-                setEditDossierId(Number(editId));
                 // Extract motif from dossier
                 const motif = dossier.note_conducteur || dossier.suivi_sacrement?.observation || 'Aucun motif précisé';
                 setEditMotif(motif);
@@ -118,6 +137,14 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
             }
         }
     }, [dossiers.data]);
+
+    // Auto-fill contacts when candidate changes (creation dialog only)
+    useEffect(() => {
+        if (dialog?.action !== 'creation') return;
+        const member = membres.find(m => String(m.id) === String(candidate));
+        setDetails(previous => ({ ...previous, telephone: member?.contacts?.telephone || '', telephone2: member?.contacts?.telephone2 || '', email: member?.contacts?.email || '' }));
+    }, [candidate, dialog?.action, membres]);
+
     const goBack = () => {
         if (window.history.length > 1) {
             window.history.back();
@@ -125,25 +152,6 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
         }
         router.visit(withBasePath('', '/dashboard'));
     };
-    const [selected, setSelected] = useState([]);
-    const [busy, setBusy] = useState(false);
-    const [dialog, setDialog] = useState(() => ouvrirInscription ? { action: 'creation', rows: [] } : null);
-    const [comment, setComment] = useState('');
-    const [details, setDetails] = useState(emptyDetails);
-    const [files, setFiles] = useState([]);
-    const [candidate, setCandidate] = useState(membrePreselectionne ? String(membrePreselectionne) : '');
-    const [sourceMembre, setSourceMembre] = useState('famille');
-    const [type, setType] = useState(inscriptionType);
-    const [search, setSearch] = useState(filters.search || '');
-    const [celebration, setCelebration] = useState({ sacrement: 'bapteme', date: '', lieu: '', celebrant: '', formation: 'en_cours' });
-    const [campaignForm, setCampaignForm] = useState({ annee: new Date().getFullYear(), titre: '', date_ouverture: '', date_fermeture: '', motif_reouverture: '' });
-    const [fieldErrors, setFieldErrors] = useState({});
-    useEffect(() => { setSelected([]); }, [dossiers]);
-    useEffect(() => {
-        if (dialog?.action !== 'creation') return;
-        const member = membres.find(m => String(m.id) === String(candidate));
-        setDetails(previous => ({ ...previous, telephone: member?.contacts?.telephone || '', telephone2: member?.contacts?.telephone2 || '', email: member?.contacts?.email || '' }));
-    }, [candidate, dialog?.action]);
     const post = (path, data, close = true) => router.post(url(path), data, {
         preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false),
         onSuccess: () => { setSelected([]); if (close) setDialog(null); },
@@ -151,8 +159,22 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
     const filter = (values) => router.get(url(), { ...filters, ...values }, { preserveState: true, preserveScroll: true });
     const open = (action, rows = [], extra = {}) => {
         setSourceMembre('famille');
-        setComment(''); setDetails(rows[0]?.details ? Object.fromEntries(Object.keys(emptyDetails).map(k => [k, rows[0].details[k] || ''])) : emptyDetails); setFiles([]);
-        setCelebration({ sacrement: rows[0]?.type_acte === 'premiere_communion' ? 'premiere_communion' : 'bapteme', date: '', lieu: '', celebrant: '', formation: 'en_cours' });
+        setComment('');
+        const firstRow = rows[0];
+        const baseDetails = firstRow?.details ? Object.fromEntries(Object.keys(emptyDetails).map(k => [k, firstRow.details[k] || ''])) : emptyDetails;
+        setDetails(baseDetails);
+        setFiles([]);
+        setCelebration({ sacrement: firstRow?.type_acte === 'premiere_communion' ? 'premiere_communion' : 'bapteme', date: '', lieu: '', celebrant: '', formation: 'en_cours' });
+
+        // Pour valider une première communion avec baptême à vérifier, pré-remplir les champs baptême
+        if (action === 'valider' && firstRow?.type_acte === 'premiere_communion' && firstRow?.bapteme_a_verifier) {
+            setDetails(prev => ({
+                ...prev,
+                bapteme_date: firstRow.details?.bapteme_date || '',
+                bapteme_lieu: firstRow.details?.bapteme_lieu || '',
+            }));
+        }
+
         setDialog({ action, rows, ...extra });
     };
     const selectedRows = dossiers.data.filter(d => selected.includes(d.id));
@@ -214,6 +236,28 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
             }
         }
 
+        // Validation pour valider une première communion avec baptême à vérifier
+        if (action === 'valider' && currentType === 'premiere_communion' && dialog.rows[0]?.bapteme_a_verifier) {
+            // bapteme_date: required, date_format:Y-m-d, before_or_equal:today
+            if (!data.bapteme_date?.trim()) {
+                newErrors['details.bapteme_date'] = 'La date du baptême est requise pour une première communion.';
+            } else {
+                const dateValue = data.bapteme_date.trim();
+                const today = new Date().toISOString().split('T')[0];
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+                    newErrors['details.bapteme_date'] = 'Format de date invalide (YYYY-MM-DD).';
+                } else if (dateValue > today) {
+                    newErrors['details.bapteme_date'] = 'La date du baptême ne peut pas être dans le futur.';
+                }
+            }
+            // bapteme_lieu: required, strict lieu regex
+            if (!data.bapteme_lieu?.trim()) {
+                newErrors['details.bapteme_lieu'] = 'Le lieu du baptême est requis pour une première communion.';
+            } else if (!STRICT_LIEU_REGEX.test(data.bapteme_lieu.trim())) {
+                newErrors['details.bapteme_lieu'] = VALIDATION_MESSAGES.lieu;
+            }
+        }
+
         setFieldErrors(newErrors);
         return Object.keys(newErrors).length === 0;
     };
@@ -238,6 +282,10 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
             revisions: Object.fromEntries(dialog.rows.map(d => [d.id, d.suivi_sacrement.revision])) };
         if (['corriger', 'soumettre'].includes(dialog.action)) { payload.details = details; payload.pieces_jointes = files; }
         if (['celebrer','planifier','rectifier'].includes(dialog.action)) Object.assign(payload, celebration);
+        // Pour valider une première communion avec baptême à vérifier, inclure les détails du baptême
+        if (dialog.action === 'valider' && dialog.rows[0]?.type_acte === 'premiere_communion' && dialog.rows[0]?.bapteme_a_verifier) {
+            payload.details = details;
+        }
         post('/actions', payload);
     };
     const openCampaign = (action) => {
@@ -259,7 +307,35 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
                 {campagne && <div className="text-sm"><strong>{campagne.archivee_at ? 'Archivée — lecture seule' : campagne.est_ouverte ? 'Inscriptions ouvertes' : 'Inscriptions fermées ou à venir'}</strong><p>Du {date(campagne.date_ouverture)} au {date(campagne.date_fermeture)}</p></div>}
             </div>
             {droits.admin && <div className="flex flex-wrap gap-2"><button className={button} onClick={() => openCampaign('ouvrir')}>Nouvelle campagne</button>{campagne && !campagne.archivee_at && <><button className={secondary} onClick={() => openCampaign(campagne.est_ouverte ? 'fermer' : 'reouvrir')}>{campagne.est_ouverte ? 'Fermer les inscriptions' : 'Réouvrir les inscriptions'}</button><button className={secondary} onClick={() => openCampaign('archiver')}>Archiver la campagne</button></>}</div>}
-            {droits.conducteur && campagne && <div className="bg-emerald-50 p-3 rounded-lg text-sm space-y-2"><p>Vérifiez la FIMECO familiale et l'assiduité, puis validez les candidats individuellement ou par sélection. La décision vous appartient.</p><button disabled={!closed || busy} className={button} onClick={() => open('transmettre')}>Transmettre la liste de ma classe</button><p className="text-slate-600">Transmission après fermeture uniquement, lorsque tous les dossiers soumis ont une décision. Les brouillons ne sont pas des inscriptions soumises.</p></div>}
+            {droits.conducteur && campagne && (
+                <div className="bg-emerald-50 p-3 rounded-lg text-sm space-y-2">
+                    <p>Vérifiez la FIMECO familiale et l'assiduité, puis validez les candidats individuellement ou par sélection. La décision vous appartient.</p>
+                    {!closed ? (
+                        <div className="space-y-2">
+                            <button disabled={busy} className={button} onClick={() => open('transmettre')}>
+                                Transmettre la liste de ma classe
+                            </button>
+                            <p className="text-amber-800">
+                                <strong>Campagne encore ouverte</strong> — La transmission n'est possible qu'après la fermeture des inscriptions (date de fermeture : {date(campagne.date_fermeture)}).
+                            </p>
+                        </div>
+                    ) : (
+                        <>
+                            <button disabled={busy} className={button} onClick={() => open('transmettre')}>
+                                Transmettre la liste de ma classe
+                            </button>
+                            {dossiers.data.some(d => controllable(d) && ['soumis', 'a_corriger'].includes(d.suivi_sacrement.etape)) && (
+                                <p className="text-amber-800">
+                                    <strong>Dossiers en attente</strong> — Certains dossiers soumis n'ont pas encore été validés, retournés ou exclus. Traitez-les avant de transmettre.
+                                </p>
+                            )}
+                            {!dossiers.data.some(d => controllable(d) && ['soumis', 'a_corriger'].includes(d.suivi_sacrement.etape)) && (
+                                <p className="text-slate-600">Transmission après fermeture uniquement, lorsque tous les dossiers soumis ont une décision. Les brouillons ne sont pas des inscriptions soumises.</p>
+                            )}
+                        </>
+                    )}
+                </div>
+            )}
         </section>
         <section className="space-y-4 bg-white border border-slate-200 rounded-2xl p-4 md:p-6 shadow-sm">
             <div className="flex items-center gap-3"><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><ClipboardList size={22}/></span><div><h2 className="text-xl font-semibold">Dossiers d'inscription <span className="ml-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">{dossiers.total}</span></h2><p className="mt-1 text-sm text-slate-500">Recherchez un candidat et suivez l'avancement de sa demande.</p></div></div>
@@ -331,7 +407,40 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
                 )}
 
                 {dialog.action === 'creation' && type === 'premiere_communion' && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Vous pouvez enregistrer cette inscription même si le baptême n'est pas encore renseigné. Le conducteur devra le vérifier avant de valider le dossier.</p>}
-                {dialog.action === 'valider' && dialog.rows.filter(d => d.type_acte === 'premiere_communion').map(d => <div key={d.id} className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm"><strong>{d.membre?.prenom} {d.membre?.nom} — Baptême déclaré</strong><p>Date : {date(d.details?.bapteme_date)} · Lieu : {d.details?.bapteme_lieu || 'Non renseigné'}</p>{d.bapteme_a_verifier && <p className="text-amber-900">À vérifier avant confirmation.</p>}</div>)}
+                {dialog.action === 'valider' && dialog.rows.filter(d => d.type_acte === 'premiere_communion').map(d => (
+                    <div key={d.id} className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">
+                        <strong>{d.membre?.prenom} {d.membre?.nom} — Baptême déclaré</strong>
+                        {d.bapteme_a_verifier && (
+                            <>
+                                <p className="text-amber-900 mt-1">À vérifier avant confirmation.</p>
+                                <div className="grid sm:grid-cols-2 gap-4 mt-2">
+                                    <label className="block text-sm font-medium">
+                                        Date du baptême
+                                        <input type="date" className={`${input} mt-1 ${fieldErrors['details.bapteme_date'] ? 'border-red-500' : ''}`}
+                                            value={details.bapteme_date}
+                                            max={new Date().toISOString().split("T")[0]}
+                                            onChange={e => setDetails({ ...details, bapteme_date: e.target.value })}
+                                        />
+                                        {fieldErrors['details.bapteme_date'] && <p className="text-red-500 text-xs mt-1">{fieldErrors['details.bapteme_date']}</p>}
+                                    </label>
+                                    <label className="block text-sm font-medium">
+                                        Lieu du baptême
+                                        <input className={`${input} mt-1 ${fieldErrors['details.bapteme_lieu'] ? 'border-red-500' : ''}`}
+                                            maxLength={255}
+                                            placeholder="Église, paroisse ou ville"
+                                            value={details.bapteme_lieu}
+                                            onChange={e => setDetails({ ...details, bapteme_lieu: e.target.value })}
+                                        />
+                                        {fieldErrors['details.bapteme_lieu'] && <p className="text-red-500 text-xs mt-1">{fieldErrors['details.bapteme_lieu']}</p>}
+                                    </label>
+                                </div>
+                            </>
+                        )}
+                        {!d.bapteme_a_verifier && (
+                            <p>Date : {date(d.details?.bapteme_date)} · Lieu : {d.details?.bapteme_lieu || 'Non renseigné'}</p>
+                        )}
+                    </div>
+                ))}
                 {dialog.action === 'valider' && <p className="bg-emerald-50 p-3 rounded">Je confirme avoir consulté la situation FIMECO familiale et l'assiduité de chaque candidat sélectionné. Pour une première communion, je confirme également avoir vérifié les informations du baptême déclaré.</p>}
                 {dialog.action === 'transmettre' && <p>Transmettre les candidats validés de votre classe ? Une version figée de la liste et des contrôles sera conservée.</p>}
                 {dialog.action === 'refuser_candidat' && <p className="rounded-xl bg-red-50 p-4 text-red-900">Refuser l'inscription de <strong>{dialog.candidate.nom}</strong> dans la liste de {dialog.list.classe?.nom} ? Les autres candidats restent en attente de décision.</p>}

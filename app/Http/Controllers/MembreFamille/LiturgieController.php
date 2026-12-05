@@ -30,7 +30,7 @@ class LiturgieController extends Controller
         $user->load('classe', 'sacrements');
 
         // Actes liturgiques classiques (non sacrements)
-        $actes = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur'])
+        $actes = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
             ->whereNotIn('type_acte', CampagneSacrementService::TYPES_GATED)
             ->where(function ($query) use ($user) {
                 $query->where('created_by', $user->id)
@@ -161,7 +161,7 @@ class LiturgieController extends Controller
         $user = Auth::user();
         $user->load('classe', 'sacrements');
 
-        $actes = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur'])
+        $actes = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
             ->where(function ($query) use ($user) {
                 $query->where('created_by', $user->id)
                     ->orWhere('membre_id', $user->id);
@@ -293,7 +293,7 @@ class LiturgieController extends Controller
     {
         $user    = Auth::user();
         $preview = $request->boolean('preview');
-        $acte    = ActeLiturgique::with(['membre', 'classe', 'conducteur', 'pasteur'])
+        $acte    = ActeLiturgique::with(['membre', 'classe', 'conducteur', 'pasteur', 'createur'])
             ->where(function ($query) use ($user) {
                 $query->where('created_by', $user->id)
                     ->orWhere('membre_id', $user->id);
