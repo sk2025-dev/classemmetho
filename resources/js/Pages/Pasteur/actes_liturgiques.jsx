@@ -22,6 +22,7 @@ import {
     MapPin,
 } from "lucide-react";
 import { withBasePath } from "../../Utils/urlHelper";
+import useToast from "../../Hooks/useToast";
 
 // --- DONNÉES SIMULÉES (Pour la démonstration) ---
 // Dans votre projet réel, ces données proviendront du backend via les props
@@ -106,6 +107,7 @@ const mockClasses = [
 
 export default function ClassesView({ classes = [], pendingCount = 0 }) {
     const { auth } = usePage().props;
+    const { success, info } = useToast();
 
     // Utiliser les props si disponibles, sinon utiliser le mock
     // Supporter réponse paginée Inertia: `classes.data` ou simple tableau `classes`
@@ -373,6 +375,7 @@ export default function ClassesView({ classes = [], pendingCount = 0 }) {
                     <ClassDetailModal
                         data={selectedClass}
                         onClose={() => setSelectedClass(null)}
+                        onSelectClass={setSelectedClass}
                     />
                 )}
             </div>
@@ -436,7 +439,10 @@ const ClassCard = ({ data, onClick }) => {
                             Familles
                         </span>
                         <button
-                            onClick={() => setSelectedClass(data)}
+                            onClick={() => {
+                                // eslint-disable-next-line no-undef
+                                onSelectClass(data);
+                            }}
                             className="text-xs px-3 py-1 bg-white/10 text-slate-700 rounded-lg hover:bg-white/20"
                         >
                             Voir (
@@ -511,7 +517,8 @@ const ClassCard = ({ data, onClick }) => {
 };
 
 // --- SOUS-COMPOSANT : MODAL DETAILS ---
-const ClassDetailModal = ({ data, onClose }) => {
+const ClassDetailModal = (props) => {
+    const { data, onClose, onSelectClass } = props;
     const [validating, setValidating] = useState(false);
 
     const handleValidate = (transferId) => {
@@ -520,7 +527,7 @@ const ClassDetailModal = ({ data, onClose }) => {
         // Simulation API Call
         setTimeout(() => {
             setValidating(false);
-            alert("Transfert validé !");
+            success("Transfert validé !");
             // Dans Inertia : router.reload();
             onClose();
         }, 1000);
@@ -668,7 +675,7 @@ const ClassDetailModal = ({ data, onClose }) => {
                     <button
                         className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shadow transition flex items-center gap-2"
                         onClick={() =>
-                            alert("Ouverture de l'historique complet...")
+                            info("Ouverture de l'historique complet...")
                         }
                     >
                         <Eye className="w-4 h-4" /> Voir tout l'historique

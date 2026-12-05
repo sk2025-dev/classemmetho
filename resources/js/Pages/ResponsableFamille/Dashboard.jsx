@@ -69,6 +69,13 @@ const Icon = ({ name, className }) => {
                 d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75"
             />
         ),
+        transfert: (
+            <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"
+            />
+        ),
         tribu: (
             <path
                 strokeLinecap="round"
@@ -134,6 +141,9 @@ export default function Dashboard({
     prayerBadgeCount = 0,
     isClassTresorier = false,
     isClassPresenceMarker = false,
+    pendingTransfers = 0,
+    secretariatPendingCount = 0,
+    sacrementsACorrigerCount = 0,
 }) {
     const menuItems = [
         {
@@ -143,6 +153,14 @@ export default function Dashboard({
             href: "/responsable-famille/inscriptions",
             color: "text-blue-600",
             bg: "bg-blue-100",
+        },
+        {
+            title: "Transferts",
+            desc: "Sorties et changements de classe",
+            icon: "transfert",
+            href: "/responsable-famille/transferts",
+            color: "text-violet-600",
+            bg: "bg-violet-100",
         },
         ...(auth?.user?.classe?.has_tribus
             ? [
@@ -346,10 +364,13 @@ export default function Dashboard({
                                         </span>
                                     )}
                                 {item.icon === "liturgique" &&
-                                    (validatedActesCount + flashInfoBadgeCount) > 0 && (
-                                        <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold">
-                                            {validatedActesCount + flashInfoBadgeCount}
+                                    ((validatedActesCount + flashInfoBadgeCount) > 0 || sacrementsACorrigerCount > 0) && (
+                                        <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold shadow animate-pulse">
+                                            {(validatedActesCount + flashInfoBadgeCount + sacrementsACorrigerCount) > 99 ? "99+" : (validatedActesCount + flashInfoBadgeCount + sacrementsACorrigerCount)}
                                         </span>
+                                    )}
+                                {item.icon === "liturgique" && sacrementsACorrigerCount > 0 && (
+                                        <NotificationBadge count={sacrementsACorrigerCount} />
                                     )}
                                 {item.icon === "sondage" &&
                                     surveyBadgeCount > 0 && (
@@ -362,6 +383,17 @@ export default function Dashboard({
                                         <NotificationBadge
                                             count={prayerBadgeCount}
                                         />
+                                    )}
+                                {item.icon === "transfert" &&
+                                    pendingTransfers > 0 && (
+                                        <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-violet-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow animate-pulse">
+                                            <span>⇄</span>
+                                            {pendingTransfers > 99 ? "99+" : pendingTransfers}
+                                        </span>
+                                    )}
+                                {item.icon === "secretariat" &&
+                                    secretariatPendingCount > 0 && (
+                                        <NotificationBadge count={secretariatPendingCount} />
                                     )}
                             </div>
                         </Link>

@@ -7,6 +7,7 @@ import {
 } from "../../Hooks/usePersistentState";
 import Select2Fonction from "../../Components/Select2Fonction";
 import Select2Single from "../../Components/Select2Single";
+import useToast from "../../Hooks/useToast";
 import {
     ArrowLeft,
     User,
@@ -128,12 +129,7 @@ const SacrementSection = ({
 
 export default function Profile({ member, family, fonctions, currentFonctionIds = [], forbiddenFonctionIds = [] }) {
     const [loading, setLoading] = useState(false);
-    const [toast, setToast] = useState(null);
-
-    const showToast = (message, type = "success") => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 3500);
-    };
+    const { success, error } = useToast();
     const currentDataRef = useRef(null);
     const initialPhotoUrl = resolveMemberPhotoUrl(member) || null;
 
@@ -254,11 +250,11 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
             {
                 forceFormData: true,
                 onSuccess: () => {
-                    showToast("Profil mis à jour avec succès !");
+                    success("Profil mis à jour avec succès !");
                 },
                 onError: (errors) => {
                     const first = Object.values(errors)[0];
-                    showToast(first || "Une erreur est survenue.", "error");
+                    error(first || "Une erreur est survenue.");
                 },
                 onFinish: () => {
                     setLoading(false);
@@ -276,13 +272,6 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
             }}
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-                {/* Toast */}
-                {toast && (
-                    <div className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-4 rounded-xl shadow-2xl text-white text-sm font-semibold transition-all ${toast.type === "error" ? "bg-red-500" : "bg-green-500"}`}>
-                        {toast.type === "error" ? <X className="w-4 h-4 shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
-                        {toast.message}
-                    </div>
-                )}
 
                 {/* Header */}
                 <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">

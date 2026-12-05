@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "@inertiajs/react";
 import { withBasePath } from "@/Utils/urlHelper";
 import PresenceSelfScan from "@/Components/PresenceSelfScan";
+import useToast from "@/Hooks/useToast";
 
 function countByStatus(records, status) {
     return Object.values(records ?? {}).filter((s) => s === status).length;
@@ -637,6 +638,7 @@ const TABS = [
 ];
 
 export default function RespoFamilleDashboard(props) {
+    const { error } = useToast();
     const famille = props.famille ?? {
         nom: "",
         classe: "",
@@ -902,7 +904,7 @@ export default function RespoFamilleDashboard(props) {
             if (!res.ok) throw new Error("Erreur enregistrement");
             window.location.reload();
         } catch {
-            alert("Impossible d'enregistrer les présences.");
+            error("Impossible d'enregistrer les présences.");
         } finally {
             setSaving(false);
         }

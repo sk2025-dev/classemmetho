@@ -23,8 +23,8 @@ const Navbar = ({ activeSection, isScrolled, basePath }) => {
   const withBase = (path) => withBasePath(basePath, path);
 
   const navLinks = [
-    { name: "Accueil", href: "#home" },
-    { name: "Contact", href: "#contact" },
+    { name: "Accueil", href: "#home", disabled: true },
+    { name: "Contact", href: "#contact", disabled: true },
   ];
 
   return (
@@ -58,14 +58,18 @@ const Navbar = ({ activeSection, isScrolled, basePath }) => {
             {navLinks.map((link) => (
               <a
                 key={link.name}
-                href={link.href}
-                className={`hidden text-sm font-medium transition-colors hover:text-amber-500 ${
-                  activeSection === link.href.replace("#", "")
+                href={link.disabled ? undefined : link.href}
+                className={`hidden text-sm font-medium transition-colors ${
+                  link.disabled
+                    ? "hidden"
+                    : "hover:text-amber-500"
+                } ${activeSection === link.href.replace("#", "")
                     ? "text-amber-500 font-semibold"
                     : isScrolled
                       ? "text-slate-600"
-                      : "text-white/90"
-                }`}
+                      : "text-white/90"}`}
+                aria-disabled={link.disabled ? "true" : "false"}
+                onClick={(e) => link.disabled && e.preventDefault()}
               >
                 {link.name}
               </a>
@@ -99,9 +103,16 @@ const Navbar = ({ activeSection, isScrolled, basePath }) => {
             {navLinks.map((link) => (
               <a
                 key={link.name}
-                href={link.href}
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="text-slate-700 font-medium hover:text-amber-600"
+                href={link.disabled ? undefined : link.href}
+                onClick={(e) => {
+                  if (link.disabled) {
+                    e.preventDefault();
+                    return;
+                  }
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`text-slate-700 font-medium ${link.disabled ? "hidden" : "hover:text-amber-600"}`}
+                aria-disabled={link.disabled ? "true" : "false"}
               >
                 {link.name}
               </a>

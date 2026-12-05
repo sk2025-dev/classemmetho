@@ -3687,6 +3687,10 @@ export default function Programmes() {
   
   const scrollRefs = useRef({});
 
+  // Toast helpers - defined early so they can be used in useCallback functions below
+  const showToast = (message, type = 'success') => setToast({ message, type });
+  const hideToast = () => setToast(null);
+
   const currentMonthEvents = classList.filter(event => {
     const eventDate = new Date(event.start_date);
     return eventDate.getMonth() === calendarMonth.getMonth() && eventDate.getFullYear() === calendarMonth.getFullYear();
@@ -3888,9 +3892,6 @@ export default function Programmes() {
 
   const filteredEvents = getFilteredEventsByActiveDate();
 
-  const showToast = (message, type = 'success') => setToast({ message, type });
-  const hideToast = () => setToast(null);
-  
   const getAllEventDates = () => {
     const dates = [];
     allEvents.forEach(event => {

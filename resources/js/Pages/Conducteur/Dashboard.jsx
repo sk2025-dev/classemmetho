@@ -69,6 +69,13 @@ const Icon = ({ name, className }) => {
                 d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75"
             />
         ),
+        transfert: (
+            <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"
+            />
+        ),
         tribu: (
             <path
                 strokeLinecap="round"
@@ -128,6 +135,7 @@ export default function Dashboard({
     pendingTransfers = 0,
     pendingLiturgieCount = 0,
     pendingBureauConducteursCount = 0,
+    pendingSacrementsCount = 0,
     surveyBadgeCount = 0,
     prayerBadgeCount = 0,
     auth,
@@ -142,6 +150,14 @@ export default function Dashboard({
             href: "/conducteur/inscriptions",
             color: "text-blue-600",
             bg: "bg-blue-100",
+        },
+        {
+            title: "Transferts",
+            desc: "Sorties et changements de classe",
+            icon: "transfert",
+            href: "/conducteur/transferts",
+            color: "text-violet-600",
+            bg: "bg-violet-100",
         },
         ...(auth?.user?.classe?.has_tribus
             ? [
@@ -309,29 +325,30 @@ export default function Dashboard({
                                         {item.desc}
                                     </p>
                                 </div>
-                                {/* Badges inscription + transferts */}
+                                {/* Badge inscription */}
                                 {item.icon === "inscription" &&
-                                    (pendingInscriptions > 0 || pendingTransfers > 0) && (
-                                        <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
-                                            {pendingInscriptions > 0 && (
-                                                <span className="inline-flex items-center gap-1 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-                                                    <span>✉</span>
-                                                    {pendingInscriptions > 99 ? "99+" : pendingInscriptions}
-                                                </span>
-                                            )}
-                                            {pendingTransfers > 0 && (
-                                                <span className="inline-flex items-center gap-1 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow animate-pulse">
-                                                    <span>⇄</span>
-                                                    {pendingTransfers > 99 ? "99+" : pendingTransfers}
-                                                </span>
-                                            )}
-                                        </div>
+                                    pendingInscriptions > 0 && (
+                                        <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+                                            <span>✉</span>
+                                            {pendingInscriptions > 99 ? "99+" : pendingInscriptions}
+                                        </span>
+                                    )}
+                                {/* Badge transferts */}
+                                {item.icon === "transfert" &&
+                                    pendingTransfers > 0 && (
+                                        <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-violet-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow animate-pulse">
+                                            <span>⇄</span>
+                                            {pendingTransfers > 99 ? "99+" : pendingTransfers}
+                                        </span>
                                     )}
                                 {item.icon === "liturgique" &&
-                                    pendingLiturgieCount > 0 && (
-                                        <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold">
-                                            {pendingLiturgieCount}
+                                    (pendingLiturgieCount > 0 || pendingSacrementsCount > 0) && (
+                                        <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold shadow animate-pulse">
+                                            {(pendingLiturgieCount + pendingSacrementsCount) > 99 ? "99+" : (pendingLiturgieCount + pendingSacrementsCount)}
                                         </span>
+                                    )}
+                                {item.icon === "liturgique" && pendingSacrementsCount > 0 && (
+                                        <NotificationBadge count={pendingSacrementsCount} />
                                     )}
                                 {item.icon === "bureau" &&
                                     pendingBureauConducteursCount > 0 && (

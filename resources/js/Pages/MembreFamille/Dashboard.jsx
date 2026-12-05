@@ -141,6 +141,7 @@ export default function Dashboard({
     auth,
     familyName = null,
     classeLabel = null,
+    secretariatPendingCount = 0,
 }) {
     const menuItems = [
         {
@@ -357,6 +358,10 @@ export default function Dashboard({
                                         <NotificationBadge
                                             count={unreadPrayerMessagesCount}
                                         />
+                                    )}
+                                {item.icon === "secretariat" &&
+                                    secretariatPendingCount > 0 && (
+                                        <NotificationBadge count={secretariatPendingCount} />
                                     )}
                             </div>
                         </Link>

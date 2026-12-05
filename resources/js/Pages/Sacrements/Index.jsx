@@ -4,7 +4,7 @@ import { Users, UserPlus, Check, ClipboardList } from 'lucide-react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { withBasePath } from '../../Utils/urlHelper';
 
-const labels = { brouillon: 'Brouillon', soumis: 'À vérifier', a_corriger: 'À corriger par la famille', controle: 'Validé par le conducteur', transmis: 'Liste transmise', admis: 'Admis par le pasteur', partiel: 'Célébration partielle', celebre: 'Célébré', refuse: 'Refusé / exclu', annule: 'Annulé', reporte: 'Reporté', archive: 'Archivé', bureau: 'En attente du bureau', pasteur: 'En attente du pasteur', retour_bureau: 'Retournée par le bureau', retour_pasteur: 'Retournée par le pasteur', validee: 'Validée par le pasteur', refusee: 'Refusée' };
+const labels = { brouillon: 'Brouillon', soumis: 'À vérifier', a_corriger: 'À corriger par la famille', controle: 'Validé par le conducteur — en attente de transmission au Président des conducteurs', transmis: 'Liste transmise', admis: 'Admis par le pasteur', partiel: 'Célébration partielle', celebre: 'Célébré', refuse: 'Refusé / exclu', annule: 'Annulé', reporte: 'Reporté', archive: 'Archivé', bureau: 'En attente du bureau', pasteur: 'En attente du pasteur', retour_bureau: 'Retournée par le bureau', retour_pasteur: 'Retournée par le pasteur', validee: 'Validée par le pasteur', refusee: 'Refusée' };
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
 const emptyDetails = { bapteme_date: '', bapteme_lieu: '', telephone: '', telephone2: '', email: '', parents: '', parrain: '', marraine: '', observations: '' };
 const url = (path = '') => withBasePath('', `/sacrements${path}`);
@@ -13,6 +13,18 @@ const button = 'rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-wh
 const secondary = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 bg-white disabled:opacity-40 hover:bg-slate-50';
 const date = (value) => value ? new Date(value).toLocaleDateString('fr-FR') : '—';
 const money = (value) => new Intl.NumberFormat('fr-FR').format(value || 0);
+
+// Regex de validation stricte côté client (Unicode)
+// Nom/Personne/Témoin/Parrain/Marraine/Parents/Conjoint/Célébrant : au moins 2 lettres, lettres/espaces/tirets/apostrophes/points/virgules/esperluette uniquement
+const STRICT_NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'\-.,&]+$/u;
+// Lieu : au moins 2 lettres
+const STRICT_LIEU_REGEX = /^(?=(?:.*\p{L}){2,}).+$/u;
+
+// Messages d'erreur en français
+const VALIDATION_MESSAGES = {
+    name: 'Ce champ doit contenir un nom valide (lettres uniquement, au moins 2 lettres, sans chiffres).',
+    lieu: 'Ce champ doit contenir un lieu valide (au moins 2 lettres).',
+};
 
 function EnhancedSelect({ children, value, onChange, className, required, ...props }) {
     const flatten = nodes => React.Children.toArray(nodes).flatMap(node => {
@@ -78,6 +90,34 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
     const [selectedLists, setSelectedLists] = useState([]);
     const pendingLists = listes.filter(list => list.statut === 'bureau');
     useEffect(() => setSelectedLists([]), [campagne?.id, listes]);
+
+    // Handle ?edit={id} URL parameter for auto-opening correction form
+    const [editDossierId, setEditDossierId] = useState(null);
+    const [editMotif, setEditMotif] = useState('');
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const editId = params.get('edit');
+        if (editId) {
+            const dossier = dossiers.data.find(d => String(d.id) === String(editId));
+            if (dossier) {
+                setEditDossierId(Number(editId));
+                // Extract motif from dossier
+                const motif = dossier.note_conducteur || dossier.suivi_sacrement?.observation || 'Aucun motif précisé';
+                setEditMotif(motif);
+                // Open the correction dialog
+                setSourceMembre('famille');
+                setComment('');
+                setDetails(dossier.details ? Object.fromEntries(Object.keys(emptyDetails).map(k => [k, dossier.details[k] || ''])) : emptyDetails);
+                setFiles([]);
+                setCelebration({ sacrement: dossier.type_acte === 'premiere_communion' ? 'premiere_communion' : 'bapteme', date: '', lieu: '', celebrant: '', formation: 'en_cours' });
+                setDialog({ action: 'corriger', rows: [dossier] });
+                // Remove the edit parameter from URL
+                params.delete('edit');
+                window.history.replaceState({}, '', `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`);
+            }
+        }
+    }, [dossiers.data]);
     const goBack = () => {
         if (window.history.length > 1) {
             window.history.back();
@@ -97,6 +137,7 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
     const [search, setSearch] = useState(filters.search || '');
     const [celebration, setCelebration] = useState({ sacrement: 'bapteme', date: '', lieu: '', celebrant: '', formation: 'en_cours' });
     const [campaignForm, setCampaignForm] = useState({ annee: new Date().getFullYear(), titre: '', date_ouverture: '', date_fermeture: '', motif_reouverture: '' });
+    const [fieldErrors, setFieldErrors] = useState({});
     useEffect(() => { setSelected([]); }, [dossiers]);
     useEffect(() => {
         if (dialog?.action !== 'creation') return;
@@ -120,8 +161,71 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
     const controllable = (d) => d.peut_controler && ['soumis', 'controle', 'a_corriger'].includes(d.suivi_sacrement.etape);
     const archivable = (d) => droits.admin && ['celebre', 'refuse', 'annule', 'reporte'].includes(d.suivi_sacrement.etape);
     const selectable = (d) => !campagne?.archivee_at && (controllable(d) || archivable(d));
+    // Validation côté client pour les champs noms/lieux
+    const validateFields = (data, action) => {
+        const newErrors = {};
+        const currentType = action === 'creation' ? type : dialog.rows[0]?.type_acte;
+
+        // Champs noms à valider selon le type d'acte
+        const nameFieldsByType = {
+            'bapteme': ['parents', 'parrain', 'marraine'],
+            'premiere_communion': ['parents', 'parrain', 'marraine'],
+            'bapteme_premiere_communion': ['parents', 'parrain', 'marraine'],
+            'confirmation': ['confirmand'],
+            'mariage': ['conjoint_1', 'conjoint_2', 'temoin_homme', 'temoin_femme'],
+            'naissance': ['nom_enfant', 'nom_pere', 'nom_mere', 'parents', 'declarant_nom', 'declarant_prenom', 'demandeur_nom', 'demandeur_prenom'],
+            'deces': ['nom_defunt', 'temoin_homme', 'temoin_femme'],
+        };
+
+        const nameFields = nameFieldsByType[currentType] ?? [];
+        nameFields.forEach(field => {
+            const value = data[field]?.trim();
+            if (value && !STRICT_NAME_REGEX.test(value)) {
+                newErrors[`details.${field}`] = VALIDATION_MESSAGES.name;
+            }
+        });
+
+        // Champs lieux à valider
+        const lieuFieldsByType = {
+            'bapteme': ['bapteme_lieu'],
+            'premiere_communion': ['bapteme_lieu', 'lieu'],
+            'bapteme_premiere_communion': ['bapteme_lieu', 'lieu'],
+            'confirmation': ['lieu'],
+            'mariage': ['lieu'],
+            'naissance': ['lieu_naissance'],
+            'deces': ['lieu_deces'],
+        };
+
+        const lieuFields = lieuFieldsByType[currentType] ?? [];
+        lieuFields.forEach(field => {
+            const value = data[field]?.trim();
+            if (value && !STRICT_LIEU_REGEX.test(value)) {
+                newErrors[`details.${field}`] = VALIDATION_MESSAGES.lieu;
+            }
+        });
+
+        // Validation pour celebrer/planifier/rectifier (celebration object)
+        if (['celebrer', 'planifier', 'rectifier'].includes(action)) {
+            if (celebration.lieu?.trim() && !STRICT_LIEU_REGEX.test(celebration.lieu.trim())) {
+                newErrors['celebration.lieu'] = VALIDATION_MESSAGES.lieu;
+            }
+            if (celebration.celebrant?.trim() && !STRICT_NAME_REGEX.test(celebration.celebrant.trim())) {
+                newErrors['celebration.celebrant'] = VALIDATION_MESSAGES.name;
+            }
+        }
+
+        setFieldErrors(newErrors);
+        return Object.keys(newErrors).length === 0;
+    };
+
     const submit = (e) => {
         e.preventDefault();
+        // Validation côté client avant soumission
+        const dataToValidate = ['corriger', 'soumettre'].includes(dialog.action) ? details : celebration;
+        if (!validateFields(dataToValidate, dialog.action)) {
+            return;
+        }
+
         if (dialog.action === 'creation' && sourceMembre !== 'famille') return;
         if (dialog.action === 'creation') return post('/dossiers', { membre_id: candidate, type_acte: type, details, pieces_jointes: files, brouillon: dialog.draft || false });
         if (dialog.action === 'campagne') return post('/campagnes', { ...campaignForm, id: campagne?.id, action: dialog.campaignAction });
@@ -155,10 +259,10 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
                 {campagne && <div className="text-sm"><strong>{campagne.archivee_at ? 'Archivée — lecture seule' : campagne.est_ouverte ? 'Inscriptions ouvertes' : 'Inscriptions fermées ou à venir'}</strong><p>Du {date(campagne.date_ouverture)} au {date(campagne.date_fermeture)}</p></div>}
             </div>
             {droits.admin && <div className="flex flex-wrap gap-2"><button className={button} onClick={() => openCampaign('ouvrir')}>Nouvelle campagne</button>{campagne && !campagne.archivee_at && <><button className={secondary} onClick={() => openCampaign(campagne.est_ouverte ? 'fermer' : 'reouvrir')}>{campagne.est_ouverte ? 'Fermer les inscriptions' : 'Réouvrir les inscriptions'}</button><button className={secondary} onClick={() => openCampaign('archiver')}>Archiver la campagne</button></>}</div>}
-            {droits.conducteur && campagne && <div className="bg-emerald-50 p-3 rounded-lg text-sm space-y-2"><p>Vérifiez la FIMECO familiale et l’assiduité, puis validez les candidats individuellement ou par sélection. La décision vous appartient.</p><button disabled={!closed || busy} className={button} onClick={() => open('transmettre')}>Transmettre la liste de ma classe</button><p className="text-slate-600">Transmission après fermeture uniquement, lorsque tous les dossiers soumis ont une décision. Les brouillons ne sont pas des inscriptions soumises.</p></div>}
+            {droits.conducteur && campagne && <div className="bg-emerald-50 p-3 rounded-lg text-sm space-y-2"><p>Vérifiez la FIMECO familiale et l'assiduité, puis validez les candidats individuellement ou par sélection. La décision vous appartient.</p><button disabled={!closed || busy} className={button} onClick={() => open('transmettre')}>Transmettre la liste de ma classe</button><p className="text-slate-600">Transmission après fermeture uniquement, lorsque tous les dossiers soumis ont une décision. Les brouillons ne sont pas des inscriptions soumises.</p></div>}
         </section>
         <section className="space-y-4 bg-white border border-slate-200 rounded-2xl p-4 md:p-6 shadow-sm">
-            <div className="flex items-center gap-3"><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><ClipboardList size={22}/></span><div><h2 className="text-xl font-semibold">Dossiers d’inscription <span className="ml-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">{dossiers.total}</span></h2><p className="mt-1 text-sm text-slate-500">Recherchez un candidat et suivez l’avancement de sa demande.</p></div></div>
+            <div className="flex items-center gap-3"><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><ClipboardList size={22}/></span><div><h2 className="text-xl font-semibold">Dossiers d'inscription <span className="ml-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">{dossiers.total}</span></h2><p className="mt-1 text-sm text-slate-500">Recherchez un candidat et suivez l'avancement de sa demande.</p></div></div>
             <form className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-slate-50 p-4 border border-slate-100" onSubmit={e => { e.preventDefault(); filter({ search }); }}>
                 <input aria-label="Rechercher un candidat" placeholder="Nom du candidat" value={search} onChange={e => setSearch(e.target.value)} className={`${input} !w-auto`} /><button className={secondary}>Rechercher</button>
                 <EnhancedSelect aria-label="État du dossier" className={`${input} !w-auto`} value={filters.etape || ''} onChange={e => filter({ etape: e.target.value })}><option value="">Tous les états</option>{Object.entries(labels).slice(0, 13).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</EnhancedSelect>
@@ -167,7 +271,17 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
             </form>
             {selected.length > 0 && <div className="flex flex-wrap gap-2 p-3 bg-emerald-50 rounded-lg items-center"><span>{selected.length} sélectionné(s)</span>{droits.conducteur && <><button disabled={busy || !selectedRows.every(d => controllable(d) && d.suivi_sacrement.etape !== 'a_corriger')} className={button} onClick={() => open('valider', selectedRows)}>Valider la sélection</button><button disabled={busy || !selectedRows.every(controllable)} className={secondary} onClick={() => open('retourner', selectedRows)}>Demander des corrections</button><button disabled={busy || !selectedRows.every(controllable)} className={secondary} onClick={() => open('exclure', selectedRows)}>Exclure avec motif</button></>}{droits.admin && <button disabled={busy || !selectedRows.every(archivable)} className={button} onClick={() => open('archiver', selectedRows)}>Archiver la sélection</button>}</div>}
             <div className="overflow-x-auto bg-white border border-slate-200 rounded-xl"><table className="w-full text-sm text-left"><thead className="bg-slate-50"><tr><th className="p-3"><input aria-label="Sélectionner les dossiers disponibles de cette page" type="checkbox" checked={dossiers.data.some(selectable) && dossiers.data.filter(selectable).every(d => selected.includes(d.id))} onChange={e => setSelected(e.target.checked ? dossiers.data.filter(selectable).map(d => d.id) : [])}/></th><th className="p-3">Candidat</th><th className="p-3">Contrôle du conducteur</th><th className="p-3">État et actions</th></tr></thead><tbody>
-                {dossiers.data.map(d => <tr key={d.id} className="border-t align-top"><td className="p-3">{selectable(d) && <input aria-label={`Sélectionner ${d.membre?.prenom} ${d.membre?.nom}`} type="checkbox" checked={selected.includes(d.id)} onChange={e => setSelected(e.target.checked ? [...selected, d.id] : selected.filter(id => id !== d.id))}/>}</td><td className="p-3 min-w-48"><p className="font-semibold">{d.membre?.prenom} {d.membre?.nom}</p><p>{types[d.type_acte]}</p>{d.bapteme_a_verifier && <span className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Baptême à vérifier</span>}<p className="text-slate-600">{d.classe?.nom} · {d.reference}</p><button className="text-emerald-800 underline mt-2" onClick={() => open('consulter', [d])}>Dossier et historique</button></td><td className="p-3 min-w-64"><Indicators value={d.indicateurs || d.suivi_sacrement.controle}/>{d.indicateurs && d.suivi_sacrement.controle && <details className="mt-2"><summary className="cursor-pointer text-emerald-800">Données lors de la validation</summary><Indicators value={d.suivi_sacrement.controle}/></details>}</td><td className="p-3 min-w-56"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${['admis','celebre','controle'].includes(d.suivi_sacrement.etape) ? 'bg-emerald-100 text-emerald-900' : ['refuse','annule'].includes(d.suivi_sacrement.etape) ? 'bg-rose-50 text-rose-800' : 'bg-blue-50 text-blue-900'}`}>{labels[d.suivi_sacrement.etape]}</span>{d.suivi_sacrement.preparation && <p className="text-xs mt-1">Cérémonie prévue le {date(d.suivi_sacrement.preparation.date)} à {d.suivi_sacrement.preparation.lieu} · Préparation : {d.suivi_sacrement.preparation.formation.replace('_', ' ')}</p>}{d.suivi_sacrement.observation && <p className="mt-1 text-slate-600 whitespace-pre-wrap">{d.suivi_sacrement.observation}</p>}<div className="flex flex-wrap gap-2 mt-2">
+                {dossiers.data.map(d => <tr key={d.id} className="border-t align-top"><td className="p-3">{selectable(d) && <input aria-label={`Sélectionner ${d.membre?.prenom} ${d.membre?.nom}`} type="checkbox" checked={selected.includes(d.id)} onChange={e => setSelected(e.target.checked ? [...selected, d.id] : selected.filter(id => id !== d.id))}/>}</td><td className="p-3 min-w-48"><p className="font-semibold">{d.membre?.prenom} {d.membre?.nom}</p><p>{types[d.type_acte]}</p>{d.bapteme_a_verifier && <span className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Baptême à vérifier</span>}<p className="text-slate-600">{d.classe?.nom} · {d.reference}</p><button className="text-emerald-800 underline mt-2" onClick={() => open('consulter', [d])}>Dossier et historique</button></td><td className="p-3 min-w-64"><Indicators value={d.indicateurs || d.suivi_sacrement.controle}/>{d.indicateurs && d.suivi_sacrement.controle && <details className="mt-2"><summary className="cursor-pointer text-emerald-800">Données lors de la validation</summary><Indicators value={d.suivi_sacrement.controle}/></details>}</td><td className="p-3 min-w-56"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${['admis','celebre','controle'].includes(d.suivi_sacrement.etape) ? 'bg-emerald-100 text-emerald-900' : ['refuse','annule','ANNULEE'].includes(d.suivi_sacrement.etape) || d.suivi_sacrement.etape?.startsWith('REFUSEE') ? 'bg-rose-50 text-rose-800' : 'bg-blue-50 text-blue-900'}`}>{labels[d.suivi_sacrement.etape]}</span>
+
+                    {/* Badge pour dossiers corrigés et re-soumis */}
+                    {droits.conducteur && d.suivi_sacrement.revision > 1 && d.suivi_sacrement.etape === 'soumis' && (
+                        <span className="inline-flex items-center gap-1 mt-2 px-2 py-1 rounded-full text-[10px] font-bold" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
+                            <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                            Corrigé par la famille — à re-contrôler
+                        </span>
+                    )}
+
+                    {d.suivi_sacrement.preparation && <p className="text-xs mt-1">Cérémonie prévue le {date(d.suivi_sacrement.preparation.date)} à {d.suivi_sacrement.preparation.lieu} · Préparation : {d.suivi_sacrement.preparation.formation.replace('_', ' ')}</p>}{d.suivi_sacrement.observation && <p className="mt-1 text-slate-600 whitespace-pre-wrap">{d.suivi_sacrement.observation}</p>}<div className="flex flex-wrap gap-2 mt-2">
                     {!campagne?.archivee_at && <>
                         {editable(d) && <button className={button} onClick={() => open(d.suivi_sacrement.etape === 'brouillon' ? 'soumettre' : 'corriger', [d])}>Compléter et soumettre</button>}
                         {((d.peut_corriger && ['brouillon','soumis','a_corriger','controle'].includes(d.suivi_sacrement.etape)) || (droits.admin && closed && d.suivi_sacrement.etape === 'brouillon')) && <button className={secondary} onClick={() => open('annuler', [d])}>Annuler</button>}
@@ -185,25 +299,52 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
         {listes.length > 0 && <section id="listes-transmises" className="space-y-3"><h2 className="text-xl font-semibold text-white">Listes transmises et versions</h2>{droits.bureau && !campagne?.archivee_at && pendingLists.length > 0 && <div className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3"><h3 className="font-semibold">Validation groupée · {pendingLists.length} liste(s) en attente</h3><p className="text-sm text-slate-600">Validez les listes de plusieurs classes en une seule opération.</p><div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={() => open('listes', [], { batch: pendingLists })}>Valider toutes les listes → Pasteur</button><button className={secondary} disabled={busy || !selectedLists.length} onClick={() => open('listes', [], { batch: pendingLists.filter(list => selectedLists.includes(list.id)) })}>Valider la sélection ({selectedLists.length})</button></div><div className="grid sm:grid-cols-2 gap-2">{pendingLists.map(list => <label className="flex gap-3 items-center rounded-lg border p-3 text-sm" key={list.id}><input type="checkbox" checked={selectedLists.includes(list.id)} onChange={e => setSelectedLists(e.target.checked ? [...selectedLists, list.id] : selectedLists.filter(id => id !== list.id))}/>{list.classe?.nom} · v{list.version} · {list.candidats.length} candidat(s)</label>)}</div></div>}{listes.map(list => <details key={list.id} className="bg-white border rounded-xl p-4"><summary className="cursor-pointer font-semibold">{list.classe?.nom} — version {list.version} — {labels[list.statut]} — {list.candidats.length} candidat(s)</summary><div className="mt-4 space-y-4"><a href={url(`/listes/${list.id}/pdf`)} className="text-emerald-800 underline">Télécharger la liste PDF</a><div className="space-y-3">{list.candidats.map(c => <div className="border-b pb-2" key={c.id}><p><strong>{c.nom}</strong> · {types[c.type]} · {c.reference}</p>{list.journal.some(j => j.action === 'refus_candidat' && Number(j.candidat_id) === Number(c.id)) ? <p className="my-2 text-sm font-semibold text-red-700">Refusé individuellement par le bureau</p> : droits.bureau && list.statut === 'bureau' && !campagne?.archivee_at && <button className="my-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700" onClick={() => open('refuser_candidat', [], { list, candidate: c })}>Refuser ce candidat</button>}<Indicators value={c.controle}/>{c.controle?.observation && <p>{c.controle.observation}</p>}</div>)}</div><ol className="space-y-1 text-sm">{list.journal.map((j,i) => <li key={i}>{date(j.date)} · {j.acteur} · {j.action} {j.commentaire && `— ${j.commentaire}`}</li>)}</ol>{!campagne?.archivee_at && ((droits.bureau && list.statut === 'bureau') || (droits.pasteur && list.statut === 'pasteur')) && <div className="flex flex-wrap gap-2">{['valider','retourner','refuser'].map(decision => <button key={decision} className={decision === 'valider' ? button : secondary} onClick={() => open('liste', [], { list, decision })}>{decision === 'valider' ? (list.statut === 'bureau' ? 'Valider et transmettre au pasteur' : 'Admettre les candidats') : decision === 'retourner' ? 'Retourner au conducteur' : 'Refuser la liste'}</button>)}</div>}</div></details>)}</section>}
         {droits.admin && anciensDossiers.length > 0 && <details className="border rounded-xl p-4 bg-white"><summary>Reprendre les anciens dossiers en cours ({anciensDossiers.length} affichés au maximum)</summary><p className="text-sm my-3">La reprise conserve le dossier et son historique, puis impose un nouveau contrôle par le conducteur dans la campagne sélectionnée. Les anciens dossiers célébrés restent dans les archives liturgiques.</p>{anciensDossiers.map(d => <div className="flex justify-between gap-2 border-t py-2 text-sm" key={d.id}><span>{d.reference} · {d.membre?.prenom} {d.membre?.nom} · {types[d.type_acte]}</span><button disabled={!campagne?.est_ouverte} className={secondary} onClick={() => open('reprendre', [d])}>Reprendre dans cette campagne</button></div>)}</details>}
         {droits.admin && campagne?.journal?.length > 0 && <details className="border border-slate-200 rounded-xl p-4 bg-white"><summary>Historique de la campagne</summary>{campagne.journal.map((j,i) => <p key={i} className="text-sm mt-2">{date(j.date)} · {j.action} · acteur #{j.acteur_id} {j.motif || j.commentaire}</p>)}</details>}
-        {dialog && <div className="fixed inset-0 z-[100] bg-slate-950/60 overflow-y-auto p-3 sm:p-6 flex items-start justify-center" onClick={() => !busy && setDialog(null)}><section role="dialog" aria-modal="true" aria-label="Action sur les inscriptions" className="bg-white text-slate-900 rounded-2xl shadow-2xl p-5 sm:p-7 w-full max-w-3xl my-4 space-y-5 border border-slate-200" onClick={e => e.stopPropagation()}><div className="flex justify-between items-center border-b border-slate-200 pb-5"><h2 className="font-bold text-lg">{dialog.action === 'creation' ? (droits.conducteur ? 'Inscription d’un membre' : 'Inscription familiale') : dialog.action === 'consulter' ? 'Dossier et historique' : 'Confirmer l’action'}</h2><button type="button" aria-label="Fermer" disabled={busy} onClick={() => setDialog(null)}>✕</button></div>
+        {dialog && <div className="fixed inset-0 z-[100] bg-slate-950/60 overflow-y-auto p-3 sm:p-6 flex items-start justify-center" onClick={() => !busy && setDialog(null)}><section role="dialog" aria-modal="true" aria-label="Action sur les inscriptions" className="bg-white text-slate-900 rounded-2xl shadow-2xl p-5 sm:p-7 w-full max-w-3xl my-4 space-y-5 border border-slate-200" onClick={e => e.stopPropagation()}><div className="flex justify-between items-center border-b border-slate-200 pb-5"><h2 className="font-bold text-lg">{dialog.action === 'creation' ? (droits.conducteur ? "Inscription d'un membre" : 'Inscription familiale') : dialog.action === 'consulter' ? 'Dossier et historique' : 'Confirmer l\'action'}</h2><button type="button" aria-label="Fermer" disabled={busy} onClick={() => setDialog(null)}>✕</button></div>
             {Object.values(errors).length > 0 && <div role="alert" className="text-red-700">{Object.values(errors).map((e,i) => <p key={i}>{e}</p>)}</div>}
             {dialog.action === 'consulter' ? <DossierDetails dossier={dialog.rows[0]}/> : <form onSubmit={submit} className="space-y-6">
                 {dialog.rows.length > 0 && <p>{dialog.rows.length} dossier(s) : {dialog.rows.map(d => `${d.membre?.prenom} ${d.membre?.nom}`).join(', ')}</p>}
-                {dialog.action === 'creation' && type === 'premiere_communion' && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Vous pouvez enregistrer cette inscription même si le baptême n’est pas encore renseigné. Le conducteur devra le vérifier avant de valider le dossier.</p>}
+
+                {/* Affichage du motif de retour du conducteur pour la correction */}
+                {dialog.action === 'corriger' && editMotif && (
+                    <div style={{
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        borderRadius: 8,
+                        padding: '12px',
+                        marginBottom: 16,
+                        fontSize: 13,
+                        color: '#991b1b',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{ flexShrink: 0, marginTop: 1 }}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <div style={{ flex: 1 }}>
+                                <span style={{ fontWeight: 700, color: '#dc2626' }}>Motif du retour (conducteur) :</span>
+                                <p style={{ marginTop: 4, whiteSpace: 'pre-wrap', color: '#991b1b' }}>{editMotif}</p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {dialog.action === 'creation' && type === 'premiere_communion' && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Vous pouvez enregistrer cette inscription même si le baptême n'est pas encore renseigné. Le conducteur devra le vérifier avant de valider le dossier.</p>}
                 {dialog.action === 'valider' && dialog.rows.filter(d => d.type_acte === 'premiere_communion').map(d => <div key={d.id} className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm"><strong>{d.membre?.prenom} {d.membre?.nom} — Baptême déclaré</strong><p>Date : {date(d.details?.bapteme_date)} · Lieu : {d.details?.bapteme_lieu || 'Non renseigné'}</p>{d.bapteme_a_verifier && <p className="text-amber-900">À vérifier avant confirmation.</p>}</div>)}
-                {dialog.action === 'valider' && <p className="bg-emerald-50 p-3 rounded">Je confirme avoir consulté la situation FIMECO familiale et l’assiduité de chaque candidat sélectionné. Pour une première communion, je confirme également avoir vérifié les informations du baptême déclaré.</p>}
+                {dialog.action === 'valider' && <p className="bg-emerald-50 p-3 rounded">Je confirme avoir consulté la situation FIMECO familiale et l'assiduité de chaque candidat sélectionné. Pour une première communion, je confirme également avoir vérifié les informations du baptême déclaré.</p>}
                 {dialog.action === 'transmettre' && <p>Transmettre les candidats validés de votre classe ? Une version figée de la liste et des contrôles sera conservée.</p>}
-                {dialog.action === 'refuser_candidat' && <p className="rounded-xl bg-red-50 p-4 text-red-900">Refuser l’inscription de <strong>{dialog.candidate.nom}</strong> dans la liste de {dialog.list.classe?.nom} ? Les autres candidats restent en attente de décision.</p>}
+                {dialog.action === 'refuser_candidat' && <p className="rounded-xl bg-red-50 p-4 text-red-900">Refuser l'inscription de <strong>{dialog.candidate.nom}</strong> dans la liste de {dialog.list.classe?.nom} ? Les autres candidats restent en attente de décision.</p>}
                 {dialog.action === 'listes' && <div className="rounded-xl bg-emerald-50 p-4 space-y-2"><p className="font-semibold">Valider et transmettre au pasteur {dialog.batch.length} liste(s), soit {dialog.batch.reduce((sum, list) => sum + list.candidats.length, 0)} candidat(s) ?</p><ul className="list-disc pl-5 text-sm">{dialog.batch.map(list => <li key={list.id}>{list.classe?.nom} · version {list.version} · {list.candidats.length} candidat(s)</li>)}</ul><p className="text-sm">Chaque liste conservera son historique de validation.</p></div>}
                 {dialog.action === 'liste' && <p>{dialog.decision === 'valider' ? 'Valider' : dialog.decision === 'retourner' ? 'Retourner au conducteur' : 'Refuser'} la liste de {dialog.list.classe?.nom}, version {dialog.list.version} ({dialog.list.candidats.length} candidats).</p>}
-                {dialog.action === 'creation' && <><fieldset className="space-y-3"><legend className="mb-3 text-sm font-semibold text-slate-900">01 · Choisir le candidat</legend><div className={`grid gap-3 ${ajoutMembreUrl ? 'sm:grid-cols-2' : ''}`}><MemberChoice value="famille" current={sourceMembre} onChange={setSourceMembre} icon={Users} title={droits.conducteur ? 'Membre de ma classe ou famille' : 'Membre de ma famille'} description="Retrouvez une fiche existante. Les contacts sont préremplis."/>{ajoutMembreUrl && <MemberChoice value="nouveau" current={sourceMembre} onChange={setSourceMembre} icon={UserPlus} title="Ajouter une personne" description="Créez sa fiche familiale avant de poursuivre l’inscription."/>}</div></fieldset>{sourceMembre === 'famille' && <label className="block space-y-2 text-sm font-semibold">{droits.conducteur ? 'Membre à inscrire' : 'Membre de ma famille'}<EnhancedSelect required className={input} value={candidate} onChange={e => setCandidate(e.target.value)}><option value="">Choisir un candidat</option>{membres.map(m => <option key={m.id} value={m.id}>{m.prenom} {m.nom}</option>)}</EnhancedSelect></label>}<label className="block space-y-2 text-sm font-semibold">Sacrement demandé<EnhancedSelect className={input} value={type} onChange={e => setType(e.target.value)}>{Object.entries(types).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</EnhancedSelect></label>{sourceMembre === 'nouveau' && <div className="rounded-lg bg-blue-50 p-4 space-y-3"><p>Ajoutez d’abord cette personne à votre famille. Après l’enregistrement de sa fiche, vous reviendrez ici avec son nom sélectionné pour terminer l’inscription.</p><Link className={`${button} inline-block`} href={`${ajoutMembreUrl}&sacrement=${encodeURIComponent(type)}`}>Ajouter à ma famille et poursuivre</Link><p className="text-sm text-slate-600">Si cette personne possède déjà une fiche dans une autre famille, faites régulariser son rattachement avant de l’inscrire.</p></div>}{sourceMembre === 'famille' && <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium"><input className="h-5 w-5 rounded border-slate-300 accent-blue-600" type="checkbox" checked={!!dialog.draft} onChange={e => setDialog({ ...dialog, draft: e.target.checked })}/><span>Enregistrer comme brouillon<span className="block text-xs font-normal text-slate-600 mt-1">Complétez les informations et soumettez le dossier plus tard.</span></span></label>}</>}
+                {dialog.action === 'creation' && <><fieldset className="space-y-3"><legend className="mb-3 text-sm font-semibold text-slate-900">01 · Choisir le candidat</legend><div className={`grid gap-3 ${ajoutMembreUrl ? 'sm:grid-cols-2' : ''}`}><MemberChoice value="famille" current={sourceMembre} onChange={setSourceMembre} icon={Users} title={droits.conducteur ? 'Membre de ma classe ou famille' : 'Membre de ma famille'} description="Retrouvez une fiche existante. Les contacts sont préremplis."/>{ajoutMembreUrl && <MemberChoice value="nouveau" current={sourceMembre} onChange={setSourceMembre} icon={UserPlus} title="Ajouter une personne" description="Créez sa fiche familiale avant de poursuivre l'inscription."/>}</div></fieldset>{sourceMembre === 'famille' && <label className="block space-y-2 text-sm font-semibold">{droits.conducteur ? 'Membre à inscrire' : 'Membre de ma famille'}<EnhancedSelect required className={input} value={candidate} onChange={e => setCandidate(e.target.value)}><option value="">Choisir un candidat</option>{membres.map(m => <option key={m.id} value={m.id}>{m.prenom} {m.nom}</option>)}</EnhancedSelect></label>}<label className="block space-y-2 text-sm font-semibold">Sacrement demandé<EnhancedSelect className={input} value={type} onChange={e => setType(e.target.value)}>{Object.entries(types).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</EnhancedSelect></label>{sourceMembre === 'nouveau' && <div className="rounded-lg bg-blue-50 p-4 space-y-3"><p>Ajoutez d'abord cette personne à votre famille. Après l'enregistrement de sa fiche, vous reviendrez ici avec son nom sélectionné pour terminer l'inscription.</p><Link className={`${button} inline-block`} href={`${ajoutMembreUrl}&sacrement=${encodeURIComponent(type)}`}>Ajouter à ma famille et poursuivre</Link><p className="text-sm text-slate-600">Si cette personne possède déjà une fiche dans une autre famille, faites régulariser son rattachement avant de l'inscrire.</p></div>}{sourceMembre === 'famille' && <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium"><input className="h-5 w-5 rounded border-slate-300 accent-blue-600" type="checkbox" checked={!!dialog.draft} onChange={e => setDialog({ ...dialog, draft: e.target.checked })}/><span>Enregistrer comme brouillon<span className="block text-xs font-normal text-slate-600 mt-1">Complétez les informations et soumettez le dossier plus tard.</span></span></label>}</>}
                 {(['corriger','soumettre'].includes(dialog.action) || (dialog.action === 'creation' && sourceMembre === 'famille')) && <>
                     {(dialog.action === 'creation' ? type : dialog.rows[0]?.type_acte) === 'premiere_communion' && <fieldset className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 space-y-3">
                         <legend className="px-2 text-sm font-semibold text-blue-950">Baptême déjà reçu</legend>
-                        <p className="text-sm text-slate-600">Renseignez les informations connues. Elles seront vérifiées par le conducteur avant d’être enregistrées sur la fiche du membre. Vous pouvez les compléter plus tard.</p>
+                        <p className="text-sm text-slate-600">Renseignez les informations connues. Elles seront vérifiées par le conducteur avant d'être enregistrées sur la fiche du membre. Vous pouvez les compléter plus tard.</p>
                         <div className="grid sm:grid-cols-2 gap-4">
                             <label className="block text-sm font-medium">Date du baptême<input type="date" className={`${input} mt-1`} value={details.bapteme_date} max={new Date().toISOString().split("T")[0]} onChange={e => setDetails({ ...details, bapteme_date: e.target.value })}/></label>
-                            <label className="block text-sm font-medium">Lieu du baptême<input className={`${input} mt-1`} maxLength={255} placeholder="Église, paroisse ou ville" value={details.bapteme_lieu} onChange={e => setDetails({ ...details, bapteme_lieu: e.target.value })}/></label>
+                            <label className="block text-sm font-medium">Lieu du baptême<input className={`${input} mt-1 ${fieldErrors['details.bapteme_lieu'] ? 'border-red-500' : ''}`} maxLength={255} placeholder="Église, paroisse ou ville" value={details.bapteme_lieu} onChange={e => setDetails({ ...details, bapteme_lieu: e.target.value })}/>{fieldErrors['details.bapteme_lieu'] && <p className="text-red-500 text-xs mt-1">{fieldErrors['details.bapteme_lieu']}</p>}</label>
                         </div>
                         <p className="text-xs text-slate-600">Vous pouvez joindre un certificat dans les pièces justificatives ci-dessous.</p>
                     </fieldset>}
@@ -216,16 +357,16 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
                     </fieldset>
                     <fieldset className="rounded-xl border border-slate-200 p-4 space-y-3">
                         <legend className="px-2 text-sm font-semibold text-slate-900">03 · Renseignements complémentaires</legend>
-                        <div className="grid sm:grid-cols-2 gap-4">{Object.entries({ parents: 'Parents', parrain: 'Parrain', marraine: 'Marraine' }).map(([k,v]) => <label key={k} className="block text-sm font-medium text-slate-800">{v}<input className={`${input} mt-1`} value={details[k]} maxLength={255} onChange={e => setDetails({ ...details, [k]: e.target.value })}/></label>)}</div>
+                        <div className="grid sm:grid-cols-2 gap-4">{Object.entries({ parents: 'Parents', parrain: 'Parrain', marraine: 'Marraine' }).map(([k,v]) => <label key={k} className="block text-sm font-medium text-slate-800">{v}<input className={`${input} mt-1 ${fieldErrors[`details.${k}`] ? 'border-red-500' : ''}`} value={details[k]} maxLength={255} onChange={e => setDetails({ ...details, [k]: e.target.value })}/>{fieldErrors[`details.${k}`] && <p className="text-red-500 text-xs mt-1">{fieldErrors[`details.${k}`]}</p>}</label>)}</div>
                         <label className="block text-sm font-medium text-slate-800">Informations complémentaires<textarea rows={3} className={`${input} mt-1`} maxLength="2000" value={details.observations} onChange={e => setDetails({ ...details, observations: e.target.value })}/></label>
                     </fieldset>
                     <label className="block rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm font-medium text-slate-800">Pièces justificatives<span className="block text-sm font-normal text-slate-600 mt-1 mb-3">PDF, JPG ou PNG · 5 Mo maximum par fichier</span><input className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-100 file:px-3 file:py-2 file:text-blue-900" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={e => setFiles(Array.from(e.target.files))}/></label>
                 </>}
-                {['celebrer','planifier','rectifier'].includes(dialog.action) && <><p>{dialog.action === 'planifier' ? 'Planifiez la cérémonie et renseignez le suivi de préparation.' : dialog.action === 'rectifier' ? 'La version précédente du certificat sera conservée. La rectification doit être motivée.' : 'Confirmez uniquement un sacrement effectivement reçu. Le certificat et la fiche du membre seront mis à jour.'}</p><label className="block">Sacrement reçu<EnhancedSelect className={input} value={celebration.sacrement} onChange={e => setCelebration({ ...celebration, sacrement: e.target.value })}>{Object.entries(types).filter(([k]) => k !== 'bapteme_premiere_communion' && (dialog.rows[0].type_acte === k || dialog.rows[0].type_acte === 'bapteme_premiere_communion')).map(([k,v]) => <option key={k} value={k}>{v}{dialog.rows[0].suivi_sacrement.celebrations?.[k] ? ' (déjà confirmé)' : ''}</option>)}</EnhancedSelect></label>{['date','lieu','celebrant'].map(k => <label className="block" key={k}>{k === 'date' ? (dialog.action === 'planifier' ? 'Date prévue' : 'Date réelle') : k === 'lieu' ? 'Lieu' : 'Célébrant'}<input required className={input} type={k === 'date' ? 'date' : 'text'} value={celebration[k]} onChange={e => setCelebration({ ...celebration, [k]: e.target.value })}/></label>)}</>}
+                {['celebrer','planifier','rectifier'].includes(dialog.action) && <><p>{dialog.action === 'planifier' ? 'Planifiez la cérémonie et renseignez le suivi de préparation.' : dialog.action === 'rectifier' ? 'La version précédente du certificat sera conservée. La rectification doit être motivée.' : 'Confirmez uniquement un sacrement effectivement reçu. Le certificat et la fiche du membre seront mis à jour.'}</p><label className="block">Sacrement reçu<EnhancedSelect className={input} value={celebration.sacrement} onChange={e => setCelebration({ ...celebration, sacrement: e.target.value })}>{Object.entries(types).filter(([k]) => k !== 'bapteme_premiere_communion' && (dialog.rows[0].type_acte === k || dialog.rows[0].type_acte === 'bapteme_premiere_communion')).map(([k,v]) => <option key={k} value={k}>{v}{dialog.rows[0].suivi_sacrement.celebrations?.[k] ? ' (déjà confirmé)' : ''}</option>)}</EnhancedSelect></label>{['date','lieu','celebrant'].map(k => <label className="block" key={k}>{k === 'date' ? (dialog.action === 'planifier' ? 'Date prévue' : 'Date réelle') : k === 'lieu' ? 'Lieu' : 'Célébrant'}<input required className={`${input} ${fieldErrors[`celebration.${k}`] ? 'border-red-500' : ''}`} type={k === 'date' ? 'date' : 'text'} value={celebration[k]} onChange={e => setCelebration({ ...celebration, [k]: e.target.value })}/>{fieldErrors[`celebration.${k}`] && <p className="text-red-500 text-xs mt-1">{fieldErrors[`celebration.${k}`]}</p>}</label>)}</>}
                 {dialog.action === 'planifier' && <label className="block">Préparation / catéchèse<EnhancedSelect className={input} value={celebration.formation} onChange={e => setCelebration({ ...celebration, formation: e.target.value })}><option value="en_cours">En cours</option><option value="terminee">Terminée</option><option value="non_requise">Non requise</option></EnhancedSelect></label>}
                 {dialog.action === 'campagne' && <><p>Action : {dialog.campaignAction} la campagne.</p>{['ouvrir','reouvrir'].includes(dialog.campaignAction) && <>{['titre','annee','date_ouverture','date_fermeture'].map(k => <label className="block" key={k}>{({titre:'Titre',annee:'Année',date_ouverture:'Ouverture',date_fermeture:'Fermeture'})[k]}<input required className={input} type={k.startsWith('date_') ? 'date' : k === 'annee' ? 'number' : 'text'} value={campaignForm[k]} onChange={e => setCampaignForm({ ...campaignForm, [k]: e.target.value })}/></label>)}{dialog.campaignAction === 'reouvrir' && <label className="block">Motif de réouverture<textarea required className={input} value={campaignForm.motif_reouverture} onChange={e => setCampaignForm({ ...campaignForm, motif_reouverture: e.target.value })}/></label>}</>}</>}
                 {!['creation','campagne','transmettre','corriger','soumettre'].includes(dialog.action) && <label className="block">Observation / motif<textarea required={['retourner','exclure','annuler','reporter','rectifier','reprendre','refuser_candidat'].includes(dialog.action) || (dialog.action === 'liste' && dialog.decision !== 'valider')} maxLength="2000" className={input} value={comment} onChange={e => setComment(e.target.value)}/></label>}
-                <div className="sticky bottom-0 flex flex-wrap justify-end gap-3 border-t border-slate-200 bg-white py-4"><button type="button" className={secondary} disabled={busy} onClick={() => setDialog(null)}>Fermer</button>{(dialog.action !== 'creation' || sourceMembre === 'famille') && <button className={button} disabled={busy}>{busy ? 'Enregistrement…' : dialog.action === 'creation' ? (dialog.draft ? 'Enregistrer le brouillon' : 'Soumettre l’inscription') : 'Confirmer'}</button>}</div>
+                <div className="sticky bottom-0 flex flex-wrap justify-end gap-3 border-t border-slate-200 bg-white py-4"><button type="button" className={secondary} disabled={busy} onClick={() => setDialog(null)}>Fermer</button>{(dialog.action !== 'creation' || sourceMembre === 'famille') && <button className={button} disabled={busy}>{busy ? 'Enregistrement…' : dialog.action === 'creation' ? (dialog.draft ? 'Enregistrer le brouillon' : "Soumettre l'inscription") : 'Confirmer'}</button>}</div>
             </form>}
         </section></div>}
     </div>;

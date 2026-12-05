@@ -1,13 +1,19 @@
-import React, { useState } from "react";
-import { Head, Link } from "@inertiajs/react";
+import React, { useState, useMemo } from "react";
+import { Head, Link, usePage } from "@inertiajs/react";
 import axios from "axios";
-import { ArrowLeft, Archive, Printer, Inbox, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Archive, Printer, Inbox, CheckCircle2, Search, X } from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
 
 const ANNONCE_LABELS = {
     grace: { label: "Action de grâce", emoji: "🙌" },
     priere: { label: "Prière d'intercession", emoji: "🙏" },
+    deces: { label: "Décès", emoji: "⚰️" },
+    naissance: { label: "Naissance", emoji: "👶" },
+    mariage: { label: "Mariage", emoji: "💒" },
+    bapteme: { label: "Baptême", emoji: "💧" },
+    felicitations: { label: "Félicitations", emoji: "🎉" },
+    autre: { label: "Autre", emoji: "📢" },
 };
 
 function formatDateTime(value) {
@@ -71,6 +77,27 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
     const [localArchivees, setLocalArchivees] = useState(archivees);
     const [archivingId, setArchivingId] = useState(null);
     const [toast, setToast] = useState(null);
+    const [searchTerm, setSearchTerm] = useState("");
+
+    const { auth } = usePage().props;
+
+    // Déterminer l'URL de retour selon le rôle de l'utilisateur
+    const getBackUrl = () => {
+        if (!auth?.user) return withBasePath("", "/dashboard");
+        const role = auth.user.role;
+        switch (role) {
+            case "responsable_famille":
+                return withBasePath("", "/responsable-famille/dashboard");
+            case "membre_famille":
+                return withBasePath("", "/membre-famille/dashboard");
+            case "conducteur":
+                return withBasePath("", "/conducteur/dashboard");
+            case "pasteur":
+                return withBasePath("", "/pasteur/dashboard");
+            default:
+                return withBasePath("", "/dashboard");
+        }
+    };
 
     const notify = (msg, type = "success") => {
         setToast({ msg, type });
@@ -94,7 +121,20 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
         }
     };
 
-    const list = tab === "attente" ? localEnAttente : localArchivees;
+    // Filtrer la liste selon le terme de recherche
+    const filteredList = useMemo(() => {
+        const list = tab === "attente" ? localEnAttente : localArchivees;
+        if (!searchTerm.trim()) return list;
+        const term = searchTerm.toLowerCase();
+        return list.filter((item) => {
+            const membre = item.membre ? `${item.membre.prenom} ${item.membre.nom}` : "";
+            return (
+                membre.toLowerCase().includes(term) ||
+                (item.reference || "").toLowerCase().includes(term) ||
+                (item.classe?.nom || "").toLowerCase().includes(term)
+            );
+        });
+    }, [tab, localEnAttente, localArchivees, searchTerm]);
 
     return (
         <div className="sec-page">
@@ -106,7 +146,7 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
             )}
 
             <div className="sec-container">
-                <Link href={withBasePath("", "/dashboard")} className="sec-back">
+                <Link href={getBackUrl()} className="sec-back">
                     <ArrowLeft size={16} /> Retour
                 </Link>
 
@@ -130,15 +170,42 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
                     </button>
                 </div>
 
-                {list.length === 0 ? (
+                {/* Barre de recherche */}
+                <div className="sec-search">
+                    <div className="sec-search-input">
+                        <Search size={16} />
+                        <input
+                            type="text"
+                            placeholder="Rechercher (membre, référence, classe)..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm("")}
+                                className="sec-search-clear"
+                                aria-label="Effacer la recherche"
+                            >
+                                <X size={14} />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {filteredList.length === 0 ? (
                     <div className="sec-empty">
                         {tab === "attente"
-                            ? "Aucune demande en attente d'archivage pour le moment."
-                            : "Aucune demande archivée pour le moment."}
+                            ? (searchTerm
+                                ? "Aucune demande ne correspond à votre recherche."
+                                : "Aucune demande en attente d'archivage pour le moment.")
+                            : (searchTerm
+                                ? "Aucune demande ne correspond à votre recherche."
+                                : "Aucune demande archivée pour le moment.")}
                     </div>
                 ) : (
                     <div className="sec-grid">
-                        {list.map((item) => (
+                        {filteredList.map((item) => (
                             <AnnonceCard
                                 key={item.id}
                                 item={item}
@@ -163,6 +230,13 @@ const styles = `
 .sec-tab.active{background:#1d4ed8;color:#fff}
 .sec-tab-count{background:rgba(255,255,255,.9);color:#1d4ed8;border-radius:20px;padding:1px 7px;font-size:11px;font-weight:800}
 .sec-tab:not(.active) .sec-tab-count{background:#fee2e2;color:#dc2626}
+.sec-search{margin-bottom:20px}
+.sec-search-input{position:relative;display:flex;align-items:center;background:#fff;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.12);padding:0 14px}
+.sec-search-input input{width:100%;border:none;outline:none;padding:10px 0;font-size:14px;color:#111827;background:transparent}
+.sec-search-input input::placeholder{color:#9ca3af}
+.sec-search-input svg{color:#9ca3af;flex-shrink:0}
+.sec-search-clear{background:none;border:none;color:#9ca3af;padding:4px;cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sec-search-clear:hover{color:#374151;background:#f3f4f6}
 .sec-empty{background:rgba(255,255,255,.95);border-radius:12px;padding:40px;text-align:center;color:#6b7280;font-weight:600}
 .sec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
 .sec-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;flex-direction:column;gap:8px}

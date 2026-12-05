@@ -2094,6 +2094,10 @@ export default function Programmes() {
   
   const scrollRefs = useRef({});
 
+  // Toast helpers - defined early so they can be used in useCallback functions below
+  const showToast = (message, type = 'success') => setToast({ message, type });
+  const hideToast = () => setToast(null);
+
   const currentMonthEvents = classList.filter(event => isDateInCurrentMonth(event.start_date));
   const pastEvents = classHistory.filter(event => isDateInPastMonth(event.start_date));
   const allEvents = [...classList, ...classHistory];
@@ -2257,9 +2261,6 @@ export default function Programmes() {
   useEffect(() => {
     setGalleryCurrentPage(1);
   }, [galleryFilters]);
-
-  const showToast = (message, type = 'success') => setToast({ message, type });
-  const hideToast = () => setToast(null);
 
   const resetHistoryFilters = () => {
     setHistoryFilters({ search: '', year: 'all', month: 'all' });

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
+import useToast from "../../../Hooks/useToast";
 import {
     ArrowLeft,
     Download,
@@ -747,7 +748,7 @@ export default function ConducteurTresorerie({
     const [modalEditCotisation, setModalEditCotisation] = useState(false);
     const [modalDeleteCotisation, setModalDeleteCotisation] = useState(null);
     const [modalDon, setModalDon] = useState(false);
-    const [toast, setToast] = useState(null);
+    const { success, error, warning } = useToast();
     const [selectedMemberTresorier, setSelectedMemberTresorier] = useState("");
     const [motifRetraitTresorier, setMotifRetraitTresorier] = useState("");
     const [modalFimecoSouscription, setModalFimecoSouscription] = useState(null);
@@ -832,13 +833,10 @@ export default function ConducteurTresorerie({
         return r.json();
     };
 
-    const showToast = (message, type = "success") => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 3000);
-    };
-
     const reloadWithToast = (message, type = "success") => {
-        showToast(message, type);
+        if (type === "success") success(message);
+        else if (type === "error") error(message);
+        else warning(message);
         setTimeout(() => window.location.reload(), 700);
     };
 
@@ -895,22 +893,22 @@ export default function ConducteurTresorerie({
         const rules = buildRules(ciblage, montants || {});
 
         if (!newCotisation.nom.trim()) {
-            showToast("Nom de cotisation requis.", "error");
+            error("Nom de cotisation requis.");
             return;
         }
 
         if (ciblage === "AUCUN" && Number(montant) < 100) {
-            showToast("Le montant doit être au moins 100 F CFA.", "error");
+            error("Le montant doit être au moins 100 F CFA.");
             return;
         }
 
         if ((ciblage === "GENRE" || ciblage === "EMPLOI") && rules.length === 0) {
-            showToast("Au moins une catégorie doit avoir un montant >= 100 F CFA.", "error");
+            error("Au moins une catégorie doit avoir un montant >= 100 F CFA.");
             return;
         }
 
         if (newCotisation.date_fin && newCotisation.date_debut && newCotisation.date_fin < newCotisation.date_debut) {
-            showToast("La date de fin doit être postérieure ou égale à la date de début.", "error");
+            error("La date de fin doit être postérieure ou égale à la date de début.");
             return;
         }
 
@@ -937,7 +935,7 @@ export default function ConducteurTresorerie({
             reloadWithToast("Cotisation créée avec succès.");
             setModalCotisation(false);
         } catch (e) {
-            showToast(e.message, "error");
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -951,22 +949,22 @@ export default function ConducteurTresorerie({
         const rules = buildRules(ciblage, montants);
 
         if (!String(editCotisation.nom || "").trim()) {
-            alert("Nom de cotisation requis.");
+            error("Nom de cotisation requis.");
             return;
         }
 
         if (ciblage === "AUCUN" && Number(montant) < 100) {
-            alert("Le montant doit être au moins 100 F CFA.");
+            error("Le montant doit être au moins 100 F CFA.");
             return;
         }
 
         if ((ciblage === "GENRE" || ciblage === "EMPLOI") && rules.length === 0) {
-            alert("Au moins une catégorie doit avoir un montant >= 100 F CFA.");
+            error("Au moins une catégorie doit avoir un montant >= 100 F CFA.");
             return;
         }
 
         if (editCotisation.date_fin && editCotisation.date_debut && editCotisation.date_fin < editCotisation.date_debut) {
-            alert("La date de fin doit être postérieure ou égale à la date de début.");
+            error("La date de fin doit être postérieure ou égale à la date de début.");
             return;
         }
 
@@ -997,7 +995,7 @@ export default function ConducteurTresorerie({
             setModalEditCotisation(false);
             setEditCotisation(null);
         } catch (e) {
-            alert(e.message);
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -1013,7 +1011,7 @@ export default function ConducteurTresorerie({
             reloadWithToast("Cotisation supprimée avec succès.");
             setModalDeleteCotisation(null);
         } catch (e) {
-            alert(e.message);
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -1021,7 +1019,7 @@ export default function ConducteurTresorerie({
     const handleCreateCollecte = async () => {
         const objectif = Number(newCollecte.objectif_montant || 0);
         if (!newCollecte.titre.trim() || objectif < 1000) {
-            alert("Titre et objectif valide requis (min 1000).");
+            error("Titre et objectif valide requis (min 1000).");
             return;
         }
         setLoading(true);
@@ -1033,7 +1031,7 @@ export default function ConducteurTresorerie({
             reloadWithToast("Collecte créée avec succès.");
             setModalCollecte(false);
         } catch (e) {
-            alert(e.message);
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -1041,7 +1039,7 @@ export default function ConducteurTresorerie({
     const handlePaiement = async () => {
         const montant = Number(paymentForm.montant || 0);
         if (!paymentForm.user_id || montant < 100) {
-            alert("Membre et montant valide requis.");
+            error("Membre et montant valide requis.");
             return;
         }
         setLoading(true);
@@ -1057,7 +1055,7 @@ export default function ConducteurTresorerie({
             reloadWithToast("Paiement enregistré avec succès.");
             setModalPaiement(null);
         } catch (e) {
-            alert(e.message);
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -1066,7 +1064,7 @@ export default function ConducteurTresorerie({
     const handleCreateDon = async () => {
         const montant = Number(newDon.montant || 0);
         if (montant < 100) {
-            alert("Montant de don invalide (minimum 100).");
+            error("Montant de don invalide (minimum 100).");
             return;
         }
 
@@ -1082,7 +1080,7 @@ export default function ConducteurTresorerie({
             reloadWithToast("Don enregistré avec succès.");
             setModalDon(false);
         } catch (e) {
-            alert(e.message);
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -1254,11 +1252,11 @@ export default function ConducteurTresorerie({
                 famille_id: famille.id,
                 message: msg,
             });
-            showToast(`Rappel envoyé à ${famille.nom}.`);
+            success(`Rappel envoyé à ${famille.nom}.`);
             setModalRappel(null);
             setRappelMsg("");
         } catch (e) {
-            alert(e.message);
+            error(e.message);
         } finally {
             setLoading(false);
         }
@@ -1271,7 +1269,7 @@ export default function ConducteurTresorerie({
 
     const handleAssignTresorier = async () => {
         if (!selectedMemberTresorier) {
-            showToast("Veuillez selectionner un membre.", "warning");
+            warning("Veuillez selectionner un membre.");
             return;
         }
 
@@ -1287,10 +1285,7 @@ export default function ConducteurTresorerie({
             setModalTresorier(false);
             setSelectedMemberTresorier("");
         } catch (error) {
-            showToast(
-                "Erreur lors de l'assignation du tresorier: " + error.message,
-                "error",
-            );
+            error("Erreur lors de l'assignation du tresorier: " + error.message);
         } finally {
             setLoading(false);
         }
@@ -1298,15 +1293,12 @@ export default function ConducteurTresorerie({
 
     const handleUnassignTresorier = async () => {
         if (!tresorierClasse?.id) {
-            showToast("Aucun tresorier n'est actuellement assigne.", "warning");
+            warning("Aucun tresorier n'est actuellement assigne.");
             return;
         }
 
         if (!String(motifRetraitTresorier || "").trim()) {
-            showToast(
-                "Veuillez saisir le motif de retrait du tresorier.",
-                "warning",
-            );
+            warning("Veuillez saisir le motif de retrait du tresorier.");
             return;
         }
 
@@ -1327,8 +1319,7 @@ export default function ConducteurTresorerie({
             setSelectedMemberTresorier("");
             setMotifRetraitTresorier("");
         } catch (error) {
-            showToast(
-                "Erreur lors du retrait du tresorier: " + error.message,
+            error("Erreur lors du retrait du tresorier: " + error.message,
                 "error",
             );
         } finally {
@@ -1363,7 +1354,7 @@ export default function ConducteurTresorerie({
         if (!modalFimecoSouscription?.family_id) return;
         const montant = parseInt(fimecoMontantInput, 10);
         if (isNaN(montant) || montant < 0) {
-            showToast("Veuillez saisir un montant valide.", "warning");
+            warning("Veuillez saisir un montant valide.");
             return;
         }
 
@@ -1381,10 +1372,7 @@ export default function ConducteurTresorerie({
             );
             setModalFimecoSouscription(null);
         } catch (error) {
-            showToast(
-                "Erreur lors de l'enregistrement de la souscription: " + error.message,
-                "error",
-            );
+            error("Erreur lors de l'enregistrement de la souscription: " + error.message);
         } finally {
             setFimecoSaving(false);
         }

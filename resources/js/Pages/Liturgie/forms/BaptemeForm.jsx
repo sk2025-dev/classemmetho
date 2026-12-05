@@ -10,6 +10,7 @@ export default function BaptemeForm({
     submitUrl,
     familyMembers = [],
     canSelectMember = false,
+    typeActe = "bapteme",
 }) {
     const [processing, setProcessing] = useState(false);
     const [success, setSuccess] = useState(false);
@@ -42,6 +43,8 @@ export default function BaptemeForm({
             can_anciennete: "",
             decl1: false,
             observations: "",
+            date: "",
+            lieu: "",
         },
         pieces_jointes: [],
     });
@@ -103,6 +106,18 @@ export default function BaptemeForm({
         setErrors({});
         setSuccessMsg("");
 
+        // Client-side validation for bapteme_premiere_communion
+        if (typeActe === "bapteme_premiere_communion") {
+            const nextErrors = {};
+            if (!form.details.date) nextErrors["details.date"] = "Champ requis.";
+            if (!form.details.lieu) nextErrors["details.lieu"] = "Champ requis.";
+            if (Object.keys(nextErrors).length) {
+                setErrors((prev) => ({ ...prev, ...nextErrors }));
+                setProcessing(false);
+                return;
+            }
+        }
+
         if (form.details.want_communion === "Oui") {
             if (!form.details.can_baptise) {
                 setErrors((prev) => ({ ...prev, "details.can_baptise": "Champ requis." }));
@@ -112,11 +127,20 @@ export default function BaptemeForm({
         }
 
         const payload = new FormData();
-        payload.append("type_acte", "bapteme");
+        payload.append("type_acte", typeActe);
         payload.append("membre_id", form.membre_id || "");
         payload.append("classe_id", form.classe_id || "");
-        payload.append("date_souhaitee", form.date_souhaitee || "");
+        // For bapteme_premiere_communion, use details.date as date_souhaitee
+        const dateSouhaitee = typeActe === "bapteme_premiere_communion"
+            ? (form.details.date || "")
+            : (form.date_souhaitee || "");
+        payload.append("date_souhaitee", dateSouhaitee);
         payload.append("details[personne]", form.details.personne || "");
+        // For bapteme_premiere_communion, include date and lieu in details
+        if (typeActe === "bapteme_premiere_communion") {
+            payload.append("details[date]", form.details.date || "");
+            payload.append("details[lieu]", form.details.lieu || "");
+        }
         payload.append(
             "details[date_naissance]",
             form.details.date_naissance || "",
@@ -200,6 +224,8 @@ export default function BaptemeForm({
                 can_anciennete: "",
                 decl1: false,
                 observations: "",
+                date: "",
+                lieu: "",
             },
             pieces_jointes: [],
         });
@@ -226,7 +252,15 @@ export default function BaptemeForm({
                         Acte liturgique
                     </p>
                     <h1 className="text-4xl font-light text-white mt-4">
-                        Inscription de <em className="font-medium">Baptême</em>
+                        {typeActe === "bapteme_premiere_communion" ? (
+                            <>
+                                Inscription de <em className="font-medium">Baptême + Première Communion</em>
+                            </>
+                        ) : (
+                            <>
+                                Inscription de <em className="font-medium">Baptême</em>
+                            </>
+                        )}
                     </h1>
                     <p className="text-white/90 text-sm mt-2">
                         Église Méthodiste du Jubilé de Cocody
@@ -368,6 +402,32 @@ export default function BaptemeForm({
                                     </span>
                                     <div className="h-px bg-slate-200 flex-1" />
                                 </div>
+
+                                {typeActe === "bapteme_premiere_communion" && (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                        <Field label="Date souhaitée *">
+                                            <input
+                                                type="date"
+                                                max={new Date().toISOString().split('T')[0]}
+                                                value={form.details.date || ""}
+                                                onChange={(e) =>
+                                                    setDetail("date", e.target.value)
+                                                }
+                                            />
+                                            {errors["details.date"] && <Err>{errors["details.date"]}</Err>}
+                                        </Field>
+                                        <Field label="Lieu *">
+                                            <input
+                                                value={form.details.lieu || ""}
+                                                onChange={(e) =>
+                                                    setDetail("lieu", e.target.value)
+                                                }
+                                            />
+                                            {errors["details.lieu"] && <Err>{errors["details.lieu"]}</Err>}
+                                        </Field>
+                                    </div>
+                                )}
+
                                 <div className="grid grid-cols-1 gap-4 mb-4">
                                     <Field label="Souhaitez-vous faire la première communion ?">
                                         <select
@@ -480,7 +540,10 @@ export default function BaptemeForm({
                                     Inscription soumise avec succés
                                 </h2>
                                 <p className="text-slate-600 max-w-md mx-auto">
-                                    Votre inscription de baptême a été transmise à votre conducteur. Vous serez notifie à chaque étape.
+                                    {typeActe === "bapteme_premiere_communion"
+                                        ? "Votre inscription de baptême et première communion a été transmise à votre conducteur."
+                                        : "Votre inscription de baptême a été transmise à votre conducteur."}
+                                    Vous serez notifié à chaque étape.
                                 </p>
                                 {successMsg && (
                                     <p className="text-sm text-blue-700 mt-3">

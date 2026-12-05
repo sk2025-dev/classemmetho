@@ -1612,9 +1612,7 @@ setSelectedMember(normalized);
             );
 
             if (!conducteur) {
-                alert(
-                    "Erreur: Conducteur non trouvé. Veuillez vous reconnecter.",
-                );
+                showError("Erreur: Conducteur non trouvé. Veuillez vous reconnecter.");
                 return;
             }
 
@@ -1744,14 +1742,14 @@ setSelectedMember(normalized);
                 );
                 router.reload({ only: ["members"] });
             } else {
-                alert("Erreur lors de l'activation du membre.");
+                showError("Erreur lors de l'activation du membre.");
             }
         } catch (error) {
             const message =
                 error?.response?.data?.error ||
                 error?.response?.data?.message ||
                 "Erreur lors de l'activation du membre.";
-            alert(message);
+            showError(message);
         } finally {
             setToggleProcessing(false);
         }
@@ -1771,14 +1769,14 @@ setSelectedMember(normalized);
                 );
                 router.reload({ only: ["members"] });
             } else {
-                alert("Erreur lors de la désactivation du membre.");
+                showError("Erreur lors de la désactivation du membre.");
             }
         } catch (error) {
             const message =
                 error?.response?.data?.error ||
                 error?.response?.data?.message ||
                 "Erreur lors de la désactivation du membre.";
-            alert(message);
+            showError(message);
         } finally {
             setToggleProcessing(false);
             setShowDeactivateModal(false);

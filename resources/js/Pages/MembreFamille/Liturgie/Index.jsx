@@ -71,6 +71,7 @@ const PRIERE_TYPES = [
 ════════════════════════════════════════ */
 export default function Index({
     actes = [],
+    sacrementsDossiers = [],
     familyMembers: rawFamilyMembers = [],
     conducteurs = {},
     annonces: rawAnnonces = [],
@@ -110,11 +111,68 @@ export default function Index({
     const familyMembers = Array.isArray(rawFamilyMembers)
         ? rawFamilyMembers
         : [];
-    const total = localActes.length;
-    const enCours = localActes.filter((a) =>
+
+    // Normaliser les dossiers sacrements pour qu'ils ressemblent à des actes
+    // et puissent être intégrés dans la liste "Mes actes" avec le même rendu
+    const normalizedSacrementsDossiers = useMemo(() =>
+        (sacrementsDossiers || []).map((dossier) => {
+            const suivi = dossier.suivi_sacrement || {};
+            const etape = suivi.etape || 'soumis';
+            const typeActe = String(dossier.type_acte || '').trim().toLowerCase();
+
+            // Mapper l'étape du dossier sacrement vers un statut d'acte équivalent
+            const etapeToStatut = {
+                'soumis': 'SOUMISE',
+                'controle': 'EN_ATTENTE_CONDUCTEUR',
+                'transmis': 'TRANSMISE_AU_BUREAU_CONDUCTEUR',
+                'bureau': 'TRANSMISE_AU_BUREAU_CONDUCTEUR',
+                'pasteur': 'TRANSMISE_AU_PASTEUR',
+                'a_corriger': 'REFUSEE_PAR_CONDUCTEUR',
+                'refuse': 'REFUSEE_PAR_BUREAU_CONDUCTEUR',
+                'annule': 'ANNULEE',
+                'admis': 'VALIDEE',
+                'partiel': 'VALIDEE',
+                'celebre': 'CELEBRE',
+                'reporte': 'VALIDEE',
+                'archive': 'ARCHIVEE',
+            };
+
+            // Construire un objet qui ressemble à un acte pour le rendu
+            return {
+                id: `sacrement-${dossier.id}`,
+                type_acte: typeActe,
+                statut: etapeToStatut[etape] || 'SOUMISE',
+                reference: dossier.reference || `SAC-${dossier.id}`,
+                date_souhaitee: dossier.date_souhaitee,
+                membre: dossier.membre,
+                details: {
+                    ...dossier.details,
+                    // Infos spécifiques aux sacrements
+                    suivi_sacrement: suivi,
+                    note_conducteur: dossier.note_conducteur,
+                    correction_url: dossier.correction_url,
+                    is_sacrement_dossier: true,
+                },
+                historiques: dossier.historiques || [],
+                can_download_certificate: dossier.can_download_certificate,
+                can_download_fiche: dossier.can_download_fiche,
+                download_blocked_reason: dossier.download_blocked_reason,
+                created_at: dossier.created_at || dossier.date_creation,
+            };
+        }),
+        [sacrementsDossiers]
+    );
+
+    // Fusionner les actes réguliers et les dossiers sacrements
+    const combinedActeRequests = useMemo(() => {
+        return [...localActes, ...normalizedSacrementsDossiers];
+    }, [localActes, normalizedSacrementsDossiers]);
+
+    const total = combinedActeRequests.length;
+    const enCours = combinedActeRequests.filter((a) =>
         IN_PROGRESS.includes(a.statut),
     ).length;
-    const valides = localActes.filter((a) => VALID.includes(a.statut)).length;
+    const valides = combinedActeRequests.filter((a) => VALID.includes(a.statut)).length;
     const familyName = guessFamilyName(familyMembers);
     const detailRows = useMemo(
         () => formatDetails(selectedActe?.details),
@@ -315,7 +373,7 @@ export default function Index({
                         clickable
                         onClick={() => {
                             setActiveTab("annonces");
-                            setAnnTab("mes");
+                            setAnnFilter("mes");
                         }}
                     />
                 </div>
@@ -406,6 +464,11 @@ export default function Index({
                                     </div>
                                 )}
                                 {pagedActes.map((acte) => {
+                                    const isSacrementDossier = acte.details?.is_sacrement_dossier === true;
+                                    const sacrementEtape = acte.details?.suivi_sacrement?.etape || 'soumis';
+                                    const sacrementNoteConducteur = acte.details?.note_conducteur;
+                                    const sacrementCorrectionUrl = acte.details?.correction_url;
+
                                     const hist = Array.isArray(acte.historiques)
                                         ? [...acte.historiques].sort(
                                               (a, b) =>
@@ -444,10 +507,34 @@ export default function Index({
                                         "TRANSMISE_AU_PASTEUR",
                                     );
                                     const etapePasteur = getEtape("VALIDEE");
+
+                                    // Pour les dossiers sacrements : mapper l'étape vers le stepper approprié
+                                    const sacreSteps = [
+                                        { key: 'soumis', label: 'Soumis', icon: '📝' },
+                                        { key: 'controle', label: 'Contrôle conducteur', icon: '📋' },
+                                        { key: 'transmis', label: 'Transmis au bureau', icon: '🏛' },
+                                        { key: 'bureau', label: 'Bureau des conducteurs', icon: '🏛' },
+                                        { key: 'pasteur', label: 'Pasteur', icon: '✝' },
+                                        { key: 'admis', label: 'Admis', icon: '✅' },
+                                    ];
+
+                                    const sacreRefusedSteps = ['a_corriger', 'refuse', 'annule'];
+                                    const isSacreRefused = sacreRefusedSteps.includes(sacrementEtape);
+                                    const isSacreDone = ['admis', 'partiel', 'celebre', 'reporte', 'archive'].includes(sacrementEtape);
+
+                                    const sacreStepIndex = sacreSteps.findIndex(s => s.key === sacrementEtape) !== -1
+                                        ? sacreSteps.findIndex(s => s.key === sacrementEtape)
+                                        : (isSacreRefused ? 1 : (isSacreDone ? sacreSteps.length - 1 : 0));
+
+                                    const isACorriger = sacrementEtape === 'a_corriger';
+                                    const motif = sacrementNoteConducteur || acte.details?.suivi_sacrement?.observation || 'Aucun motif précisé';
+                                    const correctionUrl = sacrementCorrectionUrl;
+
                                     return (
                                         <article
                                             key={acte.id}
                                             className="demande"
+                                            style={{ border: isACorriger ? '2px solid #f59e0b' : (isSacrementDossier && isSacreRefused ? '2px solid #ef4444' : '1px solid #e5e7eb') }}
                                         >
                                             <div className="d-top">
                                                 <div
@@ -501,55 +588,176 @@ export default function Index({
                                                         </span>
                                                     </div>
                                                 </div>
-                                                <span
-                                                    className={`badge ${statusBadgeClass(acte.statut)}`}
-                                                >
-                                                    <span className="bdot" />
-                                                    {statusLabel(acte.statut)}
-                                                </span>
+                                                {isSacrementDossier ? (
+                                                    // Badge spécifique pour les dossiers sacrements
+                                                    <span
+                                                        className={`badge ${isACorriger ? 'b-cond' : (isSacreRefused ? 'b-refuse' : (isSacreDone ? 'b-valid' : 'b-cond'))}`}
+                                                        style={isACorriger ? { background: '#fffbeb', color: '#b45309', borderColor: '#fde68a' } : (isSacreRefused ? { background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' } : {})}
+                                                    >
+                                                        <span className="bdot" style={isACorriger ? { background: '#f59e0b' } : (isSacreRefused ? { background: '#dc2626' } : {})} />
+                                                        {isACorriger ? 'À corriger' : isSacreRefused ? (sacrementEtape === 'annule' ? 'Annulée' : 'Refusée') : (isSacreDone ? 'Admis' : statusLabel(sacrementEtape))}
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        className={`badge ${statusBadgeClass(acte.statut)}`}
+                                                    >
+                                                        <span className="bdot" />
+                                                        {statusLabel(acte.statut)}
+                                                    </span>
+                                                )}
                                             </div>
                                             <div className="st-track">
-                                                <StatusStep
-                                                    label="Soumise"
-                                                    done={
-                                                        acte.statut !==
-                                                        "SOUMISE"
-                                                    }
-                                                    active={
-                                                        acte.statut ===
-                                                        "SOUMISE"
-                                                    }
-                                                    date={datesSoumise}
-                                                />
-                                                <StatusStep
-                                                    label="Conducteur"
-                                                    done={
-                                                        acte.statut ===
-                                                            "TRANSMISE_AU_BUREAU_CONDUCTEUR" ||
-                                                        acte.statut ===
-                                                            "TRANSMISE_AU_PASTEUR" ||
-                                                        acte.statut ===
-                                                            "REFUSEE_PAR_CONDUCTEUR" ||
-                                                        VALID.includes(
-                                                            acte.statut,
-                                                        )
-                                                    }
-                                                    active={
-                                                        acte.statut ===
-                                                        "EN_ATTENTE_CONDUCTEUR"
-                                                    }
-                                                    refused={
-                                                        acte.statut ===
-                                                        "REFUSEE_PAR_CONDUCTEUR"
-                                                    }
-                                                    date={
-                                                        refusConducteur
-                                                            ? formatDateTime(
-                                                                  refusConducteur.created_at,
-                                                              )
-                                                            : etapeConducteur?.date
-                                                    }
-                                                />
+                                                {isSacrementDossier ? (
+                                                    // Stepper spécifique pour les dossiers sacrements
+                                                    <div style={{ background: isACorriger ? '#fffbeb' : '#fafafa', borderRadius: '8px', padding: '12px' }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: isACorriger ? '12px' : '0' }}>
+                                                            <span className="font-semibold text-sm" style={{ color: isACorriger ? '#b45309' : (isSacreRefused ? '#dc2626' : '#1f2937') }}>
+                                                                {isACorriger ? '⚠️ Dossier renvoyé pour correction' : isSacreRefused ? `❌ Dossier ${sacrementEtape === 'annule' ? 'annulé' : 'refusé'}` : `Étape actuelle : ${sacreSteps[Math.min(sacreStepIndex, sacreSteps.length - 1)]?.label || sacrementEtape}`}
+                                                            </span>
+                                                            {isACorriger && (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
+                                                                    <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                                    Motif du conducteur
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Visual stepper pour sacrements */}
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', paddingBottom: 8 }}>
+                                                            {sacreSteps.map((step, idx) => {
+                                                                const isStepDone = idx < sacreStepIndex && !isSacreRefused;
+                                                                const isStepActive = idx === sacreStepIndex && !isSacreRefused && !isSacreDone;
+                                                                const isStepRefused = isSacreRefused && idx === 1; // a_corriger at controle step
+                                                                const isStepRefusedFinal = isSacreRefused && ['refuse', 'annule'].includes(sacrementEtape) && idx === sacreStepIndex;
+
+                                                                return (
+                                                                    <React.Fragment key={step.key}>
+                                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80 }}>
+                                                                            <div className={`flex items-center justify-center w-8 h-8 rounded-full border-2 text-sm font-bold transition-colors ${
+                                                                                isStepDone ? 'bg-[#4A7C5E] border-[#4A7C5E] text-white' :
+                                                                                isStepActive ? 'border-amber-500 text-amber-500 bg-amber-50' :
+                                                                                isStepRefused || isStepRefusedFinal ? 'bg-amber-100 border-amber-500 text-amber-700' :
+                                                                                'border-gray-300 text-gray-300 bg-white'
+                                                                            }`}>
+                                                                                {isStepDone ? '✓' : isStepRefused || isStepRefusedFinal ? '⚠' : step.icon}
+                                                                            </div>
+                                                                            <span className={`mt-1 text-[10px] font-medium text-center ${isStepRefused || isStepRefusedFinal ? 'text-amber-700' : isStepActive ? 'text-amber-600' : isStepDone ? 'text-[#4A7C5E]' : 'text-gray-400'}`}>
+                                                                                {step.label}
+                                                                            </span>
+                                                                        </div>
+                                                                        {idx < sacreSteps.length - 1 && (
+                                                                            <div className={`flex-1 h-1 mx-1 transition-colors ${
+                                                                                isStepDone ? 'bg-[#4A7C5E]' :
+                                                                                isStepRefused || isStepRefusedFinal ? 'bg-amber-300' :
+                                                                                'bg-gray-200'
+                                                                            }`} />
+                                                                        )}
+                                                                    </React.Fragment>
+                                                                );
+                                                            })}
+                                                        </div>
+
+                                                        {/* Motif de retour du conducteur pour a_corriger */}
+                                                        {isACorriger && (
+                                                            <div style={{
+                                                                background: '#fef2f2',
+                                                                border: '1px solid #fecaca',
+                                                                borderRadius: 8,
+                                                                padding: '12px',
+                                                                marginTop: 12,
+                                                                fontSize: 13,
+                                                                color: '#991b1b',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                gap: 8
+                                                            }}>
+                                                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                                                                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{ flexShrink: 0, marginTop: 1 }}>
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                    </svg>
+                                                                    <div style={{ flex: 1 }}>
+                                                                        <span style={{ fontWeight: 700, color: '#dc2626' }}>Motif du refus (conducteur) :</span>
+                                                                        <p style={{ marginTop: 4, whiteSpace: 'pre-wrap', color: '#991b1b' }}>{motif}</p>
+                                                                    </div>
+                                                                </div>
+                                                                {correctionUrl && (
+                                                                    <a href={correctionUrl} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors shadow-sm" style={{ alignSelf: 'flex-start' }}>
+                                                                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                                        </svg>
+                                                                        Corriger mon dossier
+                                                                    </a>
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Badge Annulé pour les dossiers annulés */}
+                                                        {sacrementEtape === 'annule' && (
+                                                            <div style={{
+                                                                background: '#fef2f2',
+                                                                border: '1px solid #fecaca',
+                                                                borderRadius: 8,
+                                                                padding: '12px',
+                                                                marginTop: 12,
+                                                                fontSize: 13,
+                                                                color: '#991b1b',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                gap: 8
+                                                            }}>
+                                                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{ flexShrink: 0 }}>
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                </svg>
+                                                                <span style={{ fontWeight: 700, color: '#dc2626' }}>Ce dossier a été annulé.</span>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    // Stepper standard pour les actes réguliers
+                                                    <>
+                                                        <StatusStep
+                                                            label="Soumise"
+                                                            done={
+                                                                acte.statut !==
+                                                                "SOUMISE"
+                                                            }
+                                                            active={
+                                                                acte.statut ===
+                                                                "SOUMISE"
+                                                            }
+                                                            date={datesSoumise}
+                                                        />
+                                                        <StatusStep
+                                                            label="Conducteur"
+                                                            done={
+                                                                acte.statut ===
+                                                                    "TRANSMISE_AU_BUREAU_CONDUCTEUR" ||
+                                                                acte.statut ===
+                                                                    "TRANSMISE_AU_PASTEUR" ||
+                                                                acte.statut ===
+                                                                    "REFUSEE_PAR_CONDUCTEUR" ||
+                                                                VALID.includes(
+                                                                    acte.statut,
+                                                                )
+                                                            }
+                                                            active={
+                                                                acte.statut ===
+                                                                "EN_ATTENTE_CONDUCTEUR"
+                                                            }
+                                                            refused={
+                                                                acte.statut ===
+                                                                "REFUSEE_PAR_CONDUCTEUR"
+                                                            }
+                                                            date={
+                                                                refusConducteur
+                                                                    ? formatDateTime(
+                                                                          refusConducteur.created_at,
+                                                                      )
+                                                                    : etapeConducteur?.date
+                                                            }
+                                                        />
+                                                    </>
+                                                )}
                                                 <StatusStep
                                                     label="Bureau des Conducteurs"
                                                     done={
@@ -1919,10 +2127,14 @@ function AnnonceDotTrack({ statut, expanded }) {
         { key: "TRANSMISE_AU_PASTEUR",           label: "Pasteur",               icon: "✝" },
     ];
     const isRefuse = String(statut).startsWith("REFUSEE");
+    const isAnnulee = statut === "ANNULEE";
     const isValidated = VALID.includes(statut);
-    const activeIdx = isRefuse
+    const activeIdx = isRefuse || isAnnulee
         ? statut === "REFUSEE_PAR_CONDUCTEUR" ? 1
         : statut === "REFUSEE_PAR_BUREAU_CONDUCTEUR" ? 2
+        : statut === "REFUSEE_PAR_PASTEUR" ? 3
+        : statut === "REFUSEE_PAR_ADMIN" ? 0
+        : statut === "ANNULEE" ? 0
         : 3
         : statut === "EN_ATTENTE_CONDUCTEUR" ? 1
         : statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR" ? 2
@@ -1935,9 +2147,13 @@ function AnnonceDotTrack({ statut, expanded }) {
             {steps.map((s, i) => {
                 const isDone = isValidated
                     ? i <= steps.length - 1
-                    : !isRefuse && i < activeIdx;
+                    : !(isRefuse || isAnnulee) && i < activeIdx;
                 const isActive = !isValidated && i === activeIdx;
-                const isRef = isRefuse && isActive;
+                const isRef = (isRefuse || isAnnulee) && isActive;
+                // Line leading TO this step: red if this step is refused/annulled, green if done, neutral otherwise
+                const lineClass = i === 0 ? "" : (
+                    isRef ? "refuse-line" : isDone ? "done-line" : ""
+                );
                 return (
                     <div key={s.key} className="ann-track-step">
                         <div
@@ -1954,7 +2170,7 @@ function AnnonceDotTrack({ statut, expanded }) {
                         )}
                         {i < steps.length - 1 && (
                             <div
-                                className={`ann-track-line ${isDone ? "done-line" : ""}`}
+                                className={`ann-track-line ${lineClass}`}
                             />
                         )}
                     </div>
@@ -2125,7 +2341,7 @@ function annStatutLabel(s) {
 function statusBadgeClass(s) {
     const pending = ["SOUMISE", "EN_ATTENTE_CONDUCTEUR", "TRANSMISE_AU_BUREAU_CONDUCTEUR", "TRANSMISE_AU_PASTEUR", "CEREMONIE_SOUMISE_AU_CONDUCTEUR", "CEREMONIE_TRANSMISE_AU_PASTEUR"];
     const validated = ["VALIDEE", "PUBLIEE", "CELEBRE", "TERMINE", "ARCHIVEE", "CEREMONIE_VALIDEE_PAR_PASTEUR"];
-    const rejected = String(s).startsWith("REFUSEE") || String(s).startsWith("CEREMONIE_REFUSEE");
+    const rejected = String(s).startsWith("REFUSEE") || String(s).startsWith("CEREMONIE_REFUSEE") || s === "ANNULEE";
 
     if (pending.includes(s)) return "b-cond"; // Using b-cond for pending (yellow)
     if (validated.includes(s)) return "b-valid";
@@ -2449,13 +2665,13 @@ const styles = `
 .d-content{flex:1;min-width:0}.d-name{font-size:14px;font-weight:700}.d-meta{font-size:11.5px;color:#9C9484;display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.04em}
 .bdot{width:5px;height:5px;border-radius:50%;background:currentColor}
-.b-cond{background:rgba(58,124,168,.08);color:#3A7CA8;border:1px solid rgba(58,124,168,.2)}.b-pastor{background:rgba(124,111,205,.08);color:#7C6FCD;border:1px solid rgba(124,111,205,.22)}.b-valid{background:rgba(74,124,94,.08);color:#4A7C5E;border:1px solid rgba(74,124,94,.2)}.b-refuse{background:rgba(192,96,64,.08);color:#C06040;border:1px solid rgba(192,96,64,.2)}
+.b-cond{background:rgba(58,124,168,.08);color:#3A7CA8;border:1px solid rgba(58,124,168,.2)}.b-pastor{background:rgba(124,111,205,.08);color:#7C6FCD;border:1px solid rgba(124,111,205,.22)}.b-valid{background:rgba(74,124,94,.08);color:#4A7C5E;border:1px solid rgba(74,124,94,.2)}.b-refuse{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
 .st-track{display:flex;align-items:center;background:#F5F4F0;border:1px solid #E8E4DC;border-radius:8px;padding:9px 14px}
 .st-step{display:flex;align-items:flex-start;gap:6px;flex:1}.st-step:not(:last-child)::after{content:"→";color:#D6D1C7;font-size:11px;margin-left:5px;margin-top:2px}
 .st-dot{width:19px;height:19px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid transparent;flex-shrink:0;margin-top:2px}
-.st-dot.done{background:#4A7C5E;color:#fff}.st-dot.active{background:rgba(184,122,32,.08);color:#B87A20;border-color:#B87A20}.st-dot.wait{background:#EDEAE3;color:#9C9484;border-color:#D6D1C7}.st-dot.refused{background:#C06040;color:#fff}
+.st-dot.done{background:#4A7C5E;color:#fff}.st-dot.active{background:rgba(184,122,32,.08);color:#B87A20;border-color:#B87A20}.st-dot.wait{background:#EDEAE3;color:#9C9484;border-color:#D6D1C7}.st-dot.refused{background:#ef4444;border-color:#ef4444;color:#fff}
 .st-content{display:flex;flex-direction:column;gap:2px}
-.st-label{font-size:10px;font-weight:700;color:#9C9484}.st-label.done{color:#4A7C5E}.st-label.active{color:#B87A20}.st-label.refused{color:#C06040}
+.st-label{font-size:10px;font-weight:700;color:#9C9484}.st-label.done{color:#4A7C5E}.st-label.active{color:#B87A20}.st-label.refused{color:#dc2626}
 .st-date{font-size:9px;color:#7E7A70;font-weight:600}
 .st-date.st-waiting{color:#9C9484;font-style:italic}
 
@@ -2464,10 +2680,10 @@ const styles = `
 .tl-event{display:flex;gap:10px;align-items:flex-start;min-height:36px}.tl-event:last-child .tl-vline{display:none}
 .tl-left{display:flex;flex-direction:column;align-items:center;width:24px;flex-shrink:0}
 .tl-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;border:2px solid transparent}
-.tl-dot-neutral{background:#F5F4F0;border-color:#D6D1C7;color:#9C9484}.tl-dot-sage{background:rgba(74,124,94,.1);border-color:#4A7C5E;color:#4A7C5E}.tl-dot-violet{background:rgba(91,63,175,.1);border-color:#5B3FAF;color:#5B3FAF}.tl-dot-amber{background:rgba(184,122,32,.1);border-color:#B87A20;color:#B87A20}.tl-dot-refuse{background:rgba(192,96,64,.1);border-color:#C06040;color:#C06040}
+.tl-dot-neutral{background:#F5F4F0;border-color:#D6D1C7;color:#9C9484}.tl-dot-sage{background:rgba(74,124,94,.1);border-color:#4A7C5E;color:#4A7C5E}.tl-dot-violet{background:rgba(91,63,175,.1);border-color:#5B3FAF;color:#5B3FAF}.tl-dot-amber{background:rgba(184,122,32,.1);border-color:#B87A20;color:#B87A20}.tl-dot-refuse{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
 .tl-vline{flex:1;width:2px;background:#E8E4DC;margin-top:3px;min-height:14px;border-radius:2px}
 .tl-body{flex:1;padding-bottom:10px}.tl-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tl-label{font-size:12px;font-weight:700;color:#1E1B16;line-height:1.4}.tl-date{font-size:10.5px;color:#9C9484;font-weight:600;white-space:nowrap}
-.tl-motif{display:flex;align-items:flex-start;gap:6px;margin-top:6px;padding:8px 10px;background:rgba(192,96,64,.06);border:1px solid rgba(192,96,64,.18);border-left:3px solid #C06040;border-radius:6px;font-size:11.5px;color:#C06040;font-weight:600;line-height:1.5}
+.tl-motif{display:flex;align-items:flex-start;gap:6px;margin-top:6px;padding:8px 10px;background:#fef2f2;border:1px solid #fecaca;border-left:3px solid #ef4444;border-radius:6px;font-size:11.5px;color:#b91c1c;font-weight:600;line-height:1.5}
 .d-actions{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
 .btn-see,.btn-pdf{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer}
 .btn-see{background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748}.btn-pdf{background:#C06040;border:none;color:#fff}.btn-pdf-sm{padding:5px 10px;font-size:11px}
@@ -2558,11 +2774,11 @@ const styles = `
 .ann-track-exp{gap:0}
 .ann-track-step{display:flex;align-items:center;flex:1}
 .ann-track-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;border:2px solid #D6D1C7;background:#F5F4F0;color:#9C9484;flex-shrink:0;transition:all .3s}
-.ann-track-dot.done{background:#4A7C5E;border-color:#4A7C5E;color:#fff}.ann-track-dot.active{background:rgba(184,122,32,.08);border-color:#B87A20;color:#B87A20;animation:activePulse 2s infinite}.ann-track-dot.refuse{background:#C06040;border-color:#C06040;color:#fff}
+.ann-track-dot.done{background:#4A7C5E;border-color:#4A7C5E;color:#fff}.ann-track-dot.active{background:rgba(184,122,32,.08);border-color:#B87A20;color:#B87A20;animation:activePulse 2s infinite}.ann-track-dot.refuse{background:#ef4444;border-color:#ef4444;color:#fff}
 @keyframes activePulse{0%,100%{box-shadow:0 0 0 0 rgba(184,122,32,.3)}50%{box-shadow:0 0 0 5px rgba(184,122,32,0)}}
-.ann-track-line{flex:1;height:2px;background:#E8E4DC;transition:background .3s}.ann-track-line.done-line{background:#4A7C5E;opacity:.4}
+.ann-track-line{flex:1;height:2px;background:#E8E4DC;transition:background .3s}.ann-track-line.done-line{background:#4A7C5E;opacity:.4}.ann-track-line.refuse-line{background:#fca5a5}
 .ann-track-lbl{font-size:9.5px;font-weight:700;text-align:center;margin-top:5px;color:#9C9484;white-space:nowrap}
-.ann-track-lbl.done-lbl{color:#4A7C5E}.ann-track-lbl.active-lbl{color:#B87A20}.ann-track-lbl.refuse-lbl{color:#C06040}
+.ann-track-lbl.done-lbl{color:#4A7C5E}.ann-track-lbl.active-lbl{color:#B87A20}.ann-track-lbl.refuse-lbl{color:#dc2626}
 .ann-track-exp .ann-track-step{flex-direction:column;gap:4px;flex:1}
 .ann-track-exp .ann-track-line{width:100%;height:2px;align-self:flex-start;margin-top:11px}
 

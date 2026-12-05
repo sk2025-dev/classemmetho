@@ -2,7 +2,7 @@
 import { normalizePhotoUrl } from "@/Helpers/PhotoUrlHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
-import { PRIERE_TYPES } from "../../Liturgie/helpers/acteTypes";
+import { PRIERE_TYPES, getRefusalInfo } from "../../Liturgie/helpers/acteTypes";
 import { isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
 
 const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -4643,7 +4643,7 @@ const styles = `
   --text:#0f172a;--text2:#334155;--text3:#64748b;
   --gold:#B6C01A;--gold-dim:rgba(182,192,26,0.18);--gold-glow:rgba(182,192,26,0.32);
   --green:#16a34a;--green-dim:rgba(22,163,74,0.13);
-  --red:#933232D3;--red-dim:rgba(220,38,38,0.13);
+  --red:#b91c1c;--red-dim:#fef2f2;
   --blue:#1E40AF;--blue-dim:rgba(30,64,175,0.13);
   --orange:#ea580c;--orange-dim:rgba(234,88,12,0.13);
   --violet:#5B3FAF;--violet-dim:rgba(91,63,175,0.13);--violet-glow:rgba(91,63,175,0.28);
@@ -4760,12 +4760,12 @@ const styles = `
 .panel-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .btn-bulk{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.3);font-size:11.5px;font-weight:700;cursor:pointer;transition:all .15s;}
 .btn-bulk:disabled{opacity:.5;cursor:not-allowed}
-.btn-bulk-refuse{background:var(--red-dim);color:var(--red);border:1px solid rgba(220,38,38,.25);}
+.btn-bulk-refuse{background:var(--red-dim);color:var(--red);border:1px solid #fecaca;}
 .btn-bulk-violet{background:var(--violet-dim);color:var(--violet);border:1px solid rgba(91,63,175,.25);}
 .btn-bulk-violet:hover:not(:disabled){background:var(--violet);color:white}
 .panel-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--text);}
 .panel-subtitle{font-size:11.5px;color:var(--text3);margin-top:3px}
-.panel-count-badge{font-size:11px;font-weight:800;padding:4px 11px;border-radius:20px;background:var(--red-dim);color:var(--red);border:1px solid rgba(220,38,38,.2);}
+.panel-count-badge{font-size:11px;font-weight:800;padding:4px 11px;border-radius:20px;background:var(--red-dim);color:var(--red);border:1px solid #fecaca;}
 .panel-count-gold{background:var(--gold-dim);color:#857400;border-color:rgba(182,192,26,.3)}
 .panel-body{padding:0}
 
@@ -4787,7 +4787,7 @@ const styles = `
 /* ── DEMANDE ITEMS ── */
 .demande-item{display:flex;align-items:center;gap:16px;padding:15px 24px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s;}
 .bulk-check{display:flex;align-items:center}.bulk-check input{width:16px;height:16px;accent-color:var(--gold)}
-.demande-item:last-child{border-bottom:none}.demande-item:hover{background:rgba(255,255,255,.5)}.demande-item.urgent{background:rgba(220,38,38,.03);border-left:3px solid var(--red);}
+.demande-item:last-child{border-bottom:none}.demande-item:hover{background:rgba(255,255,255,.5)}.demande-item.urgent{background:#fef2f2;border-left:3px solid #b91c1c;}
 .demande-acte-icon{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;border:1px solid rgba(255,255,255,.5);}
 .demande-acte-icon.orange{background:var(--orange-dim)}.demande-acte-icon.blue{background:var(--blue-dim)}.demande-acte-icon.gold{background:var(--gold-dim)}.demande-acte-icon.green{background:var(--green-dim)}.demande-acte-icon.red{background:var(--red-dim)}
 .demande-info{flex:1;min-width:0}.demande-name{font-size:13.5px;font-weight:600;color:var(--text)}.demande-type{font-size:11.5px;color:var(--text3);margin-top:2px}
@@ -4796,14 +4796,14 @@ const styles = `
 /* ── BADGES ── */
 .badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:10px;font-weight:700;letter-spacing:.04em;}
 .badge-dot{width:5px;height:5px;border-radius:50%;background:currentColor}
-.badge-soumise{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(234,88,12,.22)}.badge-transmis{background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.28)}.badge-valide{background:var(--green-dim);color:var(--green);border:1px solid rgba(22,163,74,.22)}.badge-refuse{background:var(--red-dim);color:var(--red);border:1px solid rgba(220,38,38,.22)}
+.badge-soumise{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(234,88,12,.22)}.badge-transmis{background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.28)}.badge-valide{background:var(--green-dim);color:var(--green);border:1px solid rgba(22,163,74,.22)}.badge-refuse{background:var(--red-dim);color:var(--red);border:1px solid #fecaca}
 
 /* ── BUTTONS ── */
 .item-actions{display:flex;gap:6px}
 .btn-small{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:7px;font-size:11px;font-weight:700;border:none;cursor:pointer;transition:all .15s;font-family:inherit;}
 .btn-view{background:rgba(255,255,255,.6);color:var(--text2);border:1px solid var(--border)}.btn-view:hover{background:rgba(255,255,255,.9)}
 .btn-approve{background:var(--green-dim);color:var(--green);border:1px solid rgba(22,163,74,.2)}.btn-approve:hover{background:var(--green);color:white}
-.btn-refuse{background:var(--red-dim);color:var(--red);border:1px solid rgba(220,38,38,.2)}.btn-refuse:hover{background:var(--red);color:white}
+.btn-refuse{background:var(--red-dim);color:var(--red);border:1px solid #fecaca}.btn-refuse:hover{background:var(--red);color:white}
 
 /* ── EMPTY / PAGER ── */
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px 20px;color:var(--text3);font-size:13px;}.empty-state svg{opacity:.3}

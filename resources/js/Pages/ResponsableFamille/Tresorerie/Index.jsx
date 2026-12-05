@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { PaymentModal } from "../../../Components/PaymentModal";
 import { withBasePath } from "../../../Utils/urlHelper";
+import useToast from "../../../Hooks/useToast";
 
 
 /* ─────────────────────────────────────────
@@ -2030,12 +2031,7 @@ function TabPaiement({
 }
 
 function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
-    const [toast, setToast] = useState(null);
-
-    const showToast = (message, type = "error") => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
-    };
+    const { error, success } = useToast();
 
     // Notification au retour d'un paiement en ligne (PayDunya)
     useEffect(() => {
@@ -2043,13 +2039,13 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
         const donStatus = params.get("don");
         if (!donStatus) return;
         if (donStatus === "success")
-            showToast("✅ Paiement confirmé. Merci pour votre don !", "success");
+            success("✅ Paiement confirmé. Merci pour votre don !");
         else if (donStatus === "cancelled")
-            showToast("Paiement annulé.", "error");
+            error("Paiement annulé.");
         else if (donStatus === "failed")
-            showToast("Le paiement a échoué. Veuillez réessayer.", "error");
+            error("Le paiement a échoué. Veuillez réessayer.");
         else
-            showToast("Erreur lors du traitement du don.", "error");
+            error("Erreur lors du traitement du don.");
         window.history.replaceState({}, "", window.location.pathname);
     }, []);
 
@@ -2058,19 +2054,6 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
 
     return (
         <div>
-            {/* Toast retour paiement en ligne */}
-            {toast && (
-                <div style={{
-                    position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)",
-                    zIndex: 9999, background: toast.type === "error" ? "#e24b4a" : "#1d9e75",
-                    color: "#fff", borderRadius: 10, padding: "12px 22px", fontSize: 13,
-                    fontWeight: 600, boxShadow: "0 8px 30px rgba(0,0,0,0.2)",
-                    display: "flex", alignItems: "center", gap: 10, minWidth: 260,
-                }}>
-                    <span>{toast.type === "error" ? "⚠️" : "✅"}</span>
-                    {toast.message}
-                </div>
-            )}
 
             {/* Info */}
             <div style={{
@@ -2571,6 +2554,7 @@ export default function ResponsableFamilleFinances({
     fimecoSouscription: fimecoSouscriptionProp,
     fimecoVersements: fimecoVersementsProp,
 }) {
+    const { error, success } = useToast();
     const [activeTab, setActiveTab] = useState("fimeco");
     const [openReceipt, setOpenReceipt] = useState(null);
     const [fimecoEditing, setFimecoEditing] = useState(false);
@@ -2607,7 +2591,7 @@ export default function ResponsableFamilleFinances({
     const handleSaveFimecoSouscription = async () => {
         const montant = parseInt(fimecoInput, 10);
         if (isNaN(montant) || montant < 0) {
-            alert("Veuillez saisir un montant valide.");
+            error("Veuillez saisir un montant valide.");
             return;
         }
         setFimecoSaving(true);
@@ -2630,9 +2614,10 @@ export default function ResponsableFamilleFinances({
             );
             if (!res.ok) throw new Error();
             setFimecoEditing(false);
+            success("Souscription enregistrée avec succès.");
             router.reload({ only: ["fimecoSouscription", "fimecoVersements"] });
         } catch (e) {
-            alert("Erreur lors de l'enregistrement de la souscription.");
+            error("Erreur lors de l'enregistrement de la souscription.");
         } finally {
             setFimecoSaving(false);
         }

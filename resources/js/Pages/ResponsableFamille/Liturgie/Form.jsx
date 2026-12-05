@@ -28,7 +28,8 @@ export default function Form({
     };
 
     if (initialType === "mariage") return <MariageForm {...commonProps} />;
-    if (initialType === "bapteme") return <BaptemeForm {...commonProps} />;
+    if (initialType === "bapteme" || initialType === "bapteme_premiere_communion")
+        return <BaptemeForm {...commonProps} typeActe={initialType} />;
     if (initialType === "premiere_communion")
         return <CommunionForm {...commonProps} />;
     if (initialType === "confirmation")

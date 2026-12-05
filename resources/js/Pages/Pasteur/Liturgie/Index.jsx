@@ -3125,7 +3125,7 @@ export default function Index({
                                     const isActe = item._histSource === 'acte';
                                     const typeKey = isActe ? item.type_acte : (item.type_annonce || item.type_acte);
                                     const badge = TYPE_BADGE_CONFIG[typeKey] || { label: typeKey || '—', emoji: '📋', bg: '#f3f4f6', color: '#374151' };
-                                    const isRefuse = String(item.statut || '').startsWith('REFUSEE');
+                                    const isRefuse = String(item.statut || '').startsWith('REFUSEE') || item.statut === 'ANNULEE';
                                     return (
                                         <div className="hist-item" key={`ch-${item._histSource}-${item.id}-${item.validated_at}`} style={{ flexWrap: 'wrap', gap: 10 }}>
                                             <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 9px', borderRadius:20, background: badge.bg, color: badge.color, fontSize:11, fontWeight:700, letterSpacing:'0.02em', flexShrink:0 }}>
@@ -5128,6 +5128,7 @@ export default function Index({
                                                     TERMINE: ["#f0fdf4","#166534"],
                                                     REFUSEE_PAR_CONDUCTEUR: ["#fee2e2","#dc2626"],
                                                     REFUSEE_PAR_PASTEUR: ["#fee2e2","#dc2626"],
+                                                    ANNULEE: ["#fee2e2","#dc2626"],
                                                 };
                                                 const [bg, color] = statutColors[d.statut] || ["#f3f4f6","#374151"];
                                                 const typeLabels = { bapteme:"Baptême", mariage:"Mariage", naissance:"Naissance", deces:"Décès", premiere_communion:"1re Communion", confirmation:"Confirmation", bapteme_premiere_communion:"Baptême + 1re Communion" };
@@ -6545,7 +6546,7 @@ const styles = `
   --text:#0f172a;--text2:#334155;--text3:#3675F1;
   --violet:#9D8FE0;--violet-dim:rgba(157,143,224,0.12);--violet-border:rgba(157,143,224,0.28);
   --green:#4ADE80;--green-dim:rgba(74,222,128,0.1);--green-border:rgba(74,222,128,0.25);
-  --red:#F87171;--red-dim:rgba(248,113,113,0.1);--red-border:rgba(248,113,113,0.25);
+  --red:#b91c1c;--red-dim:#fef2f2;--red-border:#fecaca;
   --blue:#7EB6FF;--blue-dim:rgba(126,182,255,0.12);--blue-border:rgba(126,182,255,0.28);
   --ann:#A090D8;--ann-dim:rgba(160,144,216,0.12);--ann-border:rgba(160,144,216,0.28);
   background:var(--grad);color:var(--text);min-height:100vh;font-family:'Outfit',system-ui,sans-serif;position:relative;

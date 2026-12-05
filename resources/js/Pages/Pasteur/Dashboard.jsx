@@ -119,9 +119,10 @@ export default function Dashboard({
     role,
     pendingInscriptions = 0,
     pendingLiturgieCount = 0,
+    pendingSacrementsCount = 0,
     surveyBadgeCount = 0,
     prayerBadgeCount = 0,
-    pendingExternalTransfersCount = 0,
+    pendingTransfers = 0,
     auth,
     familyStats,
     familyData,
@@ -297,10 +298,13 @@ export default function Dashboard({
                                         </span>
                                     )}
                                 {item.icon === "liturgique" &&
-                                    pendingLiturgieCount > 0 && (
-                                        <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold shadow">
-                                            {pendingLiturgieCount}
+                                    (pendingLiturgieCount > 0 || pendingSacrementsCount > 0) && (
+                                        <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold shadow animate-pulse">
+                                            {(pendingLiturgieCount + pendingSacrementsCount) > 99 ? "99+" : (pendingLiturgieCount + pendingSacrementsCount)}
                                         </span>
+                                    )}
+                                {item.icon === "liturgique" && pendingSacrementsCount > 0 && (
+                                        <NotificationBadge count={pendingSacrementsCount} />
                                     )}
                                 {item.icon === "sondage" &&
                                     surveyBadgeCount > 0 && (
@@ -315,9 +319,9 @@ export default function Dashboard({
                                         />
                                     )}
                                 {item.icon === "transfert" &&
-                                    pendingExternalTransfersCount > 0 && (
+                                    pendingTransfers > 0 && (
                                         <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-violet-600 text-white text-[11px] font-bold shadow animate-pulse">
-                                            {pendingExternalTransfersCount > 99 ? "99+" : pendingExternalTransfersCount}
+                                            {pendingTransfers > 99 ? "99+" : pendingTransfers}
                                         </span>
                                     )}
                             </div>

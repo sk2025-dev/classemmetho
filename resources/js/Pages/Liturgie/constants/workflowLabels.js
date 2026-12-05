@@ -19,6 +19,7 @@ export const STATUS_LABELS = {
     REFUSEE_PAR_CONDUCTEUR: 'Refusée par le conducteur',
     REFUSEE_PAR_PASTEUR: 'Refusée par le pasteur',
     REFUSEE_PAR_ADMIN: 'Refusée par l\'admin',
+    ANNULEE: 'Annulée',
     CELEBRE: 'Célébré',
     TERMINE: 'Terminé',
     PUBLIEE: 'Publiée',
@@ -66,18 +67,21 @@ export const STATUT_BADGE_CLASSES = {
     TERMINE: 'bg-green-100 text-green-800 border-green-300',
     ARCHIVEE: 'bg-gray-100 text-gray-800 border-gray-300',
 
-    // Refusé
-    REFUSEE_PAR_CONDUCTEUR: 'bg-red-100 text-red-800 border-red-300',
-    REFUSEE_PAR_BUREAU_CONDUCTEUR: 'bg-red-100 text-red-800 border-red-300',
-    REFUSEE_PAR_PASTEUR: 'bg-red-100 text-red-800 border-red-300',
-    REFUSEE_PAR_ADMIN: 'bg-red-100 text-red-800 border-red-300',
+    // Annulée — rouge clair, texte rouge, bordure rouge
+    ANNULEE: 'bg-red-50 text-red-700 border-red-200',
+
+    // Refusé — rouge clair, texte rouge, bordure rouge
+    REFUSEE_PAR_CONDUCTEUR: 'bg-red-50 text-red-700 border-red-200',
+    REFUSEE_PAR_BUREAU_CONDUCTEUR: 'bg-red-50 text-red-700 border-red-200',
+    REFUSEE_PAR_PASTEUR: 'bg-red-50 text-red-700 border-red-200',
+    REFUSEE_PAR_ADMIN: 'bg-red-50 text-red-700 border-red-200',
 
     // Cérémonie mariage
     CEREMONIE_SOUMISE_AU_CONDUCTEUR: 'bg-yellow-100 text-yellow-800 border-yellow-300',
     CEREMONIE_TRANSMISE_AU_PASTEUR: 'bg-yellow-100 text-yellow-800 border-yellow-300',
     CEREMONIE_VALIDEE_PAR_PASTEUR: 'bg-green-100 text-green-800 border-green-300',
-    CEREMONIE_REFUSEE_PAR_CONDUCTEUR: 'bg-red-100 text-red-800 border-red-300',
-    CEREMONIE_REFUSEE_PAR_PASTEUR: 'bg-red-100 text-red-800 border-red-300',
+    CEREMONIE_REFUSEE_PAR_CONDUCTEUR: 'bg-red-50 text-red-700 border-red-200',
+    CEREMONIE_REFUSEE_PAR_PASTEUR: 'bg-red-50 text-red-700 border-red-200',
 };
 
 // ──────────────────────────────────────────────
@@ -146,12 +150,12 @@ export function isValidatedStatus(statut) {
 }
 
 /**
- * Détermine si un statut est "refusé" (rouge)
+ * Détermine si un statut est "refusé ou annulé" (rouge)
  * @param {string} statut
  * @returns {boolean}
  */
 export function isRejectedStatus(statut) {
-    return statut?.startsWith('REFUSEE') || statut?.startsWith('CEREMONIE_REFUSEE');
+    return statut?.startsWith('REFUSEE') || statut?.startsWith('CEREMONIE_REFUSEE') || statut === 'ANNULEE';
 }
 
 /**
@@ -161,7 +165,7 @@ export function isRejectedStatus(statut) {
  */
 export function isTerminalStatus(statut) {
     const terminal = [
-        'CELEBRE', 'TERMINE', 'ARCHIVEE',
+        'CELEBRE', 'TERMINE', 'ARCHIVEE', 'ANNULEE',
         'REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR',
         'REFUSEE_PAR_PASTEUR', 'REFUSEE_PAR_ADMIN',
         'CEREMONIE_VALIDEE_PAR_PASTEUR',

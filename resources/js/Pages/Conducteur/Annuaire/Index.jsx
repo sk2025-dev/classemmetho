@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import useToast from "../../../Hooks/useToast";
 
 // ==================== STYLES GLOBAUX ====================
 const GLOBAL_STYLES = `
@@ -840,6 +841,7 @@ const Annuaire = ({
 
     const [currentView, setCurrentView] = useState(view);
     const [viewMode, setViewMode] = useState("grid");
+    const { error, info } = useToast();
 
     // États pour les modales et popups
     const [selectedMember, setSelectedMember] = useState(null);
@@ -1106,7 +1108,7 @@ const Annuaire = ({
     // ========== EXPORT EXCEL ==========
     const exportToExcel = () => {
         if (paginatedMembers.length === 0) {
-            alert("Aucune donnée à exporter.");
+            info("Aucune donnée à exporter.");
             return;
         }
 
@@ -1194,7 +1196,7 @@ const Annuaire = ({
     // ========== EXPORT PDF ==========
     const exportToPDF = async () => {
         if (paginatedMembers.length === 0) {
-            alert("Aucune donnée à exporter.");
+            info("Aucune donnée à exporter.");
             return;
         }
 
@@ -1359,7 +1361,7 @@ const Annuaire = ({
             );
         } catch (error) {
             console.error("Erreur lors de la génération du PDF :", error);
-            alert(
+            error(
                 "Impossible de générer le PDF. Vérifiez que les bibliothèques 'jspdf' et 'jspdf-autotable' sont installées.",
             );
         }

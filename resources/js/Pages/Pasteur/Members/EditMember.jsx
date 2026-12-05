@@ -6,6 +6,7 @@ import Select2Fonction from "../../../Components/Select2Fonction";
 import Select2Single from "../../../Components/Select2Single";
 import FormField from "@/Components/FormField";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
+import useToast from "../../../Hooks/useToast";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
@@ -124,6 +125,7 @@ export default function EditMember({ member, family }) {
     const [fonctions, setFonctions] = useState([]);
     const [fonctionsState, setFonctionsState] = useState([]);
     const [loading, setLoading] = useState(false);
+    const { success, error } = useToast();
     const currentDataRef = useRef(null);
     const initialPhotoUrl = resolveMemberPhotoUrl(member) || null;
 
@@ -238,11 +240,11 @@ export default function EditMember({ member, family }) {
             // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg|max:5120
             const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
             if (!allowedTypes.includes(file.type)) {
-                alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
+                error("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
                 return;
             }
             if (file.size > 5 * 1024 * 1024) {
-                alert("Le fichier est trop volumineux (max 5MB).");
+                error("Le fichier est trop volumineux (max 5MB).");
                 return;
             }
             const preview = URL.createObjectURL(file);
@@ -266,17 +268,17 @@ export default function EditMember({ member, family }) {
 
         // Valider que les champs requis ne sont pas vides
         if (!data.nom || !data.nom.trim()) {
-            alert("Le nom est obligatoire");
+            error("Le nom est obligatoire");
             setLoading(false);
             return;
         }
         if (!data.prenom || !data.prenom.trim()) {
-            alert("Le prénom est obligatoire");
+            error("Le prénom est obligatoire");
             setLoading(false);
             return;
         }
         if (!data.genre) {
-            alert("Le genre est obligatoire");
+            error("Le genre est obligatoire");
             setLoading(false);
             return;
         }
@@ -316,7 +318,7 @@ export default function EditMember({ member, family }) {
                 formData,
                 {
                     onSuccess: () => {
-                        alert("Modifications sauvegardées avec succès !");
+                        success("Modifications sauvegardées avec succès !");
                         clearFormPersistedData("editMember_");
                         window.localStorage.removeItem("editMember_memberId");
                     },
@@ -330,9 +332,7 @@ export default function EditMember({ member, family }) {
                                 return `${field}: ${message}`;
                             },
                         );
-                        alert(
-                            `Erreur de validation:\n${errorMessages.join("\n")}`,
-                        );
+                        error(`Erreur de validation:\n${errorMessages.join("\n")}`);
                     },
                     onFinish: () => {
                         setLoading(false);
@@ -375,7 +375,7 @@ export default function EditMember({ member, family }) {
                 submitData,
                 {
                     onSuccess: () => {
-                        alert("Modifications sauvegardées avec succès !");
+                        success("Modifications sauvegardées avec succès !");
                         clearFormPersistedData("editMember_");
                         window.localStorage.removeItem("editMember_memberId");
                     },
@@ -389,9 +389,7 @@ export default function EditMember({ member, family }) {
                                 return `${field}: ${message}`;
                             },
                         );
-                        alert(
-                            `Erreur de validation:\n${errorMessages.join("\n")}`,
-                        );
+                        error(`Erreur de validation:\n${errorMessages.join("\n")}`);
                     },
                     onFinish: () => {
                         setLoading(false);

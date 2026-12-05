@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from "react";
+﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import AddressAutocomplete from "../../Components/AddressAutocomplete";
@@ -386,6 +386,16 @@ export default function RegisterFamille({
         null,
     );
     const [churchRoles, setChurchRoles] = useState([]);
+
+    // IDs des fonctions interdites pour le responsable / membres (CM-021)
+    // Calculés à partir de churchRoles chargé depuis le serveur
+    const forbiddenFonctionIds = useMemo(() => {
+        const excludedNames = ["Marqueur de présence", "Président des conducteurs"];
+        return churchRoles
+            .filter((role) => excludedNames.includes(role.nom))
+            .map((role) => String(role.id));
+    }, [churchRoles]);
+
     const [selectedRolesResponsable, setSelectedRolesResponsable] =
         usePersistentState("registerFamille_selectedRolesResponsable", []);
     const [selectedMembresRoles, setSelectedMembresRoles] = usePersistentState(
@@ -970,7 +980,7 @@ export default function RegisterFamille({
         }
 
         // Validation métier pour le responsable et tous les membres
-        const businessErrors = validateFamilyForm({ responsable, membres: membresList });
+        const businessErrors = validateFamilyForm({ responsable, membres });
         if (Object.keys(businessErrors).length > 0) {
             showError(Object.values(businessErrors).join("\n"), 8000);
             return;

@@ -247,6 +247,7 @@ export default function RegisterFamille({
         removeToast,
         success: showSuccess,
         warning: showWarning,
+        error: showError,
         handleApiError,
     } = useToastWithErrorHandling();
 
@@ -263,6 +264,7 @@ export default function RegisterFamille({
         "",
     );
     const [showVillesDropdown, setShowVillesDropdown] = useState(false);
+    const [showClassesDropdown, setShowClassesDropdown] = useState(false);
 
     // États pour l'adresse autocomplete
     const [adresseInputValue, setAdresseInputValue] = usePersistentState(
