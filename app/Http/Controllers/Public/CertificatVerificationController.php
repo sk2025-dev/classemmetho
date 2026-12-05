@@ -46,7 +46,15 @@ class CertificatVerificationController extends Controller
             ], true);
         }
 
-        $isVerifiable = $isCertificatType && $isValidated && $ceremonyValidated;
+        // Pour le baptême, vérifier que la fiche liste a été envoyée
+        $ficheBaptemeEnvoyee = true;
+        if ($typeActe === 'bapteme') {
+            $ficheSentFlag = $details['fiche_bapteme_envoyee'] ?? null;
+            $ficheBaptemeEnvoyee = $ficheSentFlag === true || $ficheSentFlag === 1
+                || (is_string($ficheSentFlag) && in_array(strtolower(trim($ficheSentFlag)), ['1', 'true'], true));
+        }
+
+        $isVerifiable = $isCertificatType && $isValidated && $ceremonyValidated && $ficheBaptemeEnvoyee;
 
         return Inertia::render('Public/CertificatVerification', [
             'found' => true,
@@ -74,7 +82,7 @@ class CertificatVerificationController extends Controller
             ] : null,
             'lieu_ceremonie' => $details['lieu_ceremonie'] ?? $details['lieu'] ?? null,
             'created_at' => $acte->created_at?->format('d/m/Y'),
-            'not_verifiable_reason' => $isVerifiable ? null : $this->getNotVerifiableReason($acte, $isCertificatType, $isValidated, $ceremonyValidated),
+            'not_verifiable_reason' => $isVerifiable ? null : $this->getNotVerifiableReason($acte, $isCertificatType, $isValidated, $ceremonyValidated, $ficheBaptemeEnvoyee),
         ]);
     }
 
@@ -112,7 +120,7 @@ class CertificatVerificationController extends Controller
         return $labels[$statut] ?? $statut;
     }
 
-    private function getNotVerifiableReason(ActeLiturgique $acte, bool $isCertificatType, bool $isValidated, bool $ceremonyValidated): string
+    private function getNotVerifiableReason(ActeLiturgique $acte, bool $isCertificatType, bool $isValidated, bool $ceremonyValidated, bool $ficheBaptemeEnvoyee = true): string
     {
         if (! $isCertificatType) {
             return 'Seuls les actes de baptême et de mariage disposent d\'un certificat vérifiable.';
@@ -122,6 +130,9 @@ class CertificatVerificationController extends Controller
         }
         if ($acte->type_acte === 'mariage' && ! $ceremonyValidated) {
             return 'La date de cérémonie n\'a pas encore été validée par le pasteur.';
+        }
+        if ($acte->type_acte === 'bapteme' && ! $ficheBaptemeEnvoyee) {
+            return "Le certificat de baptême est disponible uniquement après l'envoi de la fiche liste baptêmes.";
         }
         return 'Ce certificat n\'est pas vérifiable pour le moment.';
     }

@@ -50,15 +50,27 @@ class ProfileController extends Controller
     {
         $user = Auth::user();
 
+        // Protection: seul un admin peut modifier is_president_conducteurs
+        if ($request->has('is_president_conducteurs')) {
+            $requestedValue = (bool) $request->input('is_president_conducteurs');
+            $currentValue = (bool) $user->is_president_conducteurs;
+            if ($requestedValue !== $currentValue) {
+                abort(403, 'Seul un administrateur peut nommer ou révoquer le Président des conducteurs.');
+            }
+        }
+
         $validated = $request->validate([
             'nom' => 'nullable|string|max:255',
             'prenom' => 'nullable|string|max:255',
             'email' => 'nullable|email|max:255|unique:users,email,' . $user->id,
+            'telephone' => 'nullable|string|max:20',
         ], [
             'email.unique' => 'Cet email est deja utilise.',
             'email.email' => 'Veuillez entrer une adresse email valide.',
         ]);
 
+        // Ne jamais écraser is_president_conducteurs pour un non-admin
+        unset($validated['is_president_conducteurs']);
         $user->update(array_filter($validated));
 
         return back()->with('success', 'Profil mis a jour avec succes.');

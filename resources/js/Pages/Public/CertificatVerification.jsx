@@ -2,6 +2,52 @@ import React from "react";
 import { Link } from "@inertiajs/react";
 import { CheckCircle, XCircle, AlertCircle, Award, Calendar, User, MapPin, Shield } from "lucide-react";
 
+// Local component: DetailRow (used for non-verifiable case)
+function DetailRow({ label, value, icon }) {
+    return (
+        <div className="flex items-center gap-3 text-sm">
+            {icon && <span className="text-gray-400 w-5">{icon}</span>}
+            <span className="text-gray-500 font-medium w-36 shrink-0">{label}</span>
+            <span className="text-gray-900 font-semibold">{value || "—"}</span>
+        </div>
+    );
+}
+
+// Local component: DetailCard (used for verifiable case)
+function DetailCard({ label, value, icon, color }) {
+    return (
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+            <div className="flex items-center gap-2 mb-2">
+                {icon && <span style={{ color }}>{icon}</span>}
+                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{label}</span>
+            </div>
+            <span className="text-lg font-semibold text-gray-900">{value || "—"}</span>
+        </div>
+    );
+}
+
+// Local component: VerifiableIcon
+function VerifiableIcon({ verifiable, size = 16 }) {
+    return verifiable ? (
+        <CheckCircle className="text-green-500" width={size} height={size} />
+    ) : (
+        <XCircle className="text-red-500" width={size} height={size} />
+    );
+}
+
+// Local constant: STATUSES
+const STATUSES = {
+    VALIDEE: { bg: "bg-green-100 text-green-700 border-green-200", border: "#86efac", color: "#16a34a" },
+    PUBLIEE: { bg: "bg-blue-100 text-blue-700 border-blue-200", border: "#93c5fd", color: "#1d4ed8" },
+    ARCHIVEE: { bg: "bg-gray-100 text-gray-700 border-gray-200", border: "#d1d5db", color: "#374151" },
+    CELEBRE: { bg: "bg-purple-100 text-purple-700 border-purple-200", border: "#c4b5fd", color: "#7c3aed" },
+    TERMINE: { bg: "bg-emerald-100 text-emerald-700 border-emerald-200", border: "#6ee7b7", color: "#059669" },
+    SOUMISE: { bg: "bg-yellow-100 text-yellow-700 border-yellow-200", border: "#fde047", color: "#ca8a04" },
+    EN_ATTENTE: { bg: "bg-yellow-100 text-yellow-700 border-yellow-200", border: "#fde047", color: "#ca8a04" },
+    REFUSEE: { bg: "bg-red-100 text-red-700 border-red-200", border: "#fca5a5", color: "#dc2626" },
+    ANNULEE: { bg: "bg-gray-100 text-gray-700 border-gray-200", border: "#d1d5db", color: "#374151" },
+};
+
 const TYPE_COLORS = {
     bapteme: { bg: "#dbeafe", border: "#bfdbfe", text: "#1d4ed8", icon: "💧" },
     mariage: { bg: "#fce7f3", border: "#fbcfe8", text: "#be185d", icon: "💍" },
