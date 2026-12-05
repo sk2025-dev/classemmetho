@@ -765,6 +765,7 @@ class SacrementWorkflowTest extends TestCase
         $list = $this->workflow->transmit($this->conductor, $this->campaign->id);
         $president = $this->user('conducteur');
         $president->setRelation('fonction', new \App\Models\Fonction(['nom' => 'Président des conducteurs']));
+        $president->is_president_conducteurs = true;
         $this->workflow->decideList($president, $list->id, 'valider', '', 'bureau');
         $this->expectException(HttpException::class);
         $this->workflow->decideList($president, $list->id, 'valider', '', 'pasteur');

@@ -6,6 +6,7 @@ use App\Models\ActeLiturgique;
 use App\Models\User;
 use App\Models\Family;
 use App\Models\Classe;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,10 +21,14 @@ class MariageCeremonyTest extends TestCase
     private Family $family;
     private Classe $classe;
     private ActeLiturgique $acteMariage;
+    private string $futureDate;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Date future dynamique pour éviter les erreurs "date dans le passé"
+        $this->futureDate = Carbon::now()->addMonths(2)->format('Y-m-d');
 
         $this->family = Family::factory()->create(['nom' => 'Famille Mariage']);
         $this->classe = Classe::factory()->create(['nom' => 'Classe Test']);
@@ -78,7 +83,7 @@ class MariageCeremonyTest extends TestCase
 
         $response = $this->actingAs($this->responsableFamille)
             ->putJson("/responsable-famille/liturgie/{$this->acteMariage->id}/ceremonie", [
-                'date_souhaitee' => '2026-06-15',
+                'date_souhaitee' => $this->futureDate,
                 'ceremonie_creneau' => 'matin',
                 'lieu_ceremonie' => 'Église Saint-Pierre',
                 'temoin_homme' => 'Pierre Durand',
@@ -91,7 +96,7 @@ class MariageCeremonyTest extends TestCase
         $this->acteMariage->refresh();
         $details = $this->acteMariage->details;
 
-        $this->assertEquals('2026-06-15', $details['date_souhaitee']);
+        $this->assertEquals($this->futureDate, $details['date_souhaitee']);
         $this->assertEquals('matin', $details['ceremonie_creneau']);
         $this->assertEquals('Église Saint-Pierre', $details['lieu_ceremonie']);
         $this->assertEquals('CEREMONIE_SOUMISE_AU_CONDUCTEUR', $details['ceremonie_statut']);
@@ -111,7 +116,7 @@ class MariageCeremonyTest extends TestCase
 
         $response = $this->actingAs($this->responsableFamille)
             ->putJson("/responsable-famille/liturgie/{$acteEnAttente->id}/ceremonie", [
-                'date_souhaitee' => '2026-06-15',
+                'date_souhaitee' => $this->futureDate,
                 'ceremonie_creneau' => 'matin',
                 'lieu_ceremonie' => 'Église Saint-Pierre',
                 'temoin_homme' => 'Pierre Durand',
@@ -133,7 +138,7 @@ class MariageCeremonyTest extends TestCase
             'created_by' => $this->responsableFamille->id,
             'pasteur_id' => $this->pasteur->id,
             'reference' => 'ACT-MARIAGE-001',
-            'date_souhaitee' => '2026-06-15',
+            'date_souhaitee' => $this->futureDate,
             'details' => [
                 'ceremonie_creneau' => 'matin',
                 'lieu_ceremonie' => 'Église Saint-Pierre',
@@ -160,7 +165,7 @@ class MariageCeremonyTest extends TestCase
 
         $response = $this->actingAs($this->responsableFamille)
             ->putJson("/responsable-famille/liturgie/{$acte2->id}/ceremonie", [
-                'date_souhaitee' => '2026-06-15',
+                'date_souhaitee' => $this->futureDate,
                 'ceremonie_creneau' => 'matin',
                 'lieu_ceremonie' => 'Église Saint-Paul',
                 'temoin_homme' => 'Paul Martin',
@@ -182,7 +187,7 @@ class MariageCeremonyTest extends TestCase
             'created_by' => $this->responsableFamille->id,
             'pasteur_id' => $this->pasteur->id,
             'reference' => 'ACT-MARIAGE-003',
-            'date_souhaitee' => '2026-06-15',
+            'date_souhaitee' => $this->futureDate,
             'details' => [
                 'ceremonie_creneau' => 'matin',
                 'lieu_ceremonie' => 'Église Saint-Pierre',
@@ -209,7 +214,7 @@ class MariageCeremonyTest extends TestCase
 
         $response = $this->actingAs($this->responsableFamille)
             ->putJson("/responsable-famille/liturgie/{$acte2->id}/ceremonie", [
-                'date_souhaitee' => '2026-06-15',
+                'date_souhaitee' => $this->futureDate,
                 'ceremonie_creneau' => 'apres_midi',
                 'lieu_ceremonie' => 'Église Saint-Paul',
                 'temoin_homme' => 'Paul Martin',
@@ -227,7 +232,7 @@ class MariageCeremonyTest extends TestCase
     {
         $response = $this->actingAs($this->responsableFamille)
             ->putJson("/responsable-famille/liturgie/{$this->acteMariage->id}/ceremonie", [
-                'date_souhaitee' => '2026-06-15',
+                'date_souhaitee' => $this->futureDate,
                 'ceremonie_creneau' => 'matin',
                 'lieu_ceremonie' => 'Église Saint-Pierre',
             ]);
@@ -241,7 +246,7 @@ class MariageCeremonyTest extends TestCase
     {
         $response = $this->actingAs($this->responsableFamille)
             ->putJson("/responsable-famille/liturgie/{$this->acteMariage->id}/ceremonie", [
-                'date_souhaitee' => '2026-06-15',
+                'date_souhaitee' => $this->futureDate,
                 'ceremonie_creneau' => 'matin',
                 'temoin_homme' => 'Pierre Durand',
                 'temoin_femme' => 'Sophie Bernard',

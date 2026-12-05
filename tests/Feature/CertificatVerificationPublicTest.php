@@ -56,7 +56,7 @@ class CertificatVerificationPublicTest extends TestCase
             'created_by' => $this->responsableFamille->id,
             'pasteur_id' => $this->pasteur->id,
             'reference' => 'ACT-BAPTEME-TEST-' . uniqid(),
-            'details' => [],
+            'details' => ['fiche_bapteme_envoyee' => true],
         ], $overrides));
     }
 
@@ -88,8 +88,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', true)
+                ->where('found', true)
+                ->where('verifiable', true)
                 ->where('reference', $acte->reference)
                 ->where('type_acte', 'bapteme')
                 ->where('statut', 'VALIDEE')
@@ -105,8 +105,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', true)
+                ->where('found', true)
+                ->where('verifiable', true)
                 ->where('reference', $acte->reference)
                 ->where('type_acte', 'mariage')
             );
@@ -119,7 +119,7 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', false)
+                ->where('found', false)
                 ->where('reference', 'ACT-INEXISTANT-999')
             );
     }
@@ -133,8 +133,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', false)
+                ->where('found', true)
+                ->where('verifiable', false)
                 ->where('not_verifiable_reason', 'Ce certificat n\'a pas encore été validé par le pasteur.')
             );
     }
@@ -148,8 +148,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', false)
+                ->where('found', true)
+                ->where('verifiable', false)
                 ->where('not_verifiable_reason', "Le certificat de baptême est disponible uniquement après l'envoi de la fiche liste baptêmes.")
             );
     }
@@ -168,8 +168,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', false)
+                ->where('found', true)
+                ->where('verifiable', false)
                 ->where('not_verifiable_reason', "La date de cérémonie n'a pas encore été validée par le pasteur.")
             );
     }
@@ -192,8 +192,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', false)
+                ->where('found', true)
+                ->where('verifiable', false)
                 ->where('not_verifiable_reason', "Seuls les actes de baptême et de mariage disposent d'un certificat vérifiable.")
             );
     }
@@ -207,8 +207,8 @@ class CertificatVerificationPublicTest extends TestCase
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('Public/CertificatVerification')
-                ->has('found', true)
-                ->has('verifiable', false)
+                ->where('found', true)
+                ->where('verifiable', false)
             );
     }
 

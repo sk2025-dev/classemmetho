@@ -3,16 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\ActeLiturgique;
-use App\Models\Family;
-use App\Models\User;
-use Tests\TestCase;
+use Tests\Feature\Roles\RoleTestCase;
 use Tests\Traits\TestsRoleAccess;
 
-class AnnonceTypeConsistencyAllRolesTest extends TestCase
+class AnnonceTypeConsistencyAllRolesTest extends RoleTestCase
 {
     use TestsRoleAccess;
-
-    // Don't override setUp - use the trait's setUp which creates the schema
 
     /**
      * Test Flash Annonce (Flash Info) creation for MembreFamille
@@ -23,7 +19,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('membre_famille');
         $this->actingAs($user);
 
-        $response = $this->post('/membre-famille/flash-annonces', [
+        $response = $this->postJson('/membre-famille/flash-annonces', [
             'titre' => 'Test Flash Info',
             'contenu' => 'Contenu de test',
             'date_expiration' => now()->addDays(7)->format('Y-m-d'),
@@ -39,8 +35,8 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $this->assertEquals('annonce', $acte->type_acte, 'type_acte should be "annonce" for Flash Info');
         $this->assertTrue($acte->est_annonce, 'est_annonce should be true');
         $this->assertNull($acte->family_id, 'family_id should be null for Flash Info (parish announcement)');
-        $this->assertEquals('titre', $acte->details['titre'] ?? 'titre');
-        $this->assertEquals('contenu', $acte->details['contenu'] ?? 'contenu');
+        $this->assertEquals('Test Flash Info', $acte->details['titre'] ?? null);
+        $this->assertEquals('Contenu de test', $acte->details['contenu'] ?? null);
     }
 
     /**
@@ -52,10 +48,11 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('responsable_famille');
         $this->actingAs($user);
 
-        $response = $this->post('/responsable-famille/flash-annonces', [
+        $response = $this->postJson('/responsable-famille/flash-annonces', [
             'titre' => 'Test Flash Info Resp',
             'contenu' => 'Contenu de test Resp',
             'date_expiration' => now()->addDays(7)->format('Y-m-d'),
+            'cible' => 'all',
         ]);
 
         $this->assertEquals(200, $response->getStatusCode(), $response->getContent());
@@ -79,7 +76,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('conducteur');
         $this->actingAs($user);
 
-        $response = $this->post('/conducteur/flash-info', [
+        $response = $this->postJson('/conducteur/flash-info', [
             'titre' => 'Test Flash Info Cond',
             'contenu' => 'Contenu de test Cond',
             'date_expiration' => now()->addDays(7)->format('Y-m-d'),
@@ -106,7 +103,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('admin');
         $this->actingAs($user);
 
-        $response = $this->post('/admin/annonces', [
+        $response = $this->postJson('/admin/annonces', [
             'titre' => 'Test Admin Flash',
             'contenu' => 'Contenu Admin Flash',
             'date_expiration' => now()->addDays(7)->format('Y-m-d'),
@@ -134,7 +131,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $this->actingAs($user);
 
         foreach (['priere', 'grace', 'generale', 'felicitations'] as $type) {
-            $response = $this->post('/membre-famille/annonces', [
+            $response = $this->postJson('/membre-famille/annonces', [
                 'type_annonce' => $type,
                 'membre_id' => $user->id,
                 'message' => "Test {$type}",
@@ -167,7 +164,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('responsable_famille');
         $this->actingAs($user);
 
-        $response = $this->post('/responsable-famille/annonces', [
+        $response = $this->postJson('/responsable-famille/annonces', [
             'type_acte' => 'priere',
             'membre_id' => $user->id,
             'details' => [
@@ -198,11 +195,15 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('conducteur');
         $this->actingAs($user);
 
-        $response = $this->post('/conducteur/annonces', [
+        $response = $this->postJson('/conducteur/annonces', [
             'type_annonce' => 'grace',
             'membre_id' => $user->id,
             'message' => 'Test Action de Grâce',
             'date_annonce' => now()->format('Y-m-d'),
+            'details' => [
+                'titre' => 'Test Action de Grâce',
+                'contenu' => 'Test Action de Grâce',
+            ],
         ]);
 
         $this->assertEquals(200, $response->getStatusCode(), $response->getContent());
@@ -226,11 +227,15 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('pasteur');
         $this->actingAs($user);
 
-        $response = $this->post('/pasteur/annonces', [
+        $response = $this->postJson('/pasteur/annonces', [
             'type_annonce' => 'generale',
             'membre_id' => $user->id,
             'message' => 'Test Générale',
             'date_annonce' => now()->format('Y-m-d'),
+            'details' => [
+                'titre' => 'Test Générale',
+                'contenu' => 'Test Générale',
+            ],
         ]);
 
         $this->assertEquals(200, $response->getStatusCode(), $response->getContent());
@@ -253,7 +258,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('membre_famille');
         $this->actingAs($user);
 
-        $response = $this->post('/membre-famille/annonces', [
+        $response = $this->postJson('/membre-famille/annonces', [
             'type_annonce' => 'invalid_type',
             'membre_id' => $user->id,
             'message' => 'Test invalid',
@@ -271,7 +276,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('responsable_famille');
         $this->actingAs($user);
 
-        $response = $this->post('/responsable-famille/annonces', [
+        $response = $this->postJson('/responsable-famille/annonces', [
             'type_acte' => 'invalid_type',
             'membre_id' => $user->id,
             'details' => ['titre' => 'Test', 'contenu' => 'Test'],
@@ -289,11 +294,15 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('conducteur');
         $this->actingAs($user);
 
-        $response = $this->post('/conducteur/annonces', [
+        $response = $this->postJson('/conducteur/annonces', [
             'type_annonce' => 'invalid_type',
             'membre_id' => $user->id,
             'message' => 'Test invalid',
             'date_annonce' => now()->format('Y-m-d'),
+            'details' => [
+                'titre' => 'Test invalid',
+                'contenu' => 'Test invalid',
+            ],
         ]);
 
         $this->assertEquals(422, $response->getStatusCode(), 'Should reject invalid type_annonce');
@@ -307,11 +316,15 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         $user = $this->createUserForRole('pasteur');
         $this->actingAs($user);
 
-        $response = $this->post('/pasteur/annonces', [
+        $response = $this->postJson('/pasteur/annonces', [
             'type_annonce' => 'invalid_type',
             'membre_id' => $user->id,
             'message' => 'Test invalid',
             'date_annonce' => now()->format('Y-m-d'),
+            'details' => [
+                'titre' => 'Test invalid',
+                'contenu' => 'Test invalid',
+            ],
         ]);
 
         $this->assertEquals(422, $response->getStatusCode(), 'Should reject invalid type_annonce');
@@ -319,20 +332,21 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
 
     /**
      * Test ResponsableFamille Flash Annonce rejects invalid type_acte (e.g. 'deces')
+     * The prayer request endpoint should reject 'deces' as it's not a valid prayer type
      */
     public function test_responsable_famille_flash_annonce_rejects_invalid_type(): void
     {
         $user = $this->createUserForRole('responsable_famille');
         $this->actingAs($user);
 
-        $response = $this->post('/responsable-famille/annonces', [
+        $response = $this->postJson('/responsable-famille/annonces', [
             'type_acte' => 'deces',
             'membre_id' => $user->id,
             'details' => ['titre' => 'Test', 'contenu' => 'Test'],
             'date_annonce' => now()->format('Y-m-d'),
         ]);
 
-        $this->assertEquals(422, $response->getStatusCode(), 'Should reject "deces" type for Flash Annonce');
+        $this->assertEquals(422, $response->getStatusCode(), 'Should reject "deces" type for prayer request');
     }
 
     /**
@@ -343,28 +357,29 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         // MembreFamille
         $user1 = $this->createUserForRole('membre_famille');
         $this->actingAs($user1);
-        $this->post('/membre-famille/flash-annonces', [
+        $this->postJson('/membre-famille/flash-annonces', [
             'titre' => 'Test', 'contenu' => 'Test', 'date_expiration' => now()->addDays(7)->format('Y-m-d'),
         ]);
 
         // ResponsableFamille
         $user2 = $this->createUserForRole('responsable_famille');
         $this->actingAs($user2);
-        $this->post('/responsable-famille/flash-annonces', [
+        $this->postJson('/responsable-famille/flash-annonces', [
             'titre' => 'Test', 'contenu' => 'Test', 'date_expiration' => now()->addDays(7)->format('Y-m-d'),
+            'cible' => 'all',
         ]);
 
         // Conducteur
         $user3 = $this->createUserForRole('conducteur');
         $this->actingAs($user3);
-        $this->post('/conducteur/flash-info', [
+        $this->postJson('/conducteur/flash-info', [
             'titre' => 'Test', 'contenu' => 'Test', 'date_expiration' => now()->addDays(7)->format('Y-m-d'),
         ]);
 
         // Admin
         $user4 = $this->createUserForRole('admin');
         $this->actingAs($user4);
-        $this->post('/admin/annonces', [
+        $this->postJson('/admin/annonces', [
             'titre' => 'Test', 'contenu' => 'Test', 'date_expiration' => now()->addDays(7)->format('Y-m-d'),
         ]);
 
@@ -386,7 +401,7 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         // MembreFamille
         $user1 = $this->createUserForRole('membre_famille');
         $this->actingAs($user1);
-        $this->post('/membre-famille/annonces', [
+        $this->postJson('/membre-famille/annonces', [
             'type_annonce' => 'priere',
             'membre_id' => $user1->id,
             'message' => 'Test',
@@ -396,31 +411,39 @@ class AnnonceTypeConsistencyAllRolesTest extends TestCase
         // ResponsableFamille
         $user2 = $this->createUserForRole('responsable_famille');
         $this->actingAs($user2);
-        $this->post('/responsable-famille/annonces', [
+        $this->postJson('/responsable-famille/annonces', [
             'type_acte' => 'grace',
             'membre_id' => $user2->id,
             'details' => ['titre' => 'Test', 'contenu' => 'Test'],
             'date_annonce' => now()->format('Y-m-d'),
         ]);
 
-        // Conducteur
-        $user3 = $this->createUserForRole('conducteur');
+        // Conducteur - ensure user has a family
+        $user3 = $this->createUserForRole('conducteur', ['family_id' => $this->ensureFamily([])['family_id']]);
         $this->actingAs($user3);
-        $this->post('/conducteur/annonces', [
+        $this->postJson('/conducteur/annonces', [
             'type_annonce' => 'generale',
             'membre_id' => $user3->id,
             'message' => 'Test',
             'date_annonce' => now()->format('Y-m-d'),
+            'details' => [
+                'titre' => 'Test',
+                'contenu' => 'Test',
+            ],
         ]);
 
-        // Pasteur
-        $user4 = $this->createUserForRole('pasteur');
+        // Pasteur - ensure user has a family
+        $user4 = $this->createUserForRole('pasteur', ['family_id' => $this->ensureFamily([])['family_id']]);
         $this->actingAs($user4);
-        $this->post('/pasteur/annonces', [
+        $this->postJson('/pasteur/annonces', [
             'type_annonce' => 'felicitations',
             'membre_id' => $user4->id,
             'message' => 'Test',
             'date_annonce' => now()->format('Y-m-d'),
+            'details' => [
+                'titre' => 'Test',
+                'contenu' => 'Test',
+            ],
         ]);
 
         // Verify all Prayer Requests have family_id set

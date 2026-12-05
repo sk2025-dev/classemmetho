@@ -100,6 +100,7 @@ trait TestsRoleAccess
             $table->string('role')->default('membre_famille');
             $table->boolean('is_family_responsible')->default(false);
             $table->boolean('is_secretariat')->default(false);
+            $table->boolean('is_president_conducteurs')->default(false);
             $table->boolean('must_change_password')->default(false);
             $table->timestamp('last_login_at')->nullable();
             $table->string('signature_path')->nullable();
@@ -218,8 +219,10 @@ trait TestsRoleAccess
 
         if (!Schema::hasTable('actes_liturgiques')) Schema::create('actes_liturgiques', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('membre_id')->constrained('users')->onDelete('cascade');
+            $table->string('reference')->unique();
+            $table->foreignId('membre_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('conducteur_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('bureau_conducteur_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('pasteur_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('type_acte');
@@ -229,7 +232,19 @@ trait TestsRoleAccess
             $table->json('suivi_sacrement')->nullable()->default(json_encode([]));
             $table->boolean('vu_par_demandeur')->default(false);
             $table->boolean('est_annonce')->default(false);
+            $table->string('target_role')->nullable();
             $table->foreignId('family_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('classe_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('date_souhaitee')->nullable();
+            $table->string('note_conducteur')->nullable();
+            $table->string('note_admin')->nullable();
+            $table->string('note_pastorale')->nullable();
+            $table->string('programme_evenements')->nullable();
+            $table->boolean('programme_est_clos')->default(false);
+            $table->foreignId('publiee_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('date_publication')->nullable();
+            $table->timestamp('date_expiration')->nullable();
+            $table->boolean('est_principale')->default(false);
             $table->timestamps();
             $table->softDeletes();
         });
@@ -310,6 +325,35 @@ trait TestsRoleAccess
             $table->date('date');
             $table->string('mode_paiement')->nullable();
             $table->string('reference')->nullable();
+            $table->timestamps();
+        });
+
+        if (!Schema::hasTable('paiements')) Schema::create('paiements', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('family_id')->nullable()->constrained('families')->nullOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('cotisation_id')->nullable()->constrained('cotisations')->nullOnDelete();
+            $table->unsignedBigInteger('montant');
+            $table->enum('mode_paiement', ['MOBILE_MONEY', 'ESPECES', 'VIREMENT'])->default('MOBILE_MONEY');
+            $table->date('date_paiement');
+            $table->string('reference_recu')->unique();
+            $table->enum('statut', ['PAYE', 'PARTIELLEMENT_PAYE', 'EN_RETARD', 'ANNULE'])->default('PAYE');
+            $table->text('note')->nullable();
+            $table->timestamps();
+        });
+
+        if (!Schema::hasTable('special_events')) Schema::create('special_events', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+            $table->date('date');
+            $table->time('time');
+            $table->string('orateur')->nullable();
+            $table->string('moderateur')->nullable();
+            $table->string('dirigeant_priere')->nullable();
+            $table->text('lieu')->nullable();
+            $table->foreignId('class_id')->nullable()->constrained('classes')->nullOnDelete();
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->boolean('is_parish')->default(false);
             $table->timestamps();
         });
 
@@ -417,12 +461,14 @@ trait TestsRoleAccess
 
         if (!Schema::hasTable('actes_liturgiques_historiques')) Schema::create('actes_liturgiques_historiques', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('acte_id')->constrained('actes_liturgiques')->onDelete('cascade');
-            $table->foreignId('acteur_id')->constrained('users')->onDelete('cascade');
-            $table->string('statut_ancien');
+            $table->foreignId('acte_id')->constrained('actes_liturgiques')->cascadeOnDelete();
+            $table->string('statut_precedent')->nullable();
             $table->string('statut_nouveau');
+            $table->foreignId('acteur_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('commentaire')->nullable();
             $table->timestamps();
+            $table->index(['acte_id', 'created_at']);
+            $table->index('statut_nouveau');
         });
 
         if (!Schema::hasTable('campagnes')) Schema::create('campagnes', function (Blueprint $table) {

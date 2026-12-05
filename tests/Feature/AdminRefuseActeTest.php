@@ -43,7 +43,7 @@ class AdminRefuseActeTest extends TestCase
     public function test_admin_peut_refuser_acte_avec_motif()
     {
         $acte = ActeLiturgique::create([
-            'type_acte' => 'bapteme',
+            'type_acte' => 'naissance',
             'statut' => 'VALIDEE',
             'membre_id' => $this->membre->id,
             'classe_id' => $this->classe->id,
@@ -71,7 +71,7 @@ class AdminRefuseActeTest extends TestCase
     public function test_admin_refus_sans_motif_rejete()
     {
         $acte = ActeLiturgique::create([
-            'type_acte' => 'bapteme',
+            'type_acte' => 'naissance',
             'statut' => 'VALIDEE',
             'membre_id' => $this->membre->id,
             'classe_id' => $this->classe->id,
@@ -95,7 +95,7 @@ class AdminRefuseActeTest extends TestCase
     public function test_admin_refus_envoie_email_au_createur()
     {
         $acte = ActeLiturgique::create([
-            'type_acte' => 'bapteme',
+            'type_acte' => 'naissance',
             'statut' => 'VALIDEE',
             'membre_id' => $this->membre->id,
             'classe_id' => $this->classe->id,
@@ -121,7 +121,7 @@ class AdminRefuseActeTest extends TestCase
     public function test_admin_refus_sur_acte_deja_refuse_echoue()
     {
         $acte = ActeLiturgique::create([
-            'type_acte' => 'bapteme',
+            'type_acte' => 'naissance',
             'statut' => 'REFUSEE_PAR_CONDUCTEUR',
             'membre_id' => $this->membre->id,
             'classe_id' => $this->classe->id,
@@ -143,7 +143,7 @@ class AdminRefuseActeTest extends TestCase
     public function test_non_admin_ne_peut_pas_refuser()
     {
         $acte = ActeLiturgique::create([
-            'type_acte' => 'bapteme',
+            'type_acte' => 'naissance',
             'statut' => 'VALIDEE',
             'membre_id' => $this->membre->id,
             'classe_id' => $this->classe->id,

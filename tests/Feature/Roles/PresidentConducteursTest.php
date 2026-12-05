@@ -127,4 +127,306 @@ class PresidentConducteursTest extends RoleTestCase
         $response = $this->get('/president-conducteurs/liturgie/historique');
         $this->assertNotEquals(200, $response->getStatusCode());
     }
+
+    /**
+     * Test 1: Un utilisateur avec is_president_conducteurs = true (même sans fonction_id spécifique)
+     * accède bien à GET /president-conducteurs/liturgie/{id}/fiche-conducteur (200 OK),
+     * tandis qu'un conducteur simple (is_president_conducteurs = false) est refusé (403 / 422).
+     */
+    public function test_president_conducteurs_can_access_fiche_conducteur(): void
+    {
+        // Créer un pasteur pour l'acte
+        $pasteur = User::factory()->create(['role' => 'pasteur']);
+
+        // Créer un acte liturgique de type naissance manuellement (pas de factory)
+        $acte = \App\Models\ActeLiturgique::create([
+            'reference' => 'ACT-TEST-' . now()->format('Ymd-His') . '-001',
+            'type_acte' => 'naissance',
+            'statut' => 'VALIDEE',
+            'membre_id' => User::factory()->create(['role' => 'membre_famille'])->id,
+            'pasteur_id' => $pasteur->id,
+            'classe_id' => \App\Models\Classe::factory()->create()->id,
+            'created_by' => $pasteur->id,
+        ]);
+
+        // Cas 1: Utilisateur AVEC is_president_conducteurs = true (mais sans fonction_id "Président des conducteurs")
+        $presidentConducteur = User::factory()->create([
+            'role' => 'conducteur',
+            'is_president_conducteurs' => true,
+            'classe_id' => \App\Models\Classe::factory()->create()->id,
+        ]);
+        $this->actingAs($presidentConducteur);
+
+        $response = $this->get("/president-conducteurs/liturgie/{$acte->id}/fiche-conducteur");
+        // Doit avoir accès (200 ou 302 pour stream/download)
+        $this->assertContains($response->getStatusCode(), [200, 302], "President des conducteurs doit accéder à la fiche-conducteur");
+
+        // Cas 2: Conducteur SIMPLE sans is_president_conducteurs
+        $simpleConducteur = User::factory()->create([
+            'role' => 'conducteur',
+            'is_president_conducteurs' => false,
+            'classe_id' => \App\Models\Classe::factory()->create()->id,
+        ]);
+        $this->actingAs($simpleConducteur);
+
+        $response = $this->get("/president-conducteurs/liturgie/{$acte->id}/fiche-conducteur");
+        // Doit être refusé (403 ou 422)
+        $this->assertContains($response->getStatusCode(), [403, 422], "Conducteur simple ne doit pas accéder à la fiche-conducteur");
+    }
+
+    /**
+     * Test 2: Un non-admin (Conducteur, Pasteur, Responsable de famille) qui tente de passer
+     * is_president_conducteurs = true reçoit 403 Forbidden, alors que l'Admin peut nommer un Président.
+     */
+    public function test_only_admin_can_set_is_president_conducteurs(): void
+    {
+        $targetUser = User::factory()->create([
+            'role' => 'conducteur',
+            'is_president_conducteurs' => false,
+        ]);
+
+        // Cas 1: Conducteur essaie de se nommer président
+        $conducteur = User::factory()->create(['role' => 'conducteur']);
+        $this->actingAs($conducteur);
+        $response = $this->put("/admin/membres/{$targetUser->id}", [
+            'nom' => $targetUser->nom,
+            'prenom' => $targetUser->prenom,
+            'email' => $targetUser->email,
+            'is_president_conducteurs' => true,
+        ]);
+        $this->assertEquals(403, $response->getStatusCode(), "Conducteur ne peut pas nommer un président");
+
+        // Cas 2: Pasteur essaie de nommer un président
+        $pasteur = User::factory()->create(['role' => 'pasteur']);
+        $this->actingAs($pasteur);
+        $response = $this->put("/admin/membres/{$targetUser->id}", [
+            'nom' => $targetUser->nom,
+            'prenom' => $targetUser->prenom,
+            'email' => $targetUser->email,
+            'is_president_conducteurs' => true,
+        ]);
+        $this->assertEquals(403, $response->getStatusCode(), "Pasteur ne peut pas nommer un président");
+
+        // Cas 3: Responsable de famille essaie de nommer un président
+        $responsable = User::factory()->create(['role' => 'responsable_famille', 'is_family_responsible' => true]);
+        $this->actingAs($responsable);
+        $response = $this->put("/admin/membres/{$targetUser->id}", [
+            'nom' => $targetUser->nom,
+            'prenom' => $targetUser->prenom,
+            'email' => $targetUser->email,
+            'is_president_conducteurs' => true,
+        ]);
+        $this->assertEquals(403, $response->getStatusCode(), "Responsable de famille ne peut pas nommer un président");
+
+        // Cas 4: Admin PEUT nommer un président
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin);
+        $response = $this->put("/admin/membres/{$targetUser->id}", [
+            'nom' => $targetUser->nom,
+            'prenom' => $targetUser->prenom,
+            'email' => $targetUser->email,
+            'is_president_conducteurs' => true,
+        ]);
+        $this->assertContains($response->getStatusCode(), [200, 302], "Admin peut nommer un président");
+        $this->assertTrue($targetUser->fresh()->is_president_conducteurs);
+    }
+
+    /**
+     * Test 3: Un utilisateur ayant déjà is_president_conducteurs = true peut modifier
+     * ses propres informations de profil (téléphone, adresse, nom, etc.) sans être bloqué.
+     */
+    public function test_president_conducteurs_can_edit_own_profile(): void
+    {
+        $president = User::factory()->create([
+            'role' => 'conducteur',
+            'is_president_conducteurs' => true,
+            'telephone' => '0700000000',
+            'nom' => 'Dupont',
+            'prenom' => 'Jean',
+        ]);
+
+        $this->actingAs($president);
+
+        // Le président modifie son propre profil (téléphone, nom, etc.) via POST /profile/update
+        $response = $this->post("/profile/update", [
+            'nom' => 'Dupont-Modifié',
+            'prenom' => 'Jean-Modifié',
+            'email' => $president->email,
+            'telephone' => '0711111111',
+        ]);
+
+        // Doit réussir (200 ou 302)
+        $this->assertContains($response->getStatusCode(), [200, 302], "President peut modifier son propre profil");
+
+        $president->refresh();
+        $this->assertEquals('Dupont-Modifié', $president->nom);
+        $this->assertEquals('Jean-Modifié', $president->prenom);
+        $this->assertEquals('0711111111', $president->telephone);
+        // is_president_conducteurs doit rester true
+        $this->assertTrue($president->is_president_conducteurs);
+
+        // Vérifier que le président NE PEUT PAS changer son propre is_president_conducteurs
+        $response = $this->post("/profile/update", [
+            'nom' => 'Dupont',
+            'prenom' => 'Jean',
+            'email' => $president->email,
+            'telephone' => '0700000000',
+            'is_president_conducteurs' => false, // Tentative de se révoquer soi-même
+        ]);
+        $this->assertEquals(403, $response->getStatusCode(), "President ne peut pas se révoquer lui-même");
+        $president->refresh();
+        $this->assertTrue($president->is_president_conducteurs);
+    }
+
+    /**
+     * Test 4: Un utilisateur avec role = 'bureau_conducteur' (sans is_president_conducteurs)
+     * accède aussi bien à GET /president-conducteurs/liturgie/{id}/fiche-conducteur (200 OK).
+     * Vérifie la double source de vérité : is_president_conducteurs OU role = 'bureau_conducteur'.
+     */
+    public function test_bureau_conducteur_role_can_access_fiche_conducteur(): void
+    {
+        // Créer un pasteur pour l'acte
+        $pasteur = User::factory()->create(['role' => 'pasteur']);
+
+        // Créer un acte liturgique de type naissance au statut TRANSMISE_AU_BUREAU_CONDUCTEUR
+        $acte = \App\Models\ActeLiturgique::create([
+            'reference' => 'ACT-TEST-BUREAU-' . now()->format('Ymd-His') . '-001',
+            'type_acte' => 'naissance',
+            'statut' => 'TRANSMISE_AU_BUREAU_CONDUCTEUR',
+            'membre_id' => User::factory()->create(['role' => 'membre_famille'])->id,
+            'pasteur_id' => $pasteur->id,
+            'classe_id' => \App\Models\Classe::factory()->create()->id,
+            'created_by' => $pasteur->id,
+        ]);
+
+        // Cas: Utilisateur avec role = 'bureau_conducteur' (is_president_conducteurs = false)
+        $bureauConducteur = User::factory()->create([
+            'role' => 'bureau_conducteur',
+            'is_president_conducteurs' => false,
+        ]);
+        $this->actingAs($bureauConducteur);
+
+        $response = $this->get("/president-conducteurs/liturgie/{$acte->id}/fiche-conducteur");
+        // Doit avoir accès (200 ou 302 pour stream/download)
+        $this->assertContains($response->getStatusCode(), [200, 302], "Utilisateur avec role=bureau_conducteur doit accéder à la fiche-conducteur");
+
+        // Vérifier que isPresidentConducteurs() retourne true pour ce rôle
+        $this->assertTrue($bureauConducteur->isPresidentConducteurs(), "isPresidentConducteurs() doit retourner true pour role=bureau_conducteur");
+    }
+
+    /**
+     * Test 5: Vérifier l'accès à la fiche-conducteur pour un acte au statut TRANSMISE_AU_BUREAU_CONDUCTEUR
+     * pour les DEUX cas : is_president_conducteurs = true ET role = 'bureau_conducteur'.
+     * L'acte n'a pas encore de bureau_conducteur_id (car pas encore validé par le président).
+     */
+    public function test_fiche_conducteur_access_at_transmise_au_bureau_for_both_roles(): void
+    {
+        $pasteur = User::factory()->create(['role' => 'pasteur']);
+
+        // Acte au statut TRANSMISE_AU_BUREAU_CONDUCTEUR (bureau_conducteur_id = null)
+        $acte = \App\Models\ActeLiturgique::create([
+            'reference' => 'ACT-TEST-TRANSMISE-' . now()->format('Ymd-His') . '-001',
+            'type_acte' => 'naissance',
+            'statut' => 'TRANSMISE_AU_BUREAU_CONDUCTEUR',
+            'membre_id' => User::factory()->create(['role' => 'membre_famille'])->id,
+            'pasteur_id' => $pasteur->id,
+            'classe_id' => \App\Models\Classe::factory()->create()->id,
+            'created_by' => $pasteur->id,
+            'bureau_conducteur_id' => null, // Important : pas encore défini
+        ]);
+
+        // Test Cas 1: role = 'conducteur' + is_president_conducteurs = true
+        $presidentViaBool = User::factory()->create([
+            'role' => 'conducteur',
+            'is_president_conducteurs' => true,
+        ]);
+        $this->actingAs($presidentViaBool);
+        $response1 = $this->get("/president-conducteurs/liturgie/{$acte->id}/fiche-conducteur");
+        $this->assertContains($response1->getStatusCode(), [200, 302], "President (via is_president_conducteurs) doit accéder à la fiche à TRANSMISE_AU_BUREAU_CONDUCTEUR");
+
+        // Test Cas 2: role = 'bureau_conducteur'
+        $bureauConducteur = User::factory()->create([
+            'role' => 'bureau_conducteur',
+            'is_president_conducteurs' => false,
+        ]);
+        $this->actingAs($bureauConducteur);
+        $response2 = $this->get("/president-conducteurs/liturgie/{$acte->id}/fiche-conducteur");
+        $this->assertContains($response2->getStatusCode(), [200, 302], "President (via role=bureau_conducteur) doit accéder à la fiche à TRANSMISE_AU_BUREAU_CONDUCTEUR");
+
+        // Vérifier que les deux ont isPresidentConducteurs() = true
+        $this->assertTrue($presidentViaBool->isPresidentConducteurs());
+        $this->assertTrue($bureauConducteur->isPresidentConducteurs());
+    }
+
+    /**
+     * Test 6: Vérifier que TOUS les endpoints principaux du dashboard Président des conducteurs
+     * répondent 200 OK pour un utilisateur avec role = 'conducteur' et is_president_conducteurs = true.
+     * Endpoints testés :
+     * - GET /president-conducteurs/dashboard
+     * - GET /president-conducteurs/liturgie/historique
+     * - GET /president-conducteurs/fiches-conducteurs
+     * - GET /president-conducteurs/presences/stats
+     */
+    public function test_president_conducteurs_dashboard_endpoints_return_200(): void
+    {
+        // Créer un utilisateur President des conducteurs via is_president_conducteurs = true
+        $presidentConducteur = User::factory()->create([
+            'role' => 'conducteur',
+            'is_president_conducteurs' => true,
+            'classe_id' => \App\Models\Classe::factory()->create()->id,
+        ]);
+        $this->actingAs($presidentConducteur);
+
+        // 1. Dashboard principal
+        $response = $this->get('/president-conducteurs/dashboard');
+        $this->assertEquals(200, $response->getStatusCode(), "Dashboard doit retourner 200");
+
+        // 2. Historique liturgie
+        $response = $this->get('/president-conducteurs/liturgie/historique');
+        $this->assertEquals(200, $response->getStatusCode(), "Historique liturgie doit retourner 200");
+
+        // 3. Fiches conducteurs
+        $response = $this->get('/president-conducteurs/fiches-conducteurs');
+        $this->assertEquals(200, $response->getStatusCode(), "Fiches conducteurs doit retourner 200");
+
+        // 4. Statistiques présences
+        $response = $this->get('/president-conducteurs/presences/stats');
+        $this->assertEquals(200, $response->getStatusCode(), "Stats présences doit retourner 200");
+
+        // 4b. Vérifier que le JSON des stats présences est valide
+        $this->assertJson($response->getContent());
+        $data = json_decode($response->getContent(), true);
+        $this->assertArrayHasKey('periode', $data);
+        $this->assertArrayHasKey('classes', $data);
+    }
+
+    /**
+     * Test 7: Vérifier que TOUS les endpoints principaux répondent aussi 200 OK
+     * pour un utilisateur avec role = 'bureau_conducteur' (sans is_president_conducteurs).
+     */
+    public function test_bureau_conducteur_dashboard_endpoints_return_200(): void
+    {
+        // Créer un utilisateur avec role = 'bureau_conducteur'
+        $bureauConducteur = User::factory()->create([
+            'role' => 'bureau_conducteur',
+            'is_president_conducteurs' => false,
+        ]);
+        $this->actingAs($bureauConducteur);
+
+        // 1. Dashboard principal
+        $response = $this->get('/president-conducteurs/dashboard');
+        $this->assertEquals(200, $response->getStatusCode(), "Dashboard (bureau_conducteur) doit retourner 200");
+
+        // 2. Historique liturgie
+        $response = $this->get('/president-conducteurs/liturgie/historique');
+        $this->assertEquals(200, $response->getStatusCode(), "Historique liturgie (bureau_conducteur) doit retourner 200");
+
+        // 3. Fiches conducteurs
+        $response = $this->get('/president-conducteurs/fiches-conducteurs');
+        $this->assertEquals(200, $response->getStatusCode(), "Fiches conducteurs (bureau_conducteur) doit retourner 200");
+
+        // 4. Statistiques présences
+        $response = $this->get('/president-conducteurs/presences/stats');
+        $this->assertEquals(200, $response->getStatusCode(), "Stats présences (bureau_conducteur) doit retourner 200");
+    }
 }
