@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, router } from "@inertiajs/react";
 import axios from "axios";
 import { withBasePath } from "../../Utils/urlHelper";
@@ -16,12 +16,6 @@ import {
     ChevronUp,
     Zap,
 } from "lucide-react";
-
-const CATEGORY_OPTIONS = [
-    { value: "generale", label: "Information générale" },
-    { value: "annonce", label: "Demande de prière" },
-    { value: "priere", label: "Sujet de prière" },
-];
 
 function Modal({ open, onClose, children }) {
     useEffect(() => {
@@ -87,7 +81,7 @@ function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
     const titre = annonce.details?.titre || "(Sans titre)";
     const contenu = annonce.details?.contenu || "";
     const datePublication = formatDateTime(annonce.date_publication);
-    const dateCreation = formatDateTime(annonce.created_at);
+    const _dateCreation = formatDateTime(annonce.created_at);
     const expiration = annonce.date_expiration
         ? new Date(annonce.date_expiration).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
         : null;
@@ -318,6 +312,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
     const [confirm, setConfirm] = useState(null); // { message, onConfirm }
     // Rejection modal state
     const [rejectModal, setRejectModal] = useState(null); // { id, motif: "", error: "" }
+    const toastIdRef = useRef(0);
 
     const CIBLE_OPTIONS = [
         { value: "all", label: "Tous (Tous les rôles)", icon: "🌍" },
@@ -325,15 +320,6 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
         { value: "responsable_famille", label: "Responsables de famille", icon: "👨‍👩‍👧‍👦" },
         { value: "pasteur", label: "Pasteurs", icon: "⛪" },
     ];
-
-    function cibleLabel(val) {
-        const found = CIBLE_OPTIONS.find((c) => c.value === val);
-        return found ? found.label : val || "Tous";
-    }
-    function cibleIcon(val) {
-        const found = CIBLE_OPTIONS.find((c) => c.value === val);
-        return found ? found.icon : "🌍";
-    }
 
     const filterList = (list) => {
         if (!search.trim()) return list;
@@ -357,7 +343,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
     };
 
     const addToast = (message, type = "success") => {
-        const id = Date.now();
+        const id = ++toastIdRef.current;
         setToastList((prev) => [...prev, { id, message, type }]);
     };
     const removeToast = (id) => setToastList((prev) => prev.filter((t) => t.id !== id));
@@ -426,15 +412,15 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
             return;
         }
         try {
-            console.log("Envoi rejet:", { id, motif: motif.trim() });
+            console.warn("Envoi rejet:", { id, motif: motif.trim() });
             const response = await axios.post(withBasePath("", `/admin/annonces/${id}/rejeter`), {
                 motif_rejet: motif.trim()
             });
-            console.log("Réponse rejet:", response.data);
+            console.warn("Réponse rejet:", response.data);
             setPendingList((prev) => prev.filter((a) => a.id !== id));
             addToast("Annonce refusée avec motif enregistré.", "success");
         } catch (err) {
-            console.error("Erreur rejet complète:", err.response?.data, err.response?.status, err.message);
+            console.warn("Erreur rejet complète:", err.response?.data, err.response?.status, err.message);
             const status = err.response?.status;
             const msg = err.response?.data?.message || err.response?.data?.error || `Erreur HTTP ${status || "inconnue"}`;
             addToast(`${status ? `Erreur ${status}: ` : ""}${msg}`, "error");

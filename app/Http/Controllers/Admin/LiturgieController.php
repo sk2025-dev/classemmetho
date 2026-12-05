@@ -146,17 +146,24 @@ class LiturgieController extends Controller
         $user = Auth::user();
         $acte = ActeLiturgique::findOrFail($id);
 
-        $updated = $this->service->transitionStatut(
-            $acte,
-            'REFUSEE_PAR_ADMIN',
-            $user,
-            $request->input('commentaire')
-        );
+        try {
+            $updated = $this->service->transitionStatut(
+                $acte,
+                'REFUSEE_PAR_ADMIN',
+                $user,
+                $request->input('commentaire')
+            );
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Acte refusé par l\'administrateur.',
-            'acte' => $updated,
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Acte refusé par l\'administrateur.',
+                'acte' => $updated,
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 }

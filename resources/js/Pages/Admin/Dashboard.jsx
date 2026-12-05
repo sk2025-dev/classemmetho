@@ -1,5 +1,4 @@
-import React from "react";
-import { Link, router } from "@inertiajs/react";
+import { Link } from "@inertiajs/react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
 
@@ -137,7 +136,7 @@ const NotificationBadge = ({ count }) => (
 );
 
 export default function Dashboard({
-    role,
+    _role,
     surveyBadgeCount = 0,
     prayerBadgeCount = 0,
     flashInfoBadgeCount = 0,
@@ -243,11 +242,6 @@ export default function Dashboard({
             bg: "bg-blue-100",
         },
     ];
-
-    const handleLogout = (e) => {
-        e.preventDefault();
-        router.post(withBasePath("", "/logout"));
-    };
 
     // Utilise uniquement le layout MainLayout qui fournit déjà le header
     return (

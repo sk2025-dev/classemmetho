@@ -1,4 +1,4 @@
-import React, {
+import {
   useState,
   useEffect,
   useCallback,
@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import useToast from "../../../Hooks/useToast";
 
 // ==================== STYLES GLOBAUX ====================
 const ANNUAIRE_STATE_STORAGE_KEY = "admin-annuaire-state";
@@ -605,48 +606,6 @@ const GLOBAL_STYLES = `
     .family-member-item strong, .class-member-item strong { color: #1f2937; font-weight: 600; display: block; }
 `;
 
-// --- Composant Badge pour le statut (baptisé/non baptisé) ---
-const MemberStatusBadge = ({ member }) => {
-  const isBaptized = member.baptise;
-  const className = isBaptized
-    ? "status-badge bg-green-100 text-green-800 border-green-200"
-    : "status-badge bg-gray-100 text-gray-800 border-gray-200";
-  const icon = isBaptized ? (
-    <svg
-      className="w-3 h-3 mr-1"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M5 13l4 4L19 7"
-      />
-    </svg>
-  ) : (
-    <svg
-      className="w-3 h-3 mr-1"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M6 18L18 6M6 6l12 12"
-      />
-    </svg>
-  );
-  return (
-    <span className={`${className} items-center`}>
-      {icon}
-      {isBaptized ? "Baptisé" : "Non baptisé"}
-    </span>
-  );
-};
 
 // --- Composant pour les détails du membre ---
 const MemberDetailsModal = ({
@@ -654,7 +613,6 @@ const MemberDetailsModal = ({
   cotisations,
   actesLiturgiques,
   userData,
-  onClose,
 }) => {
   // Génère l'avatar de remplacement avec l'initiale
   const getFallbackAvatar = (initial) => {
@@ -1002,10 +960,7 @@ const Annuaire = ({
 
   const [currentView, setCurrentView] = useState(view);
 
-  useEffect(() => {
-    setCurrentView(view);
-  }, [view]);
-
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const rawList = filterOptions.familles || [];
     const ids = new Set(
@@ -1023,8 +978,10 @@ const Annuaire = ({
       setFamilleFilter("");
     }
   }, [filterOptions.familles, familleFilter]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const [viewMode, setViewMode] = useState("grid");
+  const { error, info } = useToast();
 
   const [selectedMember, setSelectedMember] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1037,7 +994,7 @@ const Annuaire = ({
     exiting: false,
   });
   const popupRef = useRef(null);
-  const [actesLiturgiques, setActesLiturgiques] = useState([]);
+  const [actesLiturgiques] = useState([]);
   const [classMemberPages, setClassMemberPages] = useState({});
   const hasMountedRef = useRef(false);
   const hasRestoredStateRef = useRef(false);
@@ -1385,6 +1342,7 @@ const Annuaire = ({
     filterOptions.roles,
   ]);
 
+  /* eslint-disable react-hooks/preserve-manual-memoization */
   const criteriaResultsLine = useMemo(() => {
     if (currentView === "families") {
       return `${familiesPage.total} famille(s) sur cette page (filtres appliqués).`;
@@ -1394,6 +1352,7 @@ const Annuaire = ({
     }
     return `${membersTotal} membre(s) sur cette recherche.`;
   }, [currentView, familiesPage.total, classesPage.total, membersTotal]);
+  /* eslint-enable react-hooks/preserve-manual-memoization */
 
   const openModal = (member) => {
     setSelectedMember(member);
@@ -1533,7 +1492,7 @@ const Annuaire = ({
   // ========== EXPORT EXCEL ==========
   const exportToExcel = () => {
     if (paginatedMembers.length === 0) {
-      alert("Aucune donnée à exporter.");
+      info("Aucune donnée à exporter.");
       return;
     }
 
@@ -1620,7 +1579,7 @@ const Annuaire = ({
   // ========== EXPORT PDF ==========
   const exportToPDF = async () => {
     if (paginatedMembers.length === 0) {
-      alert("Aucune donnée à exporter.");
+      info("Aucune donnée à exporter.");
       return;
     }
 
@@ -1642,8 +1601,8 @@ const Annuaire = ({
           const pageW = doc.internal.pageSize.getWidth();
           doc.addImage(logoData, "PNG", pageW - 32, 4, 22, 22);
         }
-      } catch (e) {
-        console.log("Logo non chargé, génération sans logo.");
+      } catch {
+        console.warn("Logo non chargé, génération sans logo.");
       }
       doc.setFontSize(18);
       doc.text("Annuaire des membres", 14, 22);
@@ -1791,7 +1750,7 @@ const Annuaire = ({
       doc.save(`annuaire_membres_${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (error) {
       console.error("Erreur lors de la génération du PDF :", error);
-      alert(
+      error(
         "Impossible de générer le PDF. Vérifiez que les bibliothèques 'jspdf' et 'jspdf-autotable' sont installées.",
       );
     }

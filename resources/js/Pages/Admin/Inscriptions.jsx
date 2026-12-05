@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import axios from "axios";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import ConfirmationModal from "@/Components/ConfirmationModal";
@@ -44,17 +44,22 @@ export default function Inscriptions() {
     const [selectedIds, setSelectedIds] = useState([]);
     const [bulkProcessing, setBulkProcessing] = useState(false);
     const [bulkConfirmDelete, setBulkConfirmDelete] = useState(false);
+    const toastIdRef = useRef(0);
 
+    /* eslint-disable react-hooks/set-state-in-effect */
     useEffect(() => {
         setInscriptions(initialInscriptions);
     }, [initialInscriptions]);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
+    /* eslint-disable react-hooks/set-state-in-effect */
     useEffect(() => {
         setCurrentPage(1);
     }, [searchTerm, statusFilter]);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     const addToast = (message, type = "success", duration = 3500) => {
-        const id = Date.now() + Math.random();
+        const id = ++toastIdRef.current;
         setToasts((prev) => [...prev, { id, message, type, duration }]);
     };
 

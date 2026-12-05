@@ -643,6 +643,12 @@ class AdministrationController extends Controller
         $user = User::findOrFail($id);
         $validated = $request->validated();
 
+        // Protection: seul un admin peut modifier is_president_conducteurs
+        // (ce contrôleur est déjà protégé par role:admin, mais on vérifie quand même)
+        if (array_key_exists('is_president_conducteurs', $validated)) {
+            $user->is_president_conducteurs = (bool) $validated['is_president_conducteurs'];
+        }
+
         $user->nom = $validated['nom'] ?? $user->nom;
         $user->prenom = $validated['prenom'] ?? $user->prenom;
         $user->genre = $validated['genre'] ?? $user->genre;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { Link, usePage } from "@inertiajs/react";
 import AddressAutocomplete from "../../../Components/AddressAutocomplete";
@@ -32,27 +32,14 @@ import {
     MapPin,
     Phone,
     Building,
-    Globe,
     Mail,
     Calendar,
     Briefcase,
     Heart,
-    Package,
-    Megaphone,
-    Car,
-    GraduationCap,
-    UserPlus,
     Trash2,
-    ShieldCheck,
     ArrowLeft,
     ArrowRight,
     Send,
-    Search,
-    X,
-    Check,
-    ChevronDown,
-    Gift,
-    AlertCircle,
 } from "lucide-react";
 
 // --- Style Constants ---
@@ -143,88 +130,6 @@ const FormStepper = ({ currentStep, totalSteps, labels, onStepClick }) => {
     );
 };
 
-// --- Form Field Component ---
-// --- MultiSelectDropdown Component ---
-const MultiSelectDropdown = ({
-    items,
-    selected,
-    onChange,
-    placeholder = "Sélectionner...",
-}) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const containerRef = useRef(null);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(event.target)
-            ) {
-                setIsOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () =>
-            document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const handleToggle = (item) => {
-        if (selected.some((s) => s.id === item.id)) {
-            onChange(selected.filter((s) => s.id !== item.id));
-        } else {
-            onChange([...selected, item]);
-        }
-    };
-
-    return (
-        <div ref={containerRef} className="relative w-full">
-            <button
-                type="button"
-                onClick={() => setIsOpen(!isOpen)}
-                className="w-full h-12 border border-gray-300 rounded-lg px-4 py-2 flex items-center justify-between focus:ring-2 focus:ring-blue-500 outline-none transition-all bg-white hover:border-gray-400"
-            >
-                <div className="flex flex-col items-start">
-                    <span
-                        className={
-                            selected.length === 0
-                                ? "text-gray-500 text-sm"
-                                : "text-gray-700 text-xs font-semibold"
-                        }
-                    >
-                        {selected.length === 0
-                            ? placeholder
-                            : selected.map((s) => s.nom).join(", ")}
-                    </span>
-                </div>
-                <ChevronDown
-                    className={`w-4 h-4 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""}`}
-                />
-            </button>
-
-            {isOpen && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto">
-                    {items.map((item) => (
-                        <label
-                            key={item.id}
-                            className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0"
-                        >
-                            <input
-                                type="checkbox"
-                                checked={selected.some((s) => s.id === item.id)}
-                                onChange={() => handleToggle(item)}
-                                className="w-4 h-4 rounded border-gray-300 text-blue-600"
-                            />
-                            <span className="flex-1 text-sm text-gray-900">
-                                {item.nom}
-                            </span>
-                        </label>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-};
-
 // --- Main Component ---
 export default function RegisterFamille({
     labels: labelsProp,
@@ -241,7 +146,6 @@ export default function RegisterFamille({
         success: showSuccess,
         error: showError,
         warning: showWarning,
-        info: showInfo,
     } = useToastWithErrorHandling();
     const [loading, setLoading] = useState(false);
 
@@ -254,23 +158,21 @@ export default function RegisterFamille({
         "registerPasteur_classesSearchTerm",
         "",
     );
-    const [showClassesDropdown, setShowClassesDropdown] = useState(false);
+    const [_showClassesDropdown, _setShowClassesDropdown] = useState(false);
     const [villesSearchTerm, setVillesSearchTerm] = usePersistentState(
         "registerPasteur_villesSearchTerm",
         "",
     );
-    const [showVillesDropdown, setShowVillesDropdown] = useState(false);
+    const [_showVillesDropdown, _setShowVillesDropdown] = useState(false);
 
     // États pour l'adresse autocomplete
     const [adresseInputValue, setAdresseInputValue] = usePersistentState(
         "registerPasteur_adresseInputValue",
         "",
     );
-    const [adresseSuggestions, setAdresseSuggestions] = useState([]);
-    const [showAdresseDropdown, setShowAdresseDropdown] = useState(false);
 
     // Debounce pour l'adresse
-    const debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
+    const _debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
 
     // Données du formulaire
     const [famille, setFamille] = usePersistentState(
@@ -377,7 +279,7 @@ export default function RegisterFamille({
         "registerPasteur_consentement",
         false,
     );
-    const [hasMembersToAdd, setHasMembersToAdd] = usePersistentState(
+    const [hasMembersToAdd, _setHasMembersToAdd] = usePersistentState(
         "registerPasteur_hasMembersToAdd",
         null,
     );
@@ -388,7 +290,7 @@ export default function RegisterFamille({
         "registerPasteur_selectedMembresRoles",
         new Set(),
     );
-    const [selectedCity, setSelectedCity] = usePersistentState(
+    const [_selectedCity, _setSelectedCity] = usePersistentState(
         "registerPasteur_selectedCity",
         null,
     );
@@ -702,12 +604,12 @@ export default function RegisterFamille({
                 classesDropdownRef.current &&
                 !classesDropdownRef.current.contains(event.target)
             )
-                setShowClassesDropdown(false);
+                _setShowClassesDropdown(false);
             if (
                 villesDropdownRef.current &&
                 !villesDropdownRef.current.contains(event.target)
             )
-                setShowVillesDropdown(false);
+                _setShowVillesDropdown(false);
         };
         document.addEventListener("mousedown", handleClickOutside);
         return () =>
@@ -717,7 +619,7 @@ export default function RegisterFamille({
     // Réinitialiser la question à chaque visite de l'étape 3
     useEffect(() => {
         if (step === 3) {
-            setHasMembersToAdd(null);
+            _setHasMembersToAdd(null);
         }
     }, [step]);
 
@@ -1083,60 +985,49 @@ export default function RegisterFamille({
             } else {
                 let memberErrors = [];
                 membres.forEach((m, idx) => {
-                    let memberHasErrors = false;
                     if (!m.nom) {
                         memberErrors.push(`Membre ${idx + 1}: Nom requis`);
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.prenom) {
                         memberErrors.push(`Membre ${idx + 1}: Prénom requis`);
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.dateNaissance) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Date de naissance requise`,
                         );
-                        memberHasErrors = true;
-                    } else if (new Date(m.dateNaissance) > new Date()) {
+                        } else if (new Date(m.dateNaissance) > new Date()) {
                         memberErrors.push(
                             `Membre ${idx + 1}: La date ne doit pas être dans le futur`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.relation) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Relation requise`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.genre) {
                         memberErrors.push(`Membre ${idx + 1}: Genre requis`);
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.statutMarital) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Statut marital requis`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.employment_status) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Statut d'emploi requis`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (m.employment_status === "TRAVAILLEUR" && !m.profession) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Profession requise`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (m.employment_status === "ETUDIANT" && !m.niveau_etude) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Niveau d'étude requis`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                 });
                 if (memberErrors.length > 0) {
                     validationErrors["membres_detailed"] =
@@ -1482,7 +1373,7 @@ export default function RegisterFamille({
                 photoPreview: null,
             });
             setConsentement(false);
-            setSelectedCity(null);
+            _setSelectedCity(null);
             setClassesSearchTerm("");
             setVillesSearchTerm("");
             setAdresseInputValue("");
@@ -1751,10 +1642,10 @@ export default function RegisterFamille({
         }
     };
 
-    const filteredClasses = classesDatabase.filter((c) =>
+    const _filteredClasses = classesDatabase.filter((c) =>
         c.nom.toLowerCase().includes(classesSearchTerm.toLowerCase()),
     );
-    const filteredVilles = villesDatabase.filter((v) =>
+    const _filteredVilles = villesDatabase.filter((v) =>
         v.nom.toLowerCase().includes(villesSearchTerm.toLowerCase()),
     );
 
@@ -2642,7 +2533,7 @@ export default function RegisterFamille({
                                     <button
                                         type="button"
                                         onClick={() =>
-                                            setHasMembersToAdd(false)
+                                            _setHasMembersToAdd(false)
                                         }
                                         className={
                                             hasMembersToAdd === false
@@ -2654,7 +2545,7 @@ export default function RegisterFamille({
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => setHasMembersToAdd(true)}
+                                        onClick={() => _setHasMembersToAdd(true)}
                                         className={
                                             hasMembersToAdd === true
                                                 ? `${STYLES.button.primary} shadow-lg ring-2 ring-blue-300`
@@ -3716,7 +3607,7 @@ export default function RegisterFamille({
                 // (l'étape sera sautée dans la navigation)
                 return null;
 
-            case 4:
+            case 4: {
                 const villeSelected = villesDatabase.find(
                     (v) => v.id == famille.ville,
                 );
@@ -3862,6 +3753,7 @@ export default function RegisterFamille({
                         </div>
                     </div>
                 );
+            }
             default:
                 return null;
         }
@@ -3973,13 +3865,13 @@ export default function RegisterFamille({
                                     photoPreview: null,
                                 });
                                 setConsentement(false);
-                                setSelectedCity(null);
+                                _setSelectedCity(null);
                                 setClassesSearchTerm("");
                                 setVillesSearchTerm("");
                                 setAdresseInputValue("");
                                 setSelectedRolesResponsable([]);
                                 setSelectedMembresRoles(new Set());
-                                setHasMembersToAdd(null);
+                                _setHasMembersToAdd(null);
 
                                 // Clear persistent data
                                 clearFormPersistedData("registerPasteur_");

@@ -971,6 +971,9 @@ const SacrementSection = ({
 
 // --- Modal for editing member with EXACT SAME DESIGN as CreateMember ---
 const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
+    // Toast hook for notifications
+    const toast = useToast();
+
     // Sécuriser les données du membre avec des valeurs par défaut
     const safeMemberData = memberData
         ? {
@@ -1091,7 +1094,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate }) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
             if (!allowedTypes.includes(file.type)) {
-                showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
+                toast.error('Formats acceptés : JPEG, PNG, JPG');
                 return;
             }
             const preview = URL.createObjectURL(file);
@@ -2312,7 +2315,7 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
             if (!allowedTypes.includes(file.type)) {
-                showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
+                toast.error('Formats acceptés : JPEG, PNG, JPG');
                 return;
             }
             setLogoPreview(URL.createObjectURL(file));
@@ -2330,7 +2333,7 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
             if (!allowedTypes.includes(file.type)) {
-                showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
+                toast.error('Formats acceptés : JPEG, PNG, JPG');
                 return;
             }
             setCachetPreview(URL.createObjectURL(file));

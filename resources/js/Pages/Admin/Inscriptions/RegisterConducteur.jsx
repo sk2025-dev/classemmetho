@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import AddressAutocomplete from "../../../Components/AddressAutocomplete";
@@ -33,28 +33,16 @@ import {
     MapPin,
     Phone,
     Building,
-    Globe,
     Mail,
     Calendar,
     Briefcase,
     Heart,
-    Package,
-    Megaphone,
-    Car,
-    GraduationCap,
-    UserPlus,
     Trash2,
     Edit,
-    ShieldCheck,
     ArrowLeft,
     ArrowRight,
     Send,
-    Search,
-    X,
-    Check,
-    ChevronDown,
-    Gift,
-    AlertCircle,
+    GraduationCap,
 } from "lucide-react";
 
 // --- Style Constants ---
@@ -145,88 +133,6 @@ const FormStepper = ({ currentStep, totalSteps, labels, onStepClick }) => {
     );
 };
 
-// --- Form Field Component ---
-// --- MultiSelectDropdown Component ---
-const MultiSelectDropdown = ({
-    items,
-    selected,
-    onChange,
-    placeholder = "Sélectionner...",
-}) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const containerRef = useRef(null);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(event.target)
-            ) {
-                setIsOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () =>
-            document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const handleToggle = (item) => {
-        if (selected.some((s) => s.id === item.id)) {
-            onChange(selected.filter((s) => s.id !== item.id));
-        } else {
-            onChange([...selected, item]);
-        }
-    };
-
-    return (
-        <div ref={containerRef} className="relative w-full">
-            <button
-                type="button"
-                onClick={() => setIsOpen(!isOpen)}
-                className="w-full h-12 border border-gray-300 rounded-lg px-4 py-2 flex items-center justify-between focus:ring-2 focus:ring-blue-500 outline-none transition-all bg-white hover:border-gray-400"
-            >
-                <div className="flex flex-col items-start">
-                    <span
-                        className={
-                            selected.length === 0
-                                ? "text-gray-500 text-sm"
-                                : "text-gray-700 text-xs font-semibold"
-                        }
-                    >
-                        {selected.length === 0
-                            ? placeholder
-                            : selected.map((s) => s.nom).join(", ")}
-                    </span>
-                </div>
-                <ChevronDown
-                    className={`w-4 h-4 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""}`}
-                />
-            </button>
-
-            {isOpen && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto">
-                    {items.map((item) => (
-                        <label
-                            key={item.id}
-                            className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0"
-                        >
-                            <input
-                                type="checkbox"
-                                checked={selected.some((s) => s.id === item.id)}
-                                onChange={() => handleToggle(item)}
-                                className="w-4 h-4 rounded border-gray-300 text-blue-600"
-                            />
-                            <span className="flex-1 text-sm text-gray-900">
-                                {item.nom}
-                            </span>
-                        </label>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-};
-
 // --- Main Component ---
 export default function RegisterConducteur({
     labels = ["Conducteur", "Responsable", "Membres", "Vérification"],
@@ -237,8 +143,6 @@ export default function RegisterConducteur({
     const {
         errors,
         setErrors,
-        serverErrors,
-        setServerErrors,
         getFieldError,
         handleServerErrors,
     } = useFormErrors();
@@ -248,7 +152,6 @@ export default function RegisterConducteur({
         success: showSuccess,
         error: showError,
         warning: showWarning,
-        info: showInfo,
     } = useToastWithErrorHandling();
     const [loading, setLoading] = useState(false);
     const [editingMemberIndex, setEditingMemberIndex] = useState(null);
@@ -262,23 +165,21 @@ export default function RegisterConducteur({
         "registerConducteur_classesSearchTerm",
         "",
     );
-    const [showClassesDropdown, setShowClassesDropdown] = useState(false);
+    const [_showClassesDropdown, _setShowClassesDropdown] = useState(false);
     const [villesSearchTerm, setVillesSearchTerm] = usePersistentState(
         "registerConducteur_villesSearchTerm",
         "",
     );
-    const [showVillesDropdown, setShowVillesDropdown] = useState(false);
+    const [_showVillesDropdown, _setShowVillesDropdown] = useState(false);
 
     // États pour l'adresse autocomplete
     const [adresseInputValue, setAdresseInputValue] = usePersistentState(
         "registerConducteur_adresseInputValue",
         "",
     );
-    const [adresseSuggestions, setAdresseSuggestions] = useState([]);
-    const [showAdresseDropdown, setShowAdresseDropdown] = useState(false);
 
     // Debounce pour l'adresse
-    const debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
+    const _debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
 
     // Données du formulaire
     const [famille, setFamille] = usePersistentState(
@@ -387,7 +288,7 @@ export default function RegisterConducteur({
         "registerConducteur_consentement",
         false,
     );
-    const [hasMembersToAdd, setHasMembersToAdd] = usePersistentState(
+    const [hasMembersToAdd, _setHasMembersToAdd] = usePersistentState(
         "registerConducteur_hasMembersToAdd",
         null,
     );
@@ -398,7 +299,7 @@ export default function RegisterConducteur({
         "registerConducteur_selectedMembresRoles",
         [],
     );
-    const [selectedCity, setSelectedCity] = usePersistentState(
+    const [_selectedCity, _setSelectedCity] = usePersistentState(
         "registerConducteur_selectedCity",
         null,
     );
@@ -524,12 +425,12 @@ export default function RegisterConducteur({
                 classesDropdownRef.current &&
                 !classesDropdownRef.current.contains(event.target)
             )
-                setShowClassesDropdown(false);
+                _setShowClassesDropdown(false);
             if (
                 villesDropdownRef.current &&
                 !villesDropdownRef.current.contains(event.target)
             )
-                setShowVillesDropdown(false);
+                _setShowVillesDropdown(false);
         };
         document.addEventListener("mousedown", handleClickOutside);
         return () =>
@@ -897,54 +798,44 @@ export default function RegisterConducteur({
             } else {
                 let memberErrors = [];
                 membres.forEach((m, idx) => {
-                    let memberHasErrors = false;
                     if (!m.nom) {
                         memberErrors.push(`Membre ${idx + 1}: Nom requis`);
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.prenom) {
                         memberErrors.push(`Membre ${idx + 1}: Prénom requis`);
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.dateNaissance) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Date de naissance requise`,
                         );
-                        memberHasErrors = true;
-                    } else if (new Date(m.dateNaissance) > new Date()) {
+                        } else if (new Date(m.dateNaissance) > new Date()) {
                         memberErrors.push(
                             `Membre ${idx + 1}: La date ne doit pas être dans le futur`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.relation) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Relation requise`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.genre) {
                         memberErrors.push(`Membre ${idx + 1}: Genre requis`);
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.statutMarital) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Statut marital requis`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (!m.employment_status) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Statut d'emploi requis`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                     if (m.employment_status === "TRAVAILLEUR" && !m.profession) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Profession requise`,
                         );
-                        memberHasErrors = true;
-                    }
+                        }
                 });
                 if (memberErrors.length > 0) {
                     validationErrors["membres_detailed"] =
@@ -1220,7 +1111,7 @@ export default function RegisterConducteur({
                 photoPreview: null,
             });
             setConsentement(false);
-            setSelectedCity(null);
+            _setSelectedCity(null);
             setClassesSearchTerm("");
             setVillesSearchTerm("");
             setAdresseInputValue("");
@@ -1284,10 +1175,10 @@ export default function RegisterConducteur({
         }
     };
 
-    const filteredClasses = classesDatabase.filter((c) =>
+    const _filteredClasses = classesDatabase.filter((c) =>
         c.nom.toLowerCase().includes(classesSearchTerm.toLowerCase()),
     );
-    const filteredVilles = villesDatabase.filter((v) =>
+    const _filteredVilles = villesDatabase.filter((v) =>
         v.nom.toLowerCase().includes(villesSearchTerm.toLowerCase()),
     );
 
@@ -3220,7 +3111,7 @@ export default function RegisterConducteur({
                     </div>
                 );
 
-            case 4:
+            case 4: {
                 const villeSelected = villesDatabase.find(
                     (v) => v.id == famille.ville,
                 );
@@ -3365,6 +3256,7 @@ export default function RegisterConducteur({
                         </div>
                     </div>
                 );
+            }
             default:
                 return null;
         }
@@ -3477,7 +3369,7 @@ export default function RegisterConducteur({
                                     photoPreview: null,
                                 });
                                 setConsentement(false);
-                                setSelectedCity(null);
+                                _setSelectedCity(null);
                                 setClassesSearchTerm("");
                                 setVillesSearchTerm("");
                                 setAdresseInputValue("");

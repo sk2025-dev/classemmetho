@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { router, Link } from "@inertiajs/react";
 
 // Import des composants séparés
@@ -20,7 +20,7 @@ export default function AdminPage({
     membres: initialMembres = [], // ✅ Liste des membres (utilisateurs)
     availableClasses: initialAvailableClasses = [], // ✅ Classes disponibles
     availableFonctions: initialAvailableFonctions = [], // ✅ Fonctions disponibles
-    total_users_count = 0, // ✅ Total global des personnes
+    // total_users_count = 0, // ✅ Total global des personnes (unused)
     carteVirtuelleTheme = "",
     pasteurPrincipalNom = "",
     consentementActif = false,
@@ -33,15 +33,11 @@ export default function AdminPage({
     const tabFromUrl = urlParams.get("tab");
     const defaultTab = tabFromUrl || "utilisateurs";
 
-    const [activeTab, setActiveTab] = React.useState(defaultTab);
-    const [selectedForValidation, setSelectedForValidation] =
-        React.useState(null);
-    const [isValidationModalOpen, setIsValidationModalOpen] =
-        React.useState(false);
-    const [showToggleClasseModal, setShowToggleClasseModal] =
-        React.useState(false);
-    const [selectedClasseForToggle, setSelectedClasseForToggle] =
-        React.useState(null);
+    const [activeTab, setActiveTab] = useState(defaultTab);
+    const [selectedForValidation, setSelectedForValidation] = useState(null);
+    const [isValidationModalOpen, setIsValidationModalOpen] = useState(false);
+    const [showToggleClasseModal, setShowToggleClasseModal] = useState(false);
+    const [selectedClasseForToggle, setSelectedClasseForToggle] = useState(null);
 
     const tabList = [
         { id: "utilisateurs", label: "Utilisateurs" },
@@ -57,24 +53,23 @@ export default function AdminPage({
     const toast = useToast({ toasts, setToasts });
 
     // États pour synchroniser les données en temps réel
-    const [classesData, setClassesData] = React.useState(
-        initialDataByType?.classes || [],
-    );
-    const [membresData, setMembresData] = React.useState(initialMembres || []);
-    const [fonctions, setFonctions] = React.useState(initialAvailableFonctions);
+    const [classesData, setClassesData] = useState(initialDataByType?.classes || []);
+    const [membresData, setMembresData] = useState(initialMembres || []);
 
     // Synchroniser l'état local quand Inertia renvoie de nouvelles données
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setClassesData(initialDataByType?.classes || []);
     }, [initialDataByType?.classes]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setMembresData(initialMembres || []);
     }, [initialMembres]);
 
     // Regroupements des membres calculés ici plutôt qu'envoyés par le
     // serveur : chacun recopiait la liste complète (~3 Mo de JSON en plus).
-    const membersByFamilyCode = React.useMemo(() => {
+    const membersByFamilyCode = useMemo(() => {
         const groups = {};
         for (const membre of initialMembres || []) {
             if (!membre.code_famille) continue;
@@ -83,7 +78,7 @@ export default function AdminPage({
         return groups;
     }, [initialMembres]);
 
-    const usersByFonction = React.useMemo(() => {
+    const usersByFonction = useMemo(() => {
         const groups = {};
         for (const membre of initialMembres || []) {
             let fonctionNames = [];
@@ -104,7 +99,7 @@ export default function AdminPage({
         return groups;
     }, [initialMembres]);
 
-    const dataByType = React.useMemo(
+    const dataByType = useMemo(
         () => ({
             ...initialDataByType,
             membres: initialMembres || [],
@@ -131,7 +126,7 @@ export default function AdminPage({
                 router.reload({ only: ["availableClasses"] });
             },
             onError: (errors) => {
-                console.error("Erreur création classe:", errors);
+                console.warn("Erreur création classe:", errors);
                 toast.error("Erreur lors de la création de la classe");
             },
         });
@@ -147,7 +142,7 @@ export default function AdminPage({
                     router.reload({ only: ["availableClasses"] });
                 },
                 onError: (errors) => {
-                    console.error("Erreur modification classe:", errors);
+                    console.warn("Erreur modification classe:", errors);
                     toast.error("Erreur lors de la modification de la classe");
                 },
             },
@@ -167,7 +162,7 @@ export default function AdminPage({
 
 
             router.delete(withBasePath("", `/admin/classes/${classe.id}`), {
-                onSuccess: (page) => {
+                onSuccess: () => {
                     toast.success(
                         `Classe "${classe.nom}" supprimée avec succès`,
                     );
@@ -179,7 +174,7 @@ export default function AdminPage({
 
                     // Force un reload après un court délai
                     setTimeout(() => {
-                        console.log(
+                        console.warn(
                             "🔄 Rechargement de la page via window.location.reload()...",
                         );
                         window.location.reload(true);
@@ -188,7 +183,7 @@ export default function AdminPage({
                     resolve();
                 },
                 onError: (errors) => {
-                    console.log("❌ DELETE Error:", errors);
+                    console.warn("❌ DELETE Error:", errors);
                     let errorMsg = "Erreur lors de la suppression de la classe";
 
                     if (errors?.error) {
@@ -262,7 +257,7 @@ export default function AdminPage({
                 preserveScroll: true,
                 onSuccess: () => toast.success("Membre modifié avec succès"),
                 onError: (errors) => {
-                    console.error("Erreur modification membre:", errors);
+                    console.warn("Erreur modification membre:", errors);
                     toast.error("Erreur lors de la modification du membre");
                 },
             },
@@ -277,7 +272,7 @@ export default function AdminPage({
                 toast.success("Membre supprimé avec succès");
             },
             onError: (errors) => {
-                console.error("Erreur suppression membre:", errors);
+                console.warn("Erreur suppression membre:", errors);
                 toast.error("Erreur lors de la suppression du membre");
             },
         });
@@ -309,7 +304,7 @@ export default function AdminPage({
                     );
                     toast.success(`Membre ${displayStatus} avec succès`);
                 },
-                onError: (errors) => {
+                onError: () => {
                     toast.error("Erreur lors du changement de statut");
                 },
             },
@@ -331,10 +326,10 @@ export default function AdminPage({
 
         router.post(withBasePath("", "/admin/membres"), formData, {
             preserveScroll: true,
-            onSuccess: (response) => {
+            onSuccess: () => {
                 toast.success("Membre ajouté avec succès");
             },
-            onError: (errors) => {
+            onError: () => {
                 toast.error("Erreur lors de l'ajout du membre");
             },
         });
@@ -345,17 +340,9 @@ export default function AdminPage({
         router.post(withBasePath("", "/admin/fonctions"), newFonctionData, {
             onSuccess: () => {
                 toast.success("Fonction créée avec succès");
-                // Recharger les fonctions
-                fetch(withBasePath("", "/api/admin/fonctions"), {
-                    headers: { Accept: "application/json" },
-                })
-                    .then((r) => r.json())
-                    .then((data) => {
-                        if (data.success) setFonctions(data.fonctions || []);
-                    });
                 router.reload({ only: ["availableFonctions"] });
             },
-            onError: (errors) => {
+            onError: () => {
                 toast.error("Erreur lors de la création de la fonction");
             },
         });
@@ -370,7 +357,7 @@ export default function AdminPage({
                     toast.success("Fonction mise à jour avec succès");
                     router.reload({ only: ["availableFonctions"] });
                 },
-                onError: (errors) => {
+                onError: () => {
                     toast.error(
                         "Erreur lors de la modification de la fonction",
                     );
@@ -380,13 +367,13 @@ export default function AdminPage({
     };
 
     const handleDeleteFonction = (item) => {
-        if (confirm(`Supprimer la fonction "${item.nom}" ?`)) {
+        if (window.confirm(`Supprimer la fonction "${item.nom}" ?`)) {
             router.delete(withBasePath("", `/admin/fonctions/${item.id}`), {
                 onSuccess: () => {
                     toast.success("Fonction supprimée avec succès");
                     router.reload({ only: ["availableFonctions"] });
                 },
-                onError: (errors) => {
+                onError: () => {
                     toast.error("Erreur lors de la suppression de la fonction");
                 },
             });
@@ -405,7 +392,7 @@ export default function AdminPage({
                     setSelectedForValidation(null);
                     toast.success("Inscription approuvée avec succès");
                 },
-                onError: (errors) => {
+                onError: () => {
                     toast.error("Erreur lors de l'approbation");
                 },
             },
@@ -423,16 +410,11 @@ export default function AdminPage({
                     setSelectedForValidation(null);
                     toast.success("Inscription rejetée");
                 },
-                onError: (errors) => {
+                onError: () => {
                     toast.error("Erreur lors du rejet");
                 },
             },
         );
-    };
-
-    const handleOpenValidation = (row) => {
-        setSelectedForValidation(row);
-        setIsValidationModalOpen(true);
     };
 
     return (

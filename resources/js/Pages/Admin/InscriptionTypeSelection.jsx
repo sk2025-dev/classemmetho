@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, User, Users, ArrowRight, FileUp } from "lucide-react";
 import ExcelImportForm from "./Inscriptions/ExcelImportForm";

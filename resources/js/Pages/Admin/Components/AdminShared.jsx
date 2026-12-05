@@ -1,5 +1,4 @@
-import React, { useState } from "react";
-import { Link } from "@inertiajs/react";
+import { useState } from "react";
 
 // --- Styles Globaux ---
 export const CustomStyles = () => (

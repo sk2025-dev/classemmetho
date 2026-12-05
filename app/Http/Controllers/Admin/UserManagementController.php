@@ -442,6 +442,11 @@ class UserManagementController extends Controller
         $user->classe_id = $validated['classe_id'] ?? $user->classe_id;
         $user->family_id = $validated['family_id'] ?? $user->family_id;
 
+        // Seul l'admin peut modifier is_president_conducteurs
+        if (array_key_exists('is_president_conducteurs', $validated)) {
+            $user->is_president_conducteurs = (bool) $validated['is_president_conducteurs'];
+        }
+
         // Upload photo si fournie
         if ($request->hasFile('photo')) {
             if ($user->photo_path && Storage::exists($user->photo_path)) {
