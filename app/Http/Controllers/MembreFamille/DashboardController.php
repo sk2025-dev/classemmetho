@@ -116,6 +116,14 @@ class DashboardController extends Controller
 
         $unreadPrayerMessagesCount = $unreadPrayerCount + $unreadCommentCount;
 
+        // Compter les demandes de secrétariat en attente (si l'utilisateur est secrétaire)
+        $secretariatPendingCount = 0;
+        if ($user->is_secretariat) {
+            $secretariatPendingCount = \App\Models\ActeLiturgique::annonces()
+                ->whereIn('statut', [\App\Models\ActeLiturgique::STATUT_VALIDEE, \App\Models\ActeLiturgique::STATUT_PUBLIEE])
+                ->count();
+        }
+
         return Inertia::render('MembreFamille/Dashboard', [
             'role' => $user->role,
             'isClassTresorier' => $isClassTresorier,
@@ -146,6 +154,7 @@ class DashboardController extends Controller
                     ];
                 })
                 ->values(),
+            'secretariatPendingCount' => $secretariatPendingCount,
         ]);
     }
 }

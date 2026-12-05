@@ -29,6 +29,7 @@ class LiturgieController extends Controller
         $user = Auth::user();
         $user->load('classe', 'sacrements');
 
+        // Actes liturgiques classiques (non sacrements)
         $actes = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur'])
             ->whereNotIn('type_acte', CampagneSacrementService::TYPES_GATED)
             ->where(function ($query) use ($user) {
@@ -38,6 +39,36 @@ class LiturgieController extends Controller
             ->latest()
             ->get()
             ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
+            });
+
+        // Dossiers Baptême / Première Communion (sacrements)
+        $sacrementsDossiers = ActeLiturgique::with([
+            'membre',
+            'classe',
+            'historiques.acteur',
+            'piecesJointes',
+        ])
+            ->where(function ($query) use ($user) {
+                $query->where('created_by', $user->id)
+                    ->orWhere('membre_id', $user->id);
+            })
+            ->whereNotNull('campagne_id')
+            ->whereIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
+            ->latest()
+            ->get()
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                $details = (array) ($acte->details ?? []);
+                $suivi = $acte->suivi_sacrement ?? [];
+                $etape = $suivi['etape'] ?? null;
+                $noteConducteur = $acte->note_conducteur;
+
+                $acte->suivi_sacrement = $suivi;
+                $acte->note_conducteur = $noteConducteur;
+                $acte->correction_url = $etape === 'a_corriger'
+                    ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id])
+                    : null;
+
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
@@ -72,6 +103,7 @@ class LiturgieController extends Controller
 
         return Inertia::render('MembreFamille/Liturgie/Index', [
             'actes' => $actes,
+            'sacrementsDossiers' => $sacrementsDossiers,
             'annonces' => $annonces,
             'annoncesParoisse' => $annoncesParoissiales,
             'demandesPriere' => $demandesPriere,

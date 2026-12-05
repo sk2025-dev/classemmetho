@@ -43,6 +43,15 @@ class ProfileController extends Controller
     {
         $user = Auth::user();
 
+        // Protection: seul un admin peut modifier is_president_conducteurs
+        if ($request->has('is_president_conducteurs')) {
+            $requestedValue = (bool) $request->input('is_president_conducteurs');
+            $currentValue = (bool) $user->is_president_conducteurs;
+            if ($requestedValue !== $currentValue) {
+                abort(403, 'Seul un administrateur peut nommer ou révoquer le Président des conducteurs.');
+            }
+        }
+
         // Validation avec messages personnalisés
         $validated = $request->validate(
             [

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ResponsableFamille;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
+use App\Models\ClassTransferRequest;
 use App\Models\Family;
 use App\Models\Priere;
 use App\Models\PrayerMessageRead;
@@ -76,6 +77,16 @@ class DashboardController extends Controller
             ->where('vu_par_demandeur', false)
             ->count();
 
+        // Badge pour les sacrements à corriger (retournés par le conducteur)
+        $sacrementsACorrigerCount = 0;
+        if ($family) {
+            $memberIds = $family->users()->pluck('id');
+            $sacrementsACorrigerCount = ActeLiturgique::whereIn('membre_id', $memberIds)
+                ->whereNotNull('campagne_id')
+                ->whereJsonContains('suivi_sacrement->etape', 'a_corriger')
+                ->count();
+        }
+
         $surveyBadgeCount = $this->sondageService
             ->getVisibleSondagesForUser($user)
             ->filter(fn (array $survey) => ($survey['statut'] ?? null) === 'Actif' && !($survey['aDejaRepondu'] ?? false))
@@ -142,6 +153,28 @@ class DashboardController extends Controller
             || in_array('marqueur de presence', $normalizedMultiFonctions, true)
             || in_array('marqueur presence', $normalizedMultiFonctions, true);
 
+        // Compter les transferts en attente pour le responsable de famille
+        // EN_ATTENTE_SOURCE: demandes initiées par ce responsable
+        // EN_ATTENTE_ACCUEIL: demandes où la famille cible est celle du responsable
+        $pendingTransfers = 0;
+        if ($family) {
+            $pendingTransfers = ClassTransferRequest::where(function ($query) use ($user, $family) {
+                $query->where('createur_id', $user->id)
+                    ->where('statut', 'EN_ATTENTE_SOURCE');
+            })->orWhere(function ($query) use ($family) {
+                $query->where('target_family_id', $family->id)
+                    ->where('statut', 'EN_ATTENTE_ACCUEIL');
+            })->count();
+        }
+
+        // Compter les demandes de secrétariat en attente (si l'utilisateur est secrétaire)
+        $secretariatPendingCount = 0;
+        if ($user->is_secretariat) {
+            $secretariatPendingCount = \App\Models\ActeLiturgique::annonces()
+                ->whereIn('statut', [\App\Models\ActeLiturgique::STATUT_VALIDEE, \App\Models\ActeLiturgique::STATUT_PUBLIEE])
+                ->count();
+        }
+
         return Inertia::render('ResponsableFamille/Dashboard', [
             'role' => $user->role,
             'familyStats' => $familyStats,
@@ -151,9 +184,12 @@ class DashboardController extends Controller
             'surveyBadgeCount' => $surveyBadgeCount,
             'prayerBadgeCount' => $prayerBadgeCount,
             'unreadPrayerMessagesCount' => $unreadPrayerMessagesCount,
+            'sacrementsACorrigerCount' => $sacrementsACorrigerCount,
             'flashAnnouncements' => $this->buildFlashAnnouncements(),
             'isClassTresorier' => $isClassTresorier,
             'isClassPresenceMarker' => $isClassPresenceMarker,
+            'pendingTransfers' => $pendingTransfers,
+            'secretariatPendingCount' => $secretariatPendingCount,
         ]);
     }
 

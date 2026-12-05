@@ -124,12 +124,20 @@ class SacrementController extends Controller
 
     private function dossierRules(): array
     {
+        // Regex Unicode stricte : au moins 2 lettres, uniquement lettres, espaces, tirets, apostrophes, points, virgules, esperluette
+        $strictNameRegex = '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+        // Regex pour lieux : au moins 2 lettres
+        $strictLieuRegex = '/^(?=(?:.*\p{L}){2,}).+$/u';
+
         return ['details' => ['required', 'array:telephone,telephone2,email,parents,parrain,marraine,observations,bapteme_date,bapteme_lieu'],
             'details.bapteme_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'details.bapteme_lieu' => ['nullable', 'string', 'max:255'],
+            'details.bapteme_lieu' => ['nullable', 'string', 'max:255', 'regex:' . $strictLieuRegex],
             'details.telephone' => ['nullable', 'string', 'max:50'],
-            'details.telephone2' => ['nullable', 'string', 'max:50'], 'details.email' => ['nullable', 'email', 'max:255'], 'details.parents' => ['nullable', 'string', 'max:255'],
-            'details.parrain' => ['nullable', 'string', 'max:255'], 'details.marraine' => ['nullable', 'string', 'max:255'],
+            'details.telephone2' => ['nullable', 'string', 'max:50'],
+            'details.email' => ['nullable', 'email', 'max:255'],
+            'details.parents' => ['nullable', 'string', 'max:255', 'regex:' . $strictNameRegex],
+            'details.parrain' => ['nullable', 'string', 'max:255', 'regex:' . $strictNameRegex],
+            'details.marraine' => ['nullable', 'string', 'max:255', 'regex:' . $strictNameRegex],
             'details.observations' => ['nullable', 'string', 'max:2000']];
     }
 
@@ -173,9 +181,13 @@ class SacrementController extends Controller
         }
         if (in_array($data['action'], ['celebrer', 'rectifier', 'planifier'], true)) {
             $perCandidate = $data['action'] !== 'planifier' && $request->has('sacrements');
+            // Regex Unicode stricte pour lieu et célébrant : au moins 2 lettres
+            $strictNameRegex = '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+            $strictLieuRegex = '/^(?=(?:.*\p{L}){2,}).+$/u';
             $data += $request->validate(['sacrement' => [$data['action'] === 'planifier' || $perCandidate ? 'nullable' : 'required', Rule::in(['bapteme', 'premiere_communion'])],
                 'date' => array_filter(['required', 'date_format:Y-m-d', $data['action'] === 'planifier' ? null : 'before_or_equal:today']),
-                'lieu' => ['required', 'string', 'max:255'], 'celebrant' => ['required', 'string', 'max:255']]);
+                'lieu' => ['required', 'string', 'max:255', 'regex:' . $strictLieuRegex],
+                'celebrant' => ['required', 'string', 'max:255', 'regex:' . $strictNameRegex]]);
             if ($perCandidate) {
                 $allowed = $data['action'] === 'celebrer' ? ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'] : ['bapteme', 'premiere_communion'];
                 $data += $request->validate(['sacrements' => ['required', 'array', 'min:1', 'max:100'], 'sacrements.*' => ['required', Rule::in($allowed)]]);

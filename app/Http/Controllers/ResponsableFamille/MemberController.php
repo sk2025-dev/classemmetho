@@ -333,6 +333,15 @@ class MemberController extends Controller
             return abort(403, 'Accès non autorisé');
         }
 
+        // Protection: seul un admin peut modifier is_president_conducteurs
+        if ($request->has('is_president_conducteurs')) {
+            $requestedValue = (bool) $request->input('is_president_conducteurs');
+            $currentValue = (bool) $member->is_president_conducteurs;
+            if ($requestedValue !== $currentValue) {
+                abort(403, 'Seul un administrateur peut nommer ou révoquer le Président des conducteurs.');
+            }
+        }
+
         // Validation avec messages personnalisés
         if ($this->isTransferLocked($member)) {
             return redirect()->route('responsable_famille.inscriptions')

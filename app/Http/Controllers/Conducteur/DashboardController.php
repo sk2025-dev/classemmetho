@@ -127,6 +127,13 @@ class DashboardController extends Controller
             ->whereIn('classe_id', $classIds)
             ->where('statut', ActeLiturgique::STATUT_Soumise)
             ->count();
+
+        // Badge pour les sacrements soumis (nouveaux ou re-soumis après correction)
+        $pendingSacrementsCount = ActeLiturgique::query()
+            ->whereIn('classe_id', $classIds)
+            ->whereNotNull('campagne_id')
+            ->whereJsonContains('suivi_sacrement->etape', 'soumis')
+            ->count();
         $surveyBadgeCount = $this->sondageService
             ->getVisibleSondagesForUser($user)
             ->filter(fn (array $survey) => ($survey['statut'] ?? null) === 'Actif' && !($survey['aDejaRepondu'] ?? false))
@@ -176,6 +183,7 @@ class DashboardController extends Controller
             'role' => $user->role,
             'pendingInscriptions' => $pendingCount,
             'pendingLiturgieCount' => $pendingLiturgieCount,
+            'pendingSacrementsCount' => $pendingSacrementsCount,
             'pendingBureauConducteursCount' => $this->pendingBureauConducteursCount($user),
             'surveyBadgeCount' => $surveyBadgeCount,
             'prayerBadgeCount' => $prayerBadgeCount,

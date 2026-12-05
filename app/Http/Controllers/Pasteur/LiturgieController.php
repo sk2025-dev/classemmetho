@@ -32,9 +32,11 @@ class LiturgieController extends Controller
             'membre.family',
             'classe',
             'family',
+            'conducteur',
+            'bureauConducteur',
             'historiques.acteur',
         ])
-            ->where('statut', 'TRANSMISE_AU_PASTEUR')
+            ->where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR)
             ->whereNotIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
             ->where(function ($q) {
                 $q->where('est_annonce', false)
@@ -316,12 +318,69 @@ class LiturgieController extends Controller
             ])
             ->values();
 
+        // Listes de sacrements au statut 'pasteur' avec tous les détails
+        $listesSacrements = \App\Models\ListeSacrement::with([
+            'classe', 'campagne',
+            'dossiers' => fn ($q) => $q->with(['membre.family', 'classe', 'conducteur', 'piecesJointes'])
+        ])
+            ->where('statut', 'pasteur')
+            ->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))
+            ->latest()
+            ->get()
+            ->map(function ($liste) {
+                $candidats = $liste->dossiers->map(function ($acte) {
+                    return [
+                        'id' => $acte->id,
+                        'reference' => $acte->reference,
+                        'type_acte' => $acte->type_acte,
+                        'statut' => $acte->statut,
+                        'suivi_sacrement' => $acte->suivi_sacrement,
+                        'membre' => $acte->membre?->only(['id', 'nom', 'prenom', 'date_naissance', 'genre', 'telephone']),
+                        'famille' => $acte->membre?->family?->only(['id', 'nom', 'telephone', 'responsable_id']),
+                        'classe' => $acte->classe?->only(['id', 'nom']),
+                        'conducteur' => $acte->conducteur?->only(['id', 'nom', 'prenom']),
+                        'details' => $acte->details,
+                        'pieces_jointes' => $acte->piecesJointes->map(fn ($p) => ['id' => $p->id, 'nom' => $p->original_name, 'url' => route('sacrements.piece', $p)]),
+                        'revision' => $acte->suivi_sacrement['revision'] ?? 1,
+                        'liste_id' => $liste->id,
+                        'campagne_id' => $liste->campagne_id,
+                        'fiche_url' => route('sacrements.index', ['campagne_id' => $liste->campagne_id, 'edit' => $acte->id]),
+                    ];
+                })->values();
+
+                return [
+                    'id' => $liste->id,
+                    'campagne_id' => $liste->campagne_id,
+                    'campagne_annee' => $liste->campagne?->annee,
+                    'classe_id' => $liste->classe_id,
+                    'classe_nom' => $liste->classe?->nom,
+                    'version' => $liste->version,
+                    'statut' => $liste->statut,
+                    'candidats' => $candidats,
+                    'journal' => $liste->journal,
+                    'created_at' => $liste->created_at?->toISOString(),
+                    'updated_at' => $liste->updated_at?->toISOString(),
+                ];
+            });
+
+        // Historique des sacrements avec décisions pastorales
+        $historiqueSacrements = \App\Models\ListeSacrement::with([
+            'classe', 'campagne',
+            'dossiers' => fn ($q) => $q->with(['membre.family', 'classe', 'conducteur', 'piecesJointes'])
+        ])
+            ->withPastoralDecisions()
+            ->latest('updated_at')
+            ->get()
+            ->map(function ($list) {
+                $candidats = $list->pastoralCandidates();
+                return array_replace($list->toArray(), ['candidats' => $candidats]);
+            })
+            ->filter(fn ($list) => count($list['candidats']) > 0)
+            ->values();
+
         return Inertia::render('Pasteur/Liturgie/Index', [
-            'listesSacrements' => \App\Models\ListeSacrement::with(['classe', 'campagne', 'dossiers:id,liste_sacrement_id,statut,suivi_sacrement'])->where('statut', 'pasteur')->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))->latest()->get(),
-            'historiqueSacrements' => fn () => \App\Models\ListeSacrement::with(['classe', 'campagne', 'dossiers:id,liste_sacrement_id,campagne_id,type_acte,statut,suivi_sacrement'])
-                ->withPastoralDecisions()->latest('updated_at')->get()
-                ->map(fn ($list) => array_replace($list->toArray(), ['candidats' => $list->pastoralCandidates()]))
-                ->filter(fn ($list) => count($list['candidats']) > 0)->values(),
+            'listesSacrements' => $listesSacrements,
+            'historiqueSacrements' => $historiqueSacrements,
             'actes' => $actes,
             'historique' => $historique,
             'familyMembers' => $familyMembers,

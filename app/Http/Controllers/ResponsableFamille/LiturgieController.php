@@ -15,6 +15,7 @@ use App\Services\CampagneSacrementService;
 use App\Services\ProgrammeObsequesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
@@ -31,7 +32,7 @@ class LiturgieController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        [$familyMembers, $actes] = $this->loadFamilyActesData($user);
+        [$familyMembers, $actes, $sacrementsDossiers] = $this->loadFamilyActesData($user);
         $classeIds = $familyMembers->pluck('classe_id')->filter()->unique();
         $conducteurs = User::query()
             ->where('role', 'conducteur')
@@ -44,6 +45,11 @@ class LiturgieController extends Controller
 
         // Enrichir les actes avec les permissions de téléchargement
         $actes = $actes->map(function (ActeLiturgique $acte) use ($user) {
+            return $this->enrichActeWithPermissions($acte, $user);
+        });
+
+        // Enrichir les dossiers sacrements
+        $sacrementsDossiers = $sacrementsDossiers->map(function (ActeLiturgique $acte) use ($user) {
             return $this->enrichActeWithPermissions($acte, $user);
         });
 
@@ -99,6 +105,7 @@ class LiturgieController extends Controller
 
         return Inertia::render('ResponsableFamille/Liturgie/Index', [
             'actes' => $actes,
+            'sacrementsDossiers' => $sacrementsDossiers,
             'familyMembers' => $familyMembers,
             'conducteurs' => $conducteurs,
             'demandesPriere' => $demandesPriere,
@@ -125,8 +132,8 @@ class LiturgieController extends Controller
 
     public function create(Request $request)
     {
-        [$familyMembers, $actes] = $this->loadFamilyActesData(Auth::user());
-        $actesEnCours = $actes
+        [$familyMembers, $actes, $sacrementsDossiers] = $this->loadFamilyActesData(Auth::user());
+        $actesEnCours = $actes->concat($sacrementsDossiers)
             ->filter(fn($a) => in_array($a->statut, ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR']))
             ->pluck('type_acte')
             ->unique()
@@ -143,7 +150,7 @@ class LiturgieController extends Controller
 
     public function createForm(Request $request)
     {
-        [$familyMembers, $actes] = $this->loadFamilyActesData(Auth::user());
+        [$familyMembers, $actes, $sacrementsDossiers] = $this->loadFamilyActesData(Auth::user());
         $classes = Classe::query()
             ->select('id', 'nom')
             ->orderBy('nom')
@@ -459,15 +466,29 @@ class LiturgieController extends Controller
         $temoinFemme = trim((string) $payload['temoin_femme']);
         $detailsTemoins = trim((string) ($payload['temoins'] ?? ''));
 
-        $conflict = ActeLiturgique::where('type_acte', $acte->type_acte)
+        // Vérification de conflit de créneau - compatible MySQL et SQLite
+        $creneau = $payload['ceremonie_creneau'];
+        $dateSouhaitee = $payload['date_souhaitee'];
+        $excludedStatuts = ['CEREMONIE_REFUSEE_PAR_CONDUCTEUR', 'CEREMONIE_REFUSEE_PAR_PASTEUR'];
+
+        // Récupérer les actees potentiellement en conflit (même type, même date, même créneau)
+        // Utiliser whereDate pour compatibilité SQLite (date_souhaitee peut avoir un composant temps)
+        $potentialConflicts = ActeLiturgique::where('type_acte', $acte->type_acte)
             ->where('id', '<>', $acte->id)
-            ->where('date_souhaitee', $payload['date_souhaitee'])
-            ->where('details->ceremonie_creneau', $payload['ceremonie_creneau'])
-            ->whereNotIn('details->ceremonie_statut', [
-                'CEREMONIE_REFUSEE_PAR_CONDUCTEUR',
-                'CEREMONIE_REFUSEE_PAR_PASTEUR',
-            ])
-            ->exists();
+            ->whereDate('date_souhaitee', $dateSouhaitee)
+            ->get();
+
+        $conflict = false;
+        foreach ($potentialConflicts as $potentialConflict) {
+            $details = (array) ($potentialConflict->details ?? []);
+            $detailsCreneau = $details['ceremonie_creneau'] ?? null;
+            $detailsStatut = $details['ceremonie_statut'] ?? null;
+
+            if ($detailsCreneau === $creneau && !in_array($detailsStatut, $excludedStatuts, true)) {
+                $conflict = true;
+                break;
+            }
+        }
 
         if ($conflict) {
             return response()->json([
@@ -477,6 +498,7 @@ class LiturgieController extends Controller
         }
 
         $details = (array) ($acte->details ?? []);
+        $details['date_souhaitee'] = $payload['date_souhaitee'];
         $details['lieu_ceremonie'] = $payload['lieu_ceremonie'];
         $details['temoin_homme'] = $temoinHomme;
         $details['temoin_femme'] = $temoinFemme;
@@ -726,6 +748,7 @@ class LiturgieController extends Controller
             });
         $familyMemberIds = $familyMembers->pluck('id');
 
+        // Actes liturgiques classiques (non sacrements)
         $actes = ActeLiturgique::with([
             'membre',
             'classe',
@@ -741,6 +764,7 @@ class LiturgieController extends Controller
                     ->orWhereNull('est_annonce');
             })
             ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
+            ->whereNotIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
             ->latest()
             ->take(15)
             ->get()
@@ -765,6 +789,37 @@ class LiturgieController extends Controller
                 return $acte;
             });
 
-        return [$familyMembers, $actes];
+        // Dossiers Baptême / Première Communion (sacrements)
+        $sacrementsDossiers = ActeLiturgique::with([
+            'membre',
+            'classe',
+            'createur',
+            'historiques.acteur',
+            'piecesJointes',
+        ])
+            ->where(function ($query) use ($user, $familyMemberIds) {
+                $query->where('created_by', $user->id)
+                    ->orWhereIn('membre_id', $familyMemberIds);
+            })
+            ->whereNotNull('campagne_id')
+            ->whereIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
+            ->latest()
+            ->get()
+            ->map(function ($acte) {
+                $details = (array) ($acte->details ?? []);
+                $suivi = $acte->suivi_sacrement ?? [];
+                $etape = $suivi['etape'] ?? null;
+                $noteConducteur = $acte->note_conducteur;
+
+                $acte->suivi_sacrement = $suivi;
+                $acte->note_conducteur = $noteConducteur;
+                $acte->correction_url = $etape === 'a_corriger'
+                    ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id])
+                    : null;
+
+                return $acte;
+            });
+
+        return [$familyMembers, $actes, $sacrementsDossiers];
     }
 }

@@ -83,11 +83,21 @@ class DashboardController extends Controller
 
         $unreadPrayerMessagesCount = $unreadPrayerCount + $unreadCommentCount;
 
+        // Badge pour les listes de sacrements transmises au pasteur
+        $pendingSacrementsCount = \App\Models\ListeSacrement::where('statut', 'pasteur')
+            ->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))
+            ->count()
+            + ActeLiturgique::where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR)
+                ->whereNotIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
+                ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
+                ->count();
+
         return Inertia::render('Pasteur/Dashboard', [
             'role' => $user->role,
             'pendingLiturgieCount' => ActeLiturgique::query()
                 ->where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR)
                 ->count(),
+            'pendingSacrementsCount' => $pendingSacrementsCount,
             'surveyBadgeCount' => Sondage::query()
                 ->where('statut', 'active')
                 ->whereNotIn(
@@ -99,9 +109,7 @@ class DashboardController extends Controller
                 ->count(),
             'prayerBadgeCount' => $unreadPrayerMessagesCount,
             'unreadPrayerMessagesCount' => $unreadPrayerMessagesCount,
-            'pendingExternalTransfersCount' => ClassTransferRequest::where('statut', 'EN_ATTENTE_PASTEUR')
-                ->where('mode_transfert', 'external')
-                ->count(),
+            'pendingTransfers' => ClassTransferRequest::where('statut', 'EN_ATTENTE_PASTEUR')->count(),
             'flashAnnouncements' => $this->buildFlashAnnouncements(),
             'familyStats' => $familyStats,
             'familyData' => $familyData,

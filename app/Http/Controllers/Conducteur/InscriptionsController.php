@@ -988,6 +988,51 @@ class InscriptionsController extends Controller
             return response()->json(['success' => false, 'message' => 'Aucune modification n\'est possible sur cet ancien membre ou sur un transfert en cours.'], 422);
         }
 
+        // Protection: seul un admin peut modifier is_president_conducteurs, role, ou fonction_id (réservés à l'admin)
+        $isAdmin = $user->role === 'admin';
+        if (!$isAdmin) {
+            // Vérifier is_president_conducteurs
+            if ($request->has('is_president_conducteurs')) {
+                $requestedValue = (bool) $request->input('is_president_conducteurs');
+                $currentValue = (bool) $member->is_president_conducteurs;
+                if ($requestedValue !== $currentValue) {
+                    return response()->json(['success' => false, 'message' => 'Seul un administrateur peut nommer ou révoquer le Président des conducteurs.'], 403);
+                }
+            }
+            // Vérifier role
+            if ($request->has('role') || $request->has('last_name') && $request->input('last_name') === 'role') {
+                $requestedRole = $request->input('role');
+                $currentRole = $member->role;
+                if ($requestedRole !== null && $requestedRole !== $currentRole) {
+                    return response()->json(['success' => false, 'message' => 'Seul un administrateur peut modifier le rôle d\'un utilisateur.'], 403);
+                }
+            }
+            // Vérifier fonction_id / fonction_ids (fonctions réservées à l'admin)
+            if ($request->has('fonction_id') || $request->has('fonction_ids')) {
+                $currentFonctionIds = $member->fonctions->pluck('id')->sort()->values()->all();
+                $requestedFonctionIds = [];
+                if ($request->has('fonction_ids') && is_array($request->input('fonction_ids'))) {
+                    $requestedFonctionIds = array_filter($request->input('fonction_ids'), fn($v) => !is_null($v) && $v !== '');
+                    $requestedFonctionIds = array_map('intval', $requestedFonctionIds);
+                    sort($requestedFonctionIds);
+                } elseif ($request->has('fonction_id') && !empty($request->input('fonction_id'))) {
+                    $requestedFonctionIds = [(int) $request->input('fonction_id')];
+                }
+                // Si on essaie de changer les fonctions, vérifier si une fonction est interdite
+                if (!empty($requestedFonctionIds)) {
+                    $forbiddenIds = \App\Models\Fonction::forbiddenForAssignation()->pluck('id')->toArray();
+                    $hasForbidden = array_intersect($requestedFonctionIds, $forbiddenIds);
+                    if (!empty($hasForbidden)) {
+                        return response()->json(['success' => false, 'message' => 'Seul un administrateur peut accorder cette fonction.'], 403);
+                    }
+                    // Vérifier si on essaie réellement de changer les fonctions
+                    if ($requestedFonctionIds !== $currentFonctionIds) {
+                        return response()->json(['success' => false, 'message' => 'Seul un administrateur peut modifier les fonctions d\'un utilisateur.'], 403);
+                    }
+                }
+            }
+        }
+
         $validated = $request->validate([
             'nom' => 'nullable|string|max:255',
             'prenom' => 'nullable|string|max:255',
@@ -1041,37 +1086,19 @@ class InscriptionsController extends Controller
             $prenom = $validated['prenom'] ?? $validated['first_name'] ?? $member->prenom;
             $telephone = $validated['telephone'] ?? $validated['phone'] ?? $member->telephone;
             $statut = $validated['statut'] ?? $validated['status'] ?? $member->statut;
-            $resolvedFonctionIds = [];
-            if (array_key_exists('fonction_ids', $validated) && is_array($validated['fonction_ids'])) {
-                $resolvedFonctionIds = $validated['fonction_ids'];
-            } elseif (!empty($validated['fonction_id'])) {
-                $resolvedFonctionIds = [$validated['fonction_id']];
-            }
-            $resolvedFonctionIds = collect($resolvedFonctionIds)
-                ->filter(fn ($id) => !is_null($id) && $id !== '')
-                ->map(fn ($id) => (int) $id)
-                ->unique()
-                ->take(2)
-                ->values()
-                ->all();
-            $professionDetail = $validated['profession_detail']
-                ?? $validated['profession']
-                ?? $member->profession_detail
-                ?? $member->profession;
 
-            $member->update([
+            $isAdmin = $user->role === 'admin';
+
+            // Pour non-admin : ne jamais écraser les champs protégés
+            $updateData = [
                 'nom' => $nom,
                 'prenom' => $prenom,
                 'email' => $validated['email'] ?? $member->email,
                 'telephone' => $telephone,
                 'date_naissance' => $validated['date_naissance'] ?? $member->date_naissance,
                 'genre' => $validated['genre'] ?? $member->genre,
-                'role' => $validated['role'] ?? $member->role,
                 'relation' => $validated['relation'] ?? $member->relation,
                 'employment_status' => $validated['employment_status'] ?? $member->employment_status,
-                'profession_detail' => $professionDetail,
-                'profession' => $professionDetail,
-                'fonction_id' => $resolvedFonctionIds[0] ?? $member->fonction_id,
                 'statut' => $statut,
                 'statut_marital' => $validated['statut_marital'] ?? $member->statut_marital,
                 'date_mariage' => $validated['date_mariage'] ?? $member->date_mariage,
@@ -1080,7 +1107,36 @@ class InscriptionsController extends Controller
                 'date_deces' => $validated['date_deces'] ?? $member->date_deces,
                 'contact_urgence' => $validated['contact_urgence'] ?? $member->contact_urgence,
                 'contact_urgence_tel' => $validated['contact_urgence_tel'] ?? $member->contact_urgence_tel,
-            ]);
+            ];
+
+            // Seul l'admin peut modifier role, is_president_conducteurs, fonction_id
+            if ($isAdmin) {
+                $updateData['role'] = $validated['role'] ?? $member->role;
+                // is_president_conducteurs est déjà géré par la protection plus haut
+                $resolvedFonctionIds = [];
+                if (array_key_exists('fonction_ids', $validated) && is_array($validated['fonction_ids'])) {
+                    $resolvedFonctionIds = $validated['fonction_ids'];
+                } elseif (!empty($validated['fonction_id'])) {
+                    $resolvedFonctionIds = [$validated['fonction_id']];
+                }
+                $resolvedFonctionIds = collect($resolvedFonctionIds)
+                    ->filter(fn ($id) => !is_null($id) && $id !== '')
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->take(2)
+                    ->values()
+                    ->all();
+                $updateData['fonction_id'] = $resolvedFonctionIds[0] ?? $member->fonction_id;
+            }
+
+            $professionDetail = $validated['profession_detail']
+                ?? $validated['profession']
+                ?? $member->profession_detail
+                ?? $member->profession;
+            $updateData['profession_detail'] = $professionDetail;
+            $updateData['profession'] = $professionDetail;
+
+            $member->update($updateData);
 
             // Sauvegarde de la photo
             if ($request->hasFile('photo')) {
@@ -1113,7 +1169,8 @@ class InscriptionsController extends Controller
                 \App\Models\UserSacrement::create(array_merge($sacData, ['user_id' => $member->id]));
             }
 
-            if ($request->has('fonction_ids') || $request->has('fonction_id')) {
+            // Seul l'admin peut synchroniser les fonctions
+            if ($isAdmin && ($request->has('fonction_ids') || $request->has('fonction_id'))) {
                 $member->fonctions()->sync($resolvedFonctionIds);
             }
             return response()->json(['success' => true, 'message' => 'Membre mis a jour avec succes']);
