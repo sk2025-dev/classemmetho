@@ -3,6 +3,30 @@ import axios from "axios";
 import { Link, router, usePage } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import Select2Single from "../../Components/Select2Single";
+import TransferCreateModal from "../../Components/Transfer/TransferCreateModal";
+import TransferDetailModal from "../../Components/Transfer/TransferDetailModal";
+
+/**
+ * Helper pour convertir toute valeur en texte sûr pour l'affichage JSX
+ * Évite l'erreur "Objects are not valid as a React child"
+ */
+function safeText(val, fallback = "—") {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === "string") return val || fallback;
+  if (typeof val === "number") return String(val);
+  if (typeof val === "object") {
+    if (val.nom && val.prenom) return `${val.prenom} ${val.nom}`;
+    if (val.name) return val.name;
+    if (val.nom) return val.nom;
+    if (val.label) return val.label;
+    if (val.title) return val.title;
+    const firstStr = Object.values(val).find(v => typeof v === "string" && v);
+    if (firstStr) return firstStr;
+    return fallback;
+  }
+  return fallback;
+}
+
 import {
     AlertCircle,
     ArrowLeft,
@@ -13,10 +37,12 @@ import {
     History,
     MapPin,
     Plus,
+    Search,
     Send,
     ShieldCheck,
     User,
     Users,
+    X,
     XCircle,
 } from "lucide-react";
 
@@ -44,14 +70,17 @@ const styles = `
 `;
 
 const initialForm = {
-    type: "member",
-    transfer_mode: "internal",
+    type: "member_internal",
+    member_id: "",
     user_id: "",
     family_id: "",
     target_class_id: "",
+    target_family_id: "",
     destination_city: "",
     destination_church: "",
     reason: "",
+    motif_type: "",
+    autre_motif: "",
 };
 
 const legacyTransferTypeOptions = [
@@ -101,6 +130,26 @@ const transferTypeOptions = [
         icon: Users,
         accent: "#06b6d4",
         soft: "#ecfeff",
+    },
+    {
+        value: "member_emancipation",
+        type: "member_emancipation",
+        transferMode: "internal",
+        label: "Émancipation — créer une nouvelle famille",
+        description: "Un membre majeur quitte sa famille pour créer la sienne et en devient responsable.",
+        icon: Users,
+        accent: "#22c55e",
+        soft: "#f0fdf4",
+    },
+    {
+        value: "member_attach",
+        type: "member_attach",
+        transferMode: "internal",
+        label: "Rattachement — transférer vers une famille existante",
+        description: "Un membre rejoint une autre famille (ex: mariage, regroupement familial).",
+        icon: User,
+        accent: "#a855f7",
+        soft: "#faf5ff",
     },
     {
         value: "member_external",
@@ -248,114 +297,65 @@ function SummaryRow({ label, value, strong = false }) {
     );
 }
 
-function TransferDetailModal({ transfer, onApprove, onRefuse, onClose }) {
-    const [showRefuse, setShowRefuse] = useState(false);
-    const [reason, setReason] = useState("");
-    const [processing, setProcessing] = useState(false);
+
+function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggle = null, onViewDetail = null }) {
     const accent = transfer.approval_stage === "source" ? "#f97316" : "#06b6d4";
     const soft = transfer.approval_stage === "source" ? "#fff7ed" : "#ecfeff";
     const border = transfer.approval_stage === "source" ? "#fed7aa" : "#a5f3fc";
-    const name = transfer.member?.name || transfer.family?.name || "-";
-    const family = transfer.famille_source?.nom || transfer.family?.name || "-";
-    const target = transfer.external_destination || transfer.classe_cible?.nom || "-";
+    // Nom: membre → famille → "Non spécifié"
+    const name = transfer.member?.name
+      || transfer.member?.nom ? `${transfer.member.prenom} ${transfer.member.nom}`
+      : transfer.family?.name
+      || transfer.family?.nom
+      || "Non spécifié";
 
-    const approve = () => { setProcessing(true); onApprove(transfer.id); };
-    const refuse = () => { if (!reason.trim()) return; setProcessing(true); onRefuse(transfer.id, reason); };
+    // For member transfers, show family source; for family transfers, show class source
+    const isMemberTransfer = transfer.type?.startsWith("member");
+    // Source ("Depuis"): famille_source → classe_source → classe du membre → "Non spécifié"
+    const from = isMemberTransfer
+      ? safeText(
+          transfer.famille_source?.nom,
+          transfer.classe_source?.nom,
+          transfer.member?.classe_nom,
+          "Non spécifié"
+        )
+      : safeText(
+          transfer.classe_source?.nom,
+          transfer.famille_source?.nom, // fallback to family if class missing
+          "Non spécifié"
+        );
 
-    return (
-        <div className="modal-backdrop" onClick={onClose}>
-            <div className="modal" onClick={e => e.stopPropagation()}>
-                {/* En-tête modal */}
-                <div style={{ padding: "20px 24px", background: soft, borderBottom: `1px solid ${border}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                    <div style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0 }}>
-                        <div style={{ width: 42, height: 42, borderRadius: 12, background: accent, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                            {transfer.type === "member" ? <User size={18} /> : <Users size={18} />}
-                        </div>
-                        <div>
-                            <div style={{ fontSize: 16, fontWeight: 800, color: "#0f172a", lineHeight: 1.2 }}>{name}</div>
-                            <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap", alignItems: "center" }}>
-                                <span style={{ borderRadius: 999, padding: "3px 8px", background: "#fff", border: `1px solid ${border}`, color: accent, fontSize: 11, fontWeight: 700 }}>
-                                    {transfer.type === "member" ? "Membre" : transfer.type === "external" ? "Sortie" : "Famille"}
-                                </span>
-                                <span className="mono" style={{ color: "#64748b", fontSize: 11 }}>{transfer.reference}</span>
-                                <StatusPill status={transfer.status} />
-                            </div>
-                        </div>
-                    </div>
-                    <button onClick={onClose} style={{ border: "none", background: "rgba(0,0,0,.08)", borderRadius: "50%", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>
-                        <XCircle size={16} style={{ color: "#64748b" }} />
-                    </button>
-                </div>
+    // Compute proper destination based on transfer type
+    const computeTarget = (t) => {
+      // Check raw value first - safeText would return fallback for null/undefined
+      if (t.external_destination) return safeText(t.external_destination);
+      if (t.type === "member_emancipation") {
+        return t.new_family_name || (t.member?.nom ? `Famille ${t.member.nom.toUpperCase()}` : "Nouvelle famille");
+      }
+      if (t.type === "member_attach") {
+        return safeText(t.famille_cible?.nom || t.target_family?.nom, "Famille cible");
+      }
+      // For family/internal transfers: famille_cible → classe_cible → famille_source.classe → "Non spécifié"
+      return safeText(t.classe_cible?.nom || t.famille_cible?.nom, "Non spécifié");
+    };
+    const target = computeTarget(transfer);
 
-                {/* Corps */}
-                <div style={{ padding: "20px 24px", display: "grid", gap: 16 }}>
-                    {/* Infos */}
-                    <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))" }}>
-                        <Info icon={Clock} label="Date" value={transfer.created_at || "-"} />
-                        <Info icon={User} label="Demandeur" value={transfer.created_by || "-"} />
-                        <Info icon={Users} label="Famille" value={family} />
-                    </div>
-
-                    {/* Trajet */}
-                    <div style={{ display: "grid", gap: 10, gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
-                        <RouteBox label="Depuis" value={transfer.classe_source?.nom || "-"} />
-                        <div style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: soft, border: `1px solid ${border}`, color: accent, justifySelf: "center" }}>
-                            <ArrowRight size={14} />
-                        </div>
-                        <RouteBox label="Vers" value={target} />
-                    </div>
-
-                    {/* Motif */}
-                    {transfer.reason && (
-                        <div style={{ borderRadius: 12, border: "1px dashed #d9e2ef", padding: "12px 14px", background: "#f8fafc", color: "#334155", lineHeight: 1.5, fontSize: 14 }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginBottom: 6 }}>Motif</div>
-                            {transfer.reason}
-                        </div>
-                    )}
-
-                    {/* Actions */}
-                    {transfer.requires_action ? (
-                        !showRefuse ? (
-                            <div style={{ display: "flex", gap: 10 }}>
-                                <button type="button" className="btn btn-primary" onClick={approve} disabled={processing} style={{ flex: 1 }}>
-                                    <CheckCircle size={15} />
-                                    {processing ? "Traitement..." : "Approuver"}
-                                </button>
-                                <button type="button" className="btn btn-danger" onClick={() => setShowRefuse(true)} disabled={processing} style={{ flex: 1 }}>
-                                    <XCircle size={15} />
-                                    Refuser
-                                </button>
-                            </div>
-                        ) : (
-                            <div style={{ borderRadius: 14, background: "#fff1f2", border: "1px solid #fecdd3", padding: 14 }}>
-                                <textarea className="field" rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="Motif du refus (obligatoire)" style={{ resize: "vertical", marginBottom: 10 }} />
-                                <div style={{ display: "flex", gap: 10 }}>
-                                    <button type="button" className="btn btn-ghost" onClick={() => { setShowRefuse(false); setReason(""); }} style={{ flex: 1 }}>Annuler</button>
-                                    <button type="button" className="btn btn-danger" onClick={refuse} disabled={!reason.trim() || processing} style={{ flex: 1 }}>Confirmer le refus</button>
-                                </div>
-                            </div>
-                        )
-                    ) : (
-                        <div style={{ borderRadius: 12, background: "#eff6ff", border: "1px solid #bfdbfe", padding: "12px 14px", color: "#334155", fontSize: 14, lineHeight: 1.5 }}>
-                            <strong style={{ color: "#1d4ed8" }}>En attente du conducteur d'accueil.</strong>{" "}
-                            Votre validation est enregistrée. La demande attend la classe <strong>{transfer.classe_cible?.nom || "d'accueil"}</strong>.
-                        </div>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggle = null }) {
-    const [showDetail, setShowDetail] = useState(false);
-    const accent = transfer.approval_stage === "source" ? "#f97316" : "#06b6d4";
-    const soft = transfer.approval_stage === "source" ? "#fff7ed" : "#ecfeff";
-    const border = transfer.approval_stage === "source" ? "#fed7aa" : "#a5f3fc";
-    const name = transfer.member?.name || transfer.family?.name || "-";
-    const from = transfer.classe_source?.nom || "-";
-    const target = transfer.external_destination || transfer.classe_cible?.nom || "-";
+    // Exposer computeTarget pour les onglets d'historique
+    window.computeTarget = computeTarget;
     const canSelect = transfer.requires_action && onToggle;
+
+    // Type label display
+    const getTypeBadge = (type) => {
+      const labels = {
+        member: "Membre",
+        family: "Famille",
+        member_emancipation: "Émancipation",
+        member_attach: "Rattachement",
+        member_external: "Sortie membre",
+        family_external: "Sortie famille",
+      };
+      return labels[type] || type;
+    };
 
     return (
         <>
@@ -384,15 +384,20 @@ function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggl
 
                 {/* Icône */}
                 <div style={{ width: 38, height: 38, borderRadius: 10, background: soft, border: `1px solid ${border}`, color: accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    {transfer.type === "member" ? <User size={16} /> : <Users size={16} />}
+                    {transfer.type === "member" || transfer.type === "member_emancipation" || transfer.type === "member_attach" || transfer.type === "member_external" ? <User size={16} /> : <Users size={16} />}
                 </div>
 
                 {/* Nom + badges */}
                 <div style={{ flex: "1 1 0", minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</div>
+                    {isMemberTransfer && transfer.famille_source && (
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                        {safeText(transfer.famille_source?.nom)}
+                      </div>
+                    )}
                     <div style={{ display: "flex", gap: 6, marginTop: 4, alignItems: "center", flexWrap: "wrap" }}>
                         <span style={{ borderRadius: 999, padding: "2px 7px", background: soft, color: accent, fontSize: 10, fontWeight: 700, border: `1px solid ${border}` }}>
-                            {transfer.type === "member" ? "Membre" : transfer.type === "external" ? "Sortie" : "Famille"}
+                            {getTypeBadge(transfer.type)}
                         </span>
                         <span className="mono" style={{ color: "#94a3b8", fontSize: 10 }}>{transfer.reference}</span>
                     </div>
@@ -413,22 +418,13 @@ function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggl
                 {/* Bouton voir plus */}
                 <button
                     type="button"
-                    onClick={() => setShowDetail(true)}
+                    onClick={() => onViewDetail && onViewDetail(transfer)}
                     style={{ flexShrink: 0, border: "1px solid #e2e8f0", borderRadius: 10, padding: "7px 12px", background: "#f8fafc", color: "#334155", fontSize: 12, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}
                 >
                     <ArrowRight size={12} />
                     Voir plus
                 </button>
             </div>
-
-            {showDetail && (
-                <TransferDetailModal
-                    transfer={transfer}
-                    onApprove={onApprove}
-                    onRefuse={onRefuse}
-                    onClose={() => setShowDetail(false)}
-                />
-            )}
         </>
     );
 }
@@ -462,23 +458,60 @@ export default function TransfersWorkflow() {
     const closedTransfers = processedTransfers.filter(t => t.status !== "EN_ATTENTE_PASTEUR");
     const [tab, setTab] = useState("pending");
     const [open, setOpen] = useState(false);
-    const [step, setStep] = useState(1);
-    const [submitting, setSubmitting] = useState(false);
-    const [form, setForm] = useState(initialForm);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [statusFilter, setStatusFilter] = useState("");
+
+    // Filtrer les transferts selon la recherche et le statut
+    const filterTransfers = (transfers) => {
+        const searchLower = searchTerm.toLowerCase();
+        return transfers.filter((t) => {
+            const matchSearch =
+                !searchTerm ||
+                t.reference?.toLowerCase().includes(searchLower) ||
+                t.member?.name?.toLowerCase().includes(searchLower) ||
+                t.family?.name?.toLowerCase().includes(searchLower) ||
+                t.famille_source?.nom?.toLowerCase().includes(searchLower) ||
+                t.famille_cible?.nom?.toLowerCase().includes(searchLower) ||
+                t.classe_source?.nom?.toLowerCase().includes(searchLower) ||
+                t.classe_cible?.nom?.toLowerCase().includes(searchLower);
+            const matchStatus = !statusFilter || t.status === statusFilter;
+            return matchSearch && matchStatus;
+        });
+    };
+
+    const filteredPendingTransfers = filterTransfers(pendingTransfers);
+    const filteredClosedTransfers = filterTransfers(closedTransfers);
+    const filteredExternalPasteurPending = filterTransfers(externalPasteurPending);
 
     const grouped = useMemo(() => ({
-        source: pendingTransfers.filter((t) => t.approval_stage === "source"),
-        accueil: pendingTransfers.filter((t) => t.approval_stage === "accueil"),
-        outgoing: pendingTransfers.filter((t) => t.waiting_on_other_class),
-    }), [pendingTransfers]);
+        source: filteredPendingTransfers.filter((t) => t.approval_stage === "source"),
+        accueil: filteredPendingTransfers.filter((t) => t.approval_stage === "accueil"),
+        outgoing: filteredPendingTransfers.filter((t) => t.waiting_on_other_class),
+    }), [filteredPendingTransfers]);
+    const [step, setStep] = useState(1);
+    const [submitting, setSubmitting] = useState(false);
+    const [form, setForm] = useState({ ...initialForm, type: "member_internal" });
+    const [selectedTransfer, setSelectedTransfer] = useState(null);
 
     const formErrors = useMemo(() => Object.values(errors || {}), [errors]);
     const canCreate = members.length > 0 || families.length > 0;
-    const canSubmit = form.type.includes("member")
-        ? form.type.includes("external")
-          ? Boolean(form.user_id && form.destination_city && form.destination_church)
-          : Boolean(form.user_id && form.target_class_id)
-        : form.type.includes("external")
+    const isNewFamilyType = ["member_emancipation", "member_attach"].includes(form.type);
+    const isExternal = form.type.includes("external");
+    const isMember = form.type.startsWith("member");
+
+    // Helper to get selected member ID (supports both member_id and user_id)
+    const selectedMemberId = form.member_id || form.user_id || "";
+
+    const canSubmit = isMember
+        ? isExternal
+          ? Boolean(selectedMemberId && form.destination_city && form.destination_church)
+          : isNewFamilyType
+            ? Boolean(selectedMemberId &&
+                (form.type === "member_attach" ? form.target_family_id : true) &&
+                (form.motif_type === "autre" ? Boolean(form.autre_motif?.trim()) : true)
+            )
+            : Boolean(selectedMemberId && form.target_class_id)
+        : isExternal
           ? Boolean(form.family_id && form.destination_city && form.destination_church)
           : Boolean(form.family_id && form.target_class_id);
     const selectedType = useMemo(
@@ -486,8 +519,8 @@ export default function TransfersWorkflow() {
         [form.type],
     );
     const selectedMember = useMemo(
-        () => (form.user_id ? members.find((member) => String(member.id) === String(form.user_id)) : null),
-        [members, form.user_id],
+        () => (selectedMemberId ? members.find((member) => String(member.id) === String(selectedMemberId)) : null),
+        [members, selectedMemberId],
     );
     const selectedFamily = useMemo(
         () => (form.family_id ? families.find((family) => String(family.id) === String(form.family_id)) : null),
@@ -497,37 +530,61 @@ export default function TransfersWorkflow() {
         () => (form.target_class_id ? classes.find((classe) => String(classe.id) === String(form.target_class_id)) : null),
         [classes, form.target_class_id],
     );
-    const stepTwoValid = form.type.includes("member")
-        ? form.type.includes("external")
-          ? Boolean(form.user_id && form.destination_city && form.destination_church)
-          : Boolean(form.user_id && form.target_class_id)
-        : form.type.includes("external")
+    const stepTwoValid = isMember
+        ? isExternal
+          ? Boolean(selectedMemberId && form.destination_city && form.destination_church)
+          : isNewFamilyType
+            ? Boolean(selectedMemberId &&
+                (form.type === "member_attach" ? form.target_family_id : true) &&
+                (form.motif_type === "autre" ? Boolean(form.autre_motif?.trim()) : true)
+            )
+            : Boolean(selectedMemberId && form.target_class_id)
+        : isExternal
           ? Boolean(form.family_id && form.destination_city && form.destination_church)
           : Boolean(form.family_id && form.target_class_id);
+    const selectedTargetFamily = useMemo(
+        () => (form.target_family_id ? families.find((f) => String(f.id) === String(form.target_family_id)) : null),
+        [families, form.target_family_id]
+    );
+
     const reviewRows = useMemo(() => {
         const rows = [
             { label: "Type", value: selectedType?.label || form.type },
             {
-                label: form.type.includes("member") ? "Beneficiaire" : "Famille source",
+                label: form.type.includes("member") ? "Bénéficiaire" : "Famille source",
                 value: form.type.includes("member")
                     ? (selectedMember ? `${selectedMember.nom} ${selectedMember.prenom}` : "-")
                     : (selectedFamily ? `${selectedFamily.nom}${selectedFamily.code_famille ? ` • ${selectedFamily.code_famille}` : ""}` : "-"),
                 strong: true,
             },
             {
-                label: "Depart",
+                label: "Départ",
                 value: userClass.nom || "Votre classe",
             },
-            form.type.includes("external")
-                ? {
-                      label: "Destination",
-                      value: `${form.destination_city || "-"}${form.destination_church ? ` • ${form.destination_church}` : ""}`,
-                  }
-                : {
-                      label: "Classe d'accueil",
-                      value: selectedClass?.nom || "-",
-                  },
         ];
+
+        // Destination selon le type
+        if (form.type.includes("external")) {
+            rows.push({
+                label: "Destination",
+                value: `${form.destination_city || "-"}${form.destination_church ? ` • ${form.destination_church}` : ""}`,
+            });
+        } else if (form.type === "member_emancipation") {
+            rows.push({
+                label: "Classe d'accueil",
+                value: selectedClass?.nom || "Classe actuelle par défaut",
+            });
+        } else if (form.type === "member_attach") {
+            rows.push({
+                label: "Famille cible",
+                value: selectedTargetFamily ? `${selectedTargetFamily.nom} ${selectedTargetFamily.code_famille ? `• ${selectedTargetFamily.code_famille}` : ''}` : "-",
+            });
+        } else {
+            rows.push({
+                label: "Classe d'accueil",
+                value: selectedClass?.nom || "-",
+            });
+        }
 
         if (form.type.includes("member") && selectedMember?.family_name) {
             rows.push({
@@ -536,11 +593,13 @@ export default function TransfersWorkflow() {
             });
         }
 
-        if (form.type.includes("external") && form.destination_note) {
-            rows.push({
-                label: "Note destination",
-                value: form.destination_note,
-            });
+        // Motif de rattachement pour member_attach
+        if (form.type === "member_attach" && form.motif_type) {
+            const motifLabels = { mariage: "Mariage", regroupement: "Regroupement familial", autre: "Autre" };
+            rows.push({ label: "Motif de rattachement", value: motifLabels[form.motif_type] || form.motif_type });
+            if (form.motif_type === "autre" && form.autre_motif) {
+                rows.push({ label: "Précision", value: form.autre_motif });
+            }
         }
 
         if (form.reason) {
@@ -551,13 +610,19 @@ export default function TransfersWorkflow() {
         }
 
         return rows;
-    }, [form, selectedClass, selectedFamily, selectedMember, selectedType, userClass.nom]);
+    }, [form, selectedClass, selectedFamily, selectedMember, selectedTargetFamily, selectedType, userClass.nom]);
 
     const approve = (id) => {
         const transfer = pendingTransfers.find((t) => t.id === id);
         if (!transfer) return;
         const url = transfer.approval_stage === "source" ? `/conducteur/transferts/${id}/approve-source` : `/conducteur/transferts/${id}/approve-accueil`;
-        router.post(withBasePath("", url), {}, { preserveScroll: true });
+        router.post(withBasePath("", url), {}, {
+            preserveScroll: true,
+            onSuccess: () => setSelectedTransfer(null),
+            onError: (errors) => {
+                console.error("Erreur approbation:", errors);
+            }
+        });
     };
 
     const refuse = (id, reason) => {
@@ -568,7 +633,7 @@ export default function TransfersWorkflow() {
         setOpen(false);
         setStep(1);
         setSubmitting(false);
-        setForm(initialForm);
+        setForm({ ...initialForm, type: "member_internal" });
     };
 
     const openModal = () => {
@@ -591,7 +656,22 @@ export default function TransfersWorkflow() {
             return;
         }
 
-        if (step === 2 && stepTwoValid) {
+        if (step === 2) {
+            const selectedMemberId = form.member_id || form.user_id || "";
+            const isNewFamilyType = ["member_emancipation", "member_attach"].includes(form.type);
+            const isExternal = form.type.includes("external");
+            const isMember = form.type.startsWith("member");
+
+            if (isMember && !selectedMemberId) return;
+            if (form.type === "member_attach" && !form.target_family_id) return;
+            if (form.type === "member_attach" && form.motif_type === "autre" && !form.autre_motif) return;
+            if (isExternal) {
+                if (!form.destination_city || !form.destination_church) return;
+            } else if (form.type === "member_emancipation") {
+                // target_class_id optionnel pour l'émancipation
+            } else if (!form.target_class_id) {
+                return;
+            }
             setStep(3);
         }
     };
@@ -608,16 +688,33 @@ export default function TransfersWorkflow() {
     const submit = () => {
         if (!canSubmit) return;
         setSubmitting(true);
-        router.post(withBasePath("", "/conducteur/transferts"), {
-            type: form.type.includes("member") ? "member" : "family",
-            transfer_mode: form.type.includes("external") ? "external" : "internal",
-            user_id: form.type.includes("member") ? Number(form.user_id) : null,
-            family_id: !form.type.includes("member") ? Number(form.family_id) : null,
-            target_class_id: !form.type.includes("external") ? Number(form.target_class_id) : null,
-            destination_city: form.type.includes("external") ? form.destination_city : null,
-            destination_church: form.type.includes("external") ? form.destination_church : null,
+        const isNewFamilyType = ["member_emancipation", "member_attach"].includes(form.type);
+        const isExternal = form.type.includes("external");
+        const isMember = form.type.startsWith("member");
+        const selectedMemberId = form.member_id || form.user_id || "";
+
+        // Pour les nouveaux types, on envoie le type exact (member_emancipation / member_attach)
+        // Pour les types legacy, on envoie "member" ou "family"
+        const payloadType = isNewFamilyType ? form.type : (isMember ? "member" : "family");
+
+        const payload = {
+            type: payloadType,
+            transfer_mode: isExternal ? "external" : "internal",
+            user_id: isMember ? Number(selectedMemberId) : null,
+            member_id: isMember ? Number(selectedMemberId) : null,
+            family_id: !isMember ? Number(form.family_id) : null,
+            target_class_id: (isExternal || (isNewFamilyType && form.type === "member_attach"))
+                ? null
+                : (form.target_class_id ? Number(form.target_class_id) : null),
+            target_family_id: form.type === "member_attach" ? Number(form.target_family_id) : null,
+            destination_city: isExternal ? form.destination_city : null,
+            destination_church: isExternal ? form.destination_church : null,
             reason: form.reason || null,
-        }, {
+            motif_type: form.motif_type || null,
+            autre_motif: form.autre_motif || null,
+        };
+
+        return router.post(withBasePath("", "/conducteur/transferts"), payload, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: closeModal,
@@ -667,7 +764,7 @@ export default function TransfersWorkflow() {
                         <Stat icon={ShieldCheck} title="A valider source" value={grouped.source.length} iconBg="#fff7ed" iconColor="#f97316" />
                         <Stat icon={MapPin} title="A valider accueil" value={grouped.accueil.length} iconBg="#ecfeff" iconColor="#06b6d4" />
                         <Stat icon={Send} title="Attente autre classe" value={grouped.outgoing.length} iconBg="#eff6ff" iconColor="#2563eb" />
-                        <Stat icon={History} title="Cloturees" value={processedTransfers.length} iconBg="#f0fdf4" iconColor="#16a34a" />
+                        <Stat icon={History} title="Cloturees" value={filteredClosedTransfers.length} iconBg="#f0fdf4" iconColor="#16a34a" />
                     </div>
 
                     <div style={{ display: "flex", gap: 10, marginBottom: 24, flexWrap: "wrap" }}>
@@ -675,47 +772,108 @@ export default function TransfersWorkflow() {
                         <button type="button" className={`tab ${tab === "processed" ? "active" : "idle"}`} onClick={() => setTab("processed")}><History size={15} />Historique</button>
                     </div>
 
+                    {/* Barre de recherche rapide */}
+                    <div style={{ display: "flex", gap: 10, marginBottom: 24, flexWrap: "wrap", alignItems: "center" }}>
+                        <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+                            <Search
+                                style={{
+                                    position: "absolute",
+                                    left: 12,
+                                    top: "50%",
+                                    transform: "translateY(-50%)",
+                                    width: 16,
+                                    height: 16,
+                                    color: "#f97316",
+                                }}
+                            />
+                            <input
+                                type="text"
+                                className="field"
+                                placeholder="Rechercher (nom, famille, référence)..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                style={{ paddingLeft: 40, width: "100%" }}
+                            />
+                        </div>
+                        <div style={{ minWidth: 180 }}>
+                            <Select2Single
+                                name="status_filter"
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                                options={[
+                                    { value: "EN_ATTENTE_SOURCE", label: "Attente Source" },
+                                    { value: "EN_ATTENTE_ACCUEIL", label: "Attente Accueil" },
+                                    { value: "EN_ATTENTE_PASTEUR", label: "Attente Pasteur" },
+                                    { value: "TERMINEE", label: "Terminée" },
+                                    { value: "REFUSEE", label: "Refusée" },
+                                ]}
+                                placeholder="Tous les statuts"
+                                variant="orange"
+                                allowClearOption={true}
+                            />
+                        </div>
+                    </div>
+
                     {tab === "pending" ? (
-                        pendingTransfers.length === 0 ? (
+                        filteredPendingTransfers.length === 0 ? (
                             <div className="glass" style={{ borderRadius: 22, padding: "56px 22px", textAlign: "center", color: "#fff" }}>Aucune demande en attente.</div>
                         ) : (
                             <div style={{ display: "grid", gap: 30 }}>
-                                {grouped.source.length > 0 && <Section title="Validation source" desc="Demandes qui attendent votre accord dans votre classe." count={grouped.source.length} color="#f97316"><PaginatedTransferList transfers={grouped.source} onApprove={approve} onRefuse={refuse} /></Section>}
-                                {grouped.accueil.length > 0 && <Section title="Validation accueil" desc="Demandes recues d'une autre classe." count={grouped.accueil.length} color="#06b6d4"><PaginatedTransferList transfers={grouped.accueil} onApprove={approve} onRefuse={refuse} /></Section>}
-                                {grouped.outgoing.length > 0 && <Section title="Demandes envoyees" desc="Demandes deja validees cote source et en attente ailleurs." count={grouped.outgoing.length} color="#2563eb"><PaginatedTransferList transfers={grouped.outgoing} onApprove={approve} onRefuse={refuse} /></Section>}
+                                {grouped.source.length > 0 && <Section title="Validation source" desc="Demandes qui attendent votre accord dans votre classe." count={grouped.source.length} color="#f97316"><PaginatedTransferList transfers={grouped.source} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
+                                {grouped.accueil.length > 0 && <Section title="Validation accueil" desc="Demandes recues d'une autre classe." count={grouped.accueil.length} color="#06b6d4"><PaginatedTransferList transfers={grouped.accueil} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
+                                {grouped.outgoing.length > 0 && <Section title="Demandes envoyees" desc="Demandes deja validees cote source et en attente ailleurs." count={grouped.outgoing.length} color="#2563eb"><PaginatedTransferList transfers={grouped.outgoing} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
                             </div>
                         )
                     ) : (
                         <div style={{ display: "grid", gap: 20 }}>
 
                             {/* Transferts externes en attente du pasteur */}
-                            {externalPasteurPending.length > 0 && (
-                                <Section title="Sorties externes — en attente du pasteur" desc="Ces demandes ont été transmises au pasteur pour validation finale." count={externalPasteurPending.length} color="#7c3aed">
+                            {filteredExternalPasteurPending.length > 0 && (
+                                <Section title="Sorties externes — en attente du pasteur" desc="Ces demandes ont été transmises au pasteur pour validation finale." count={filteredExternalPasteurPending.length} color="#7c3aed">
                                     <div style={{ overflowX: "auto" }}>
                                         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                                            <thead><tr style={{ background: "#f8fafc" }}>
+                                                                                        <thead><tr style={{ background: "#f8fafc" }}>
                                                 <th style={head}>Bénéficiaire</th>
                                                 <th style={head}>Destination</th>
                                                 <th style={head}>Demandé le</th>
-                                                <th style={{ ...head, textAlign: "right" }}>Statut</th>
+                                                <th style={head}>Statut</th>
+                                                <th style={head}>Actions</th>
                                             </tr></thead>
                                             <tbody>
-                                                {externalPasteurPending.map(t => (
+                                                {filteredExternalPasteurPending.map(t => (
                                                     <tr key={t.id} style={{ borderTop: "1px solid #e2e8f0" }}>
                                                         <td style={cell}>
-                                                            <div style={{ fontWeight: 700, color: "#0f172a" }}>{t.member?.name || t.family?.name || "-"}</div>
+                                                            <div style={{ fontWeight: 700, color: "#0f172a" }}>{t.member?.name || t.family?.name || "Non spécifié"}</div>
+                                                            {t.member && t.famille_source?.nom && (
+                                                                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                                                                    {t.famille_source.nom}
+                                                                </div>
+                                                            )}
                                                             <div className="mono" style={{ fontSize: 11, color: "#64748b" }}>{t.reference}</div>
                                                         </td>
                                                         <td style={cell}>
                                                             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                                                                <span style={{ color: "#64748b" }}>{t.classe_source?.nom || "-"}</span>
+                                                                <span style={{ color: "#64748b" }}>
+                                                                    {t.type?.startsWith("member")
+                                                                        ? (t.famille_source?.nom || t.classe_source?.nom || "Non spécifié")
+                                                                        : (t.classe_source?.nom || "Non spécifié")}
+                                                                </span>
                                                                 <ArrowRight size={13} style={{ color: "#94a3b8", flexShrink: 0 }} />
-                                                                <strong style={{ color: "#7c3aed" }}>{t.external_destination || "—"}</strong>
+                                                                <strong style={{ color: "#7c3aed" }}>{window.computeTarget ? window.computeTarget(t) : (t.external_destination || "Non spécifié")}</strong>
                                                             </div>
                                                             {t.reason && <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 3 }}>{t.reason}</div>}
                                                         </td>
-                                                        <td style={cell}>{t.created_at || "-"}</td>
+                                                        <td style={cell}>{t.created_at || "Non spécifié"}</td>
                                                         <td style={{ ...cell, textAlign: "right" }}><StatusPill status={t.status} /></td>
+                                                        <td style={cell}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSelectedTransfer(t)}
+                                                                style={{ background: "none", border: "none", color: "#0f766e", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "4px 8px" }}
+                                                            >
+                                                                Voir plus
+                                                            </button>
+                                                        </td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -728,9 +886,9 @@ export default function TransfersWorkflow() {
                             <div className="card" style={{ overflow: "hidden" }}>
                                 <div style={{ padding: "18px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 800, color: "#0f172a" }}><History size={18} />Historique des transferts</div>
-                                    <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>{closedTransfers.length} entrée(s)</div>
+                                    <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>{filteredClosedTransfers.length} entrée(s)</div>
                                 </div>
-                                {closedTransfers.length === 0
+                                {filteredClosedTransfers.length === 0
                                     ? <div style={{ padding: 40, color: "#64748b", textAlign: "center" }}>Aucun transfert clôturé pour le moment.</div>
                                     : (
                                         <div style={{ overflowX: "auto" }}>
@@ -739,24 +897,43 @@ export default function TransfersWorkflow() {
                                                     <th style={head}>Bénéficiaire</th>
                                                     <th style={head}>Trajet</th>
                                                     <th style={head}>Date</th>
-                                                    <th style={{ ...head, textAlign: "right" }}>Statut</th>
+                                                    <th style={head}>Statut</th>
+                                                    <th style={head}>Actions</th>
                                                 </tr></thead>
                                                 <tbody>
-                                                    {closedTransfers.map(t => (
+                                                    {filteredClosedTransfers.map(t => (
                                                         <tr key={t.id} style={{ borderTop: "1px solid #e2e8f0" }}>
                                                             <td style={cell}>
-                                                                <div style={{ fontWeight: 700, color: "#0f172a" }}>{t.member?.name || t.family?.name || "-"}</div>
+                                                                <div style={{ fontWeight: 700, color: "#0f172a" }}>{t.member?.name || t.family?.name || "Non spécifié"}</div>
+                                                                {t.member && t.famille_source?.nom && (
+                                                                    <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                                                                        {t.famille_source.nom}
+                                                                    </div>
+                                                                )}
                                                                 <div className="mono" style={{ fontSize: 11, color: "#64748b" }}>{t.reference}</div>
                                                             </td>
                                                             <td style={cell}>
                                                                 <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 220 }}>
-                                                                    <span>{t.classe_source?.nom || "-"}</span>
+                                                                    <span>
+                                                                        {t.type?.startsWith("member")
+                                                                            ? (t.famille_source?.nom || t.classe_source?.nom || "Non spécifié")
+                                                                            : (t.classe_source?.nom || "Non spécifié")}
+                                                                    </span>
                                                                     <ArrowRight size={14} style={{ color: "#94a3b8" }} />
-                                                                    <strong style={{ color: "#0f172a" }}>{t.external_destination || t.classe_cible?.nom || "-"}</strong>
+                                                                    <strong style={{ color: "#0f172a" }}>{window.computeTarget ? window.computeTarget(t) : (t.external_destination || t.classe_cible?.nom || "Non spécifié")}</strong>
                                                                 </div>
                                                             </td>
-                                                            <td style={cell}>{t.created_at || "-"}</td>
+                                                            <td style={cell}>{t.created_at || "Non spécifié"}</td>
                                                             <td style={{ ...cell, textAlign: "right" }}><StatusPill status={t.status} /></td>
+                                                            <td style={cell}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedTransfer(t)}
+                                                                    style={{ background: "none", border: "none", color: "#0f766e", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "4px 8px" }}
+                                                                >
+                                                                    Voir plus
+                                                                </button>
+                                                            </td>
                                                         </tr>
                                                     ))}
                                                 </tbody>
@@ -771,145 +948,49 @@ export default function TransfersWorkflow() {
             </div>
 
             {open && (
-                <div className="modal-backdrop">
-                    <div className="modal">
-                        <div style={{ padding: "24px 24px 22px", background: selectedType.accent, borderBottom: "1px solid rgba(255,255,255,.12)" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
-                                <div>
-                                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: "rgba(255,255,255,.68)", marginBottom: 8 }}>Etape {step} sur 3</div>
-                                    <div style={{ fontSize: 28, lineHeight: 1.05, fontWeight: 800, color: "#fff", marginBottom: 8 }}>Nouveau transfert</div>
-                                    <div style={{ color: "rgba(255,255,255,.82)", fontSize: 14, lineHeight: 1.6, maxWidth: 560 }}>Même structure que le module responsable de famille, avec la validation source automatique propre au conducteur.</div>
-                                    <StepDots current={step} total={3} />
-                                </div>
-                                <button
-                                    type="button"
-                                    className="btn"
-                                    onClick={closeModal}
-                                    style={{ background: "rgba(255,255,255,.12)", color: "#fff", border: "1px solid rgba(255,255,255,.16)" }}
-                                >
-                                    Fermer
-                                </button>
-                            </div>
-                        </div>
-                        <div style={{ padding: 24, display: "grid", gap: 18 }}>
-                            {formErrors.length > 0 && <div style={{ borderRadius: 16, border: "1px solid #fecaca", background: "#fff1f2", padding: 14, color: "#9f1239" }}>{formErrors.map((m, i) => <div key={`${m}-${i}`}>- {m}</div>)}</div>}
-                            {step === 1 && (
-                                <div style={{ display: "grid", gap: 18 }}>
-                                    <div>
-                                        <div style={{ fontSize: 13, fontWeight: 700, color: "#475569", marginBottom: 14 }}>Qui concerne ce transfert ?</div>
-                                        <div style={{ display: "grid", gap: 12 }}>
-                                            {transferTypeOptions.map((option) => {
-                                                const Icon = option.icon;
-                                                const active = form.type === option.value;
+                <TransferCreateModal
+                    open={open}
+                    onClose={closeModal}
+                    step={step}
+                    setStep={setStep}
+                    form={form}
+                    setForm={setForm}
+                    processing={submitting}
+                    setProcessing={setSubmitting}
+                    members={members}
+                    families={families}
+                    classes={classes}
+                    userClass={userClass}
+                    onNextStep={nextStep}
+                    onPreviousStep={previousStep}
+                    onSubmit={submit}
+                    canSubmit={canSubmit}
+                    stepTwoValid={stepTwoValid}
+                    formErrors={formErrors}
+                    selectedType={selectedType}
+                    selectedMember={selectedMember}
+                    selectedFamily={selectedFamily}
+                    selectedClass={selectedClass}
+                    selectedTargetFamily={form.type === "member_attach" ? families.find(f => String(f.id) === String(form.target_family_id)) || null : null}
+                    userClassName={userClass.nom}
+                    isExternal={form.type.includes("external")}
+                    isNewFamilyType={["member_emancipation", "member_attach"].includes(form.type)}
+                    isMemberType={form.type.includes("member")}
+                    getTransferTypeLabel={(type) => transferTypeOptions.find(o => o.value === type)?.label || type}
+                    reviewRows={reviewRows}
+                    onError={(errors) => {
+                        console.error("Erreur transfert:", errors);
+                    }}
+                />
+            )}
 
-                                                return (
-                                                    <button
-                                                        key={option.value}
-                                                        type="button"
-                                                        className={`step-option ${active ? "step-option-active" : ""}`}
-                                                        onClick={() => handleTypeChange(option.value)}
-                                                        style={{ display: "flex", alignItems: "center", gap: 14, textAlign: "left", width: "100%" }}
-                                                    >
-                                                        <div style={{ width: 48, height: 48, borderRadius: 16, background: option.soft, color: option.accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                                                            <Icon size={20} />
-                                                        </div>
-                                                        <div style={{ minWidth: 0, flex: 1 }}>
-                                                            <div style={{ fontSize: 15, fontWeight: 800, color: "#0f172a", marginBottom: 4 }}>{option.label}</div>
-                                                            <div style={{ fontSize: 13, lineHeight: 1.55, color: "#64748b" }}>{option.description}</div>
-                                                        </div>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                    <div style={{ borderRadius: 18, border: "1px solid #bfdbfe", background: "#eff6ff", color: "#1e3a8a", padding: 16, display: "flex", gap: 12, alignItems: "flex-start" }}>
-                                        <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 1 }} />
-                                        <div style={{ lineHeight: 1.6, fontSize: 13 }}>
-                                            {form.type.includes("external")
-                                                ? "Une sortie externe est cloturee directement apres votre validation, sans attente d'une autre classe."
-                                                : "Comme conducteur, votre validation source sera appliquee automatiquement a l'envoi. Le conducteur d'accueil reste le seul validateur suivant."}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {step === 2 && (
-                                <div style={{ display: "grid", gap: 18 }}>
-                                    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
-                                        {form.type.includes("member") ? (
-                                            <label style={inputLabel}><span style={inputLabelText}>Membre concerne</span><Select2Single name="user_id" value={form.user_id} placeholder="Selectionner un membre" onChange={(e) => setForm((cur) => ({ ...cur, user_id: e.target.value }))} options={members.map((m) => ({ value: m.id, label: buildTransferOptionLabel(m, `${m.nom} ${m.prenom} - ${m.family_name || "Sans famille"}`), description: buildTransferOptionDescription(m, `${m.code_membre || "Sans code"}${m.family_code ? ` - ${m.family_code}` : ""}`), disabled: m.transfer_locked }))} /></label>
-                                        ) : (
-                                            <label style={inputLabel}><span style={inputLabelText}>Famille concernee</span><Select2Single name="family_id" value={form.family_id} placeholder="Selectionner une famille" onChange={(e) => setForm((cur) => ({ ...cur, family_id: e.target.value }))} options={families.map((f) => ({ value: f.id, label: buildTransferOptionLabel(f, `${f.nom} - ${f.code_famille || "Sans code"}`), description: buildTransferOptionDescription(f, f.responsable ? `Responsable: ${f.responsable}` : "Sans responsable"), disabled: f.transfer_locked }))} /></label>
-                                        )}
-
-                                        {!form.type.includes("external") ? (
-                                            <label style={inputLabel}><span style={inputLabelText}>Classe d'accueil</span><Select2Single name="target_class_id" value={form.target_class_id} placeholder="Selectionner une classe" onChange={(e) => setForm((cur) => ({ ...cur, target_class_id: e.target.value }))} options={classes.map((c) => ({ value: c.id, label: c.nom }))} /></label>
-                                        ) : (
-                                            <>
-                                                <label style={inputLabel}><span style={inputLabelText}>Ville de destination</span><input className="field" value={form.destination_city} onChange={(e) => setForm((cur) => ({ ...cur, destination_city: e.target.value }))} placeholder="Ex: Abidjan" /></label>
-                                                <label style={inputLabel}><span style={inputLabelText}>Nom d'eglise de destination</span><input className="field" value={form.destination_church} onChange={(e) => setForm((cur) => ({ ...cur, destination_church: e.target.value }))} placeholder="Ex: Eglise genese" /></label>
-                                            </>
-                                        )}
-                                    </div>
-
-                                    {form.type.includes("external") && (
-                                        <label style={inputLabel}><span style={inputLabelText}>Motif</span><textarea className="field" rows={4} value={form.reason} onChange={(e) => setForm((cur) => ({ ...cur, reason: e.target.value }))} placeholder="Expliquez la raison du transfert" style={{ resize: "vertical" }} /></label>
-                                    )}
-
-                                    {!form.type.includes("external") && (
-                                        <label style={inputLabel}><span style={inputLabelText}>Motif</span><textarea className="field" rows={4} value={form.reason} onChange={(e) => setForm((cur) => ({ ...cur, reason: e.target.value }))} placeholder="Expliquez la raison du transfert" style={{ resize: "vertical" }} /></label>
-                                    )}
-
-                                    <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
-                                        <div style={{ borderRadius: 16, background: "#fff", border: "1px solid #e2e8f0", padding: "14px 16px" }}>
-                                            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#64748b", marginBottom: 6 }}>Depuis</div>
-                                            <div style={{ fontSize: 15, fontWeight: 800, color: "#0f172a" }}>{userClass.nom || "Votre classe"}</div>
-                                        </div>
-                                        <div style={{ borderRadius: 16, background: "#fff", border: "1px solid #e2e8f0", padding: "14px 16px" }}>
-                                            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#64748b", marginBottom: 6 }}>Suite du workflow</div>
-                                            <div style={{ fontSize: 14, lineHeight: 1.5, color: "#334155" }}>
-                                                {form.type.includes("external")
-                                                    ? "Cloture immediate apres validation source."
-                                                    : "Transmission directe au conducteur de la classe d'accueil."}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {step === 3 && (
-                                <div style={{ display: "grid", gap: 18 }}>
-                                    <div style={{ display: "grid", gap: 8 }}>
-                                        <div style={{ fontSize: 13, fontWeight: 700, color: "#475569" }}>Recapitulatif avant envoi</div>
-                                        <div style={{ borderRadius: 20, overflow: "hidden", background: "#fff", border: "1px solid #e2e8f0" }}>
-                                            {reviewRows.map((row, index) => (
-                                                <div key={`${row.label}-${index}`} style={{ borderBottom: index === reviewRows.length - 1 ? "none" : "1px solid #e2e8f0" }}>
-                                                    <SummaryRow label={row.label} value={row.value} strong={row.strong} />
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    <div style={{ borderRadius: 18, border: "1px solid #c7f9cc", background: "#f0fdf4", color: "#166534", padding: 16, display: "flex", gap: 12, alignItems: "flex-start" }}>
-                                        <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 1 }} />
-                                        <div style={{ fontSize: 13, lineHeight: 1.65 }}>
-                                            {form.type.includes("external")
-                                                ? "Apres confirmation, le transfert sera enregistre et cloture immediatement dans le workflow conducteur."
-                                                : "Apres confirmation, votre validation source sera enregistree puis la demande passera automatiquement en attente d'accueil."}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
-                                <button type="button" className="btn btn-ghost" onClick={previousStep}>{step > 1 ? "Retour" : "Annuler"}</button>
-                                {step < 3 ? (
-                                    <button type="button" className="btn btn-primary" onClick={nextStep} disabled={step === 2 && !stepTwoValid}><ArrowRight size={16} />Continuer</button>
-                                ) : (
-                                    <button type="button" className="btn btn-primary" onClick={submit} disabled={!canSubmit || submitting}><Send size={16} />{submitting ? "Envoi..." : "Confirmer l'envoi"}</button>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            {selectedTransfer && (
+                <TransferDetailModal
+                    transfer={selectedTransfer}
+                    onApprove={approve}
+                    onRefuse={refuse}
+                    onClose={() => setSelectedTransfer(null)}
+                />
             )}
         </>
     );
@@ -917,7 +998,7 @@ export default function TransfersWorkflow() {
 
 const PER_PAGE = 5;
 
-function PaginatedTransferList({ transfers, onApprove, onRefuse }) {
+function PaginatedTransferList({ transfers, onApprove, onRefuse, onViewDetail }) {
     const [page, setPage] = useState(1);
     const [selectedIds, setSelectedIds] = useState(new Set());
     const [bulkProcessing, setBulkProcessing] = useState(false);
@@ -1088,6 +1169,7 @@ function PaginatedTransferList({ transfers, onApprove, onRefuse }) {
                         onRefuse={onRefuse}
                         selected={selectedIds.has(t.id)}
                         onToggle={t.requires_action ? toggleSelect : null}
+                        onViewDetail={onViewDetail}
                     />
                 ))}
             </div>

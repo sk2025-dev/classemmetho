@@ -5,13 +5,21 @@ namespace App\Services;
 use App\Models\ClassTransferRequest;
 use App\Models\Family;
 use App\Models\User;
+use App\Notifications\MemberEmancipated;
+use App\Notifications\MemberAttachedToFamily;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Collection;
 
 class TransferWorkflowService
 {
-    private const PENDING_STATUSES = ['EN_ATTENTE_SOURCE', 'EN_ATTENTE_ACCUEIL'];
+    private const PENDING_STATUSES = ['EN_ATTENTE_SOURCE', 'EN_ATTENTE_ACCUEIL', 'EN_ATTENTE_PASTEUR'];
     private const COMPLETED_STATUS = 'TERMINEE';
+
+    // Types de transfert pour membre
+    private const TYPE_MEMBER_TRANSFER = 'member';           // Transfert de classe (existant)
+    private const TYPE_MEMBER_EMANCIPATION = 'member_emancipation'; // Émancipation → nouvelle famille
+    private const TYPE_MEMBER_ATTACH = 'member_attach';      // Rattachement → famille existante
 
     public function hasPendingTransferForMember(User $member): bool
     {
@@ -35,13 +43,307 @@ class TransferWorkflowService
 
     public function completeTransfer(ClassTransferRequest $transfer): void
     {
-        if ($transfer->type === 'member') {
+        if ($transfer->type === self::TYPE_MEMBER_TRANSFER) {
             $this->completeMemberTransfer($transfer);
+            return;
+        }
 
+        if ($transfer->type === self::TYPE_MEMBER_EMANCIPATION) {
+            $this->completeMemberEmancipation($transfer);
+            return;
+        }
+
+        if ($transfer->type === self::TYPE_MEMBER_ATTACH) {
+            $this->completeMemberAttach($transfer);
             return;
         }
 
         $this->completeFamilyTransfer($transfer);
+    }
+
+    /**
+     * Détermine le statut suivant après validation source selon l'initiateur et le changement de classe.
+     *
+     * Règles :
+     * - Responsable famille initie :
+     *     - Même classe → TERMINEE (direct)
+     *     - Changement classe → EN_ATTENTE_ACCUEIL
+     * - Conducteur initie :
+     *     - Même classe → TERMINEE (direct)
+     *     - Changement classe → EN_ATTENTE_ACCUEIL
+     * - Pasteur/Bureau/Admin initie → TERMINEE (direct)
+     */
+    public function determineNextStatusAfterSourceValidation(ClassTransferRequest $transfer, User $validator): string
+    {
+        $isSuperiorRole = in_array($validator->role, ['pasteur', 'admin', 'bureau_conducteur'], true) || $validator->isPresidentConducteurs();
+        $isConducteur = $validator->role === 'conducteur';
+
+        // Pasteur/Bureau/Admin : toujours direct
+        if ($isSuperiorRole) {
+            return self::COMPLETED_STATUS;
+        }
+
+        // Même classe (pas de target_class_id ou target_class_id == source_class_id)
+        $sameClass = !$transfer->target_class_id
+            || (int) $transfer->target_class_id === (int) $transfer->source_class_id;
+
+        if ($sameClass) {
+            return self::COMPLETED_STATUS;
+        }
+
+        // Changement de classe → attente accueil
+        return 'EN_ATTENTE_ACCUEIL';
+    }
+
+    /**
+     * Émancipation : membre quitte sa famille pour créer la sienne et devient responsable.
+     */
+    private function completeMemberEmancipation(ClassTransferRequest $transfer): void
+    {
+        $memberId = $transfer->membre_id ?? $transfer->getRawOriginal('membre_id');
+        $sourceMember = $memberId ? $transfer->user()->with('family')->first() : null;
+        if (!$sourceMember && $memberId) {
+            $sourceMember = User::with('family')->find($memberId);
+        }
+        if (!$sourceMember) {
+            throw new \DomainException("Impossible d'approuver : aucun membre valide n'est rattaché à cette demande (demande incomplète). Vous pouvez la refuser.");
+        }
+        $sourceFamily = $sourceMember->family;
+        $initiator = $transfer->createdBy;
+
+        // Classe de rattachement : target_class_id si fourni, sinon classe actuelle du membre
+        $targetClassId = $transfer->target_class_id ?? $sourceMember->classe_id;
+
+        $newFamily = Family::create([
+            'nom' => 'Famille ' . $sourceMember->nom,
+            'email' => $sourceMember->email,
+            'classe_id' => $targetClassId,
+            'responsable_id' => null,
+            'adresse' => $sourceFamily?->adresse,
+            'quartier' => $sourceFamily?->quartier,
+            'telephone' => $sourceFamily?->telephone,
+            'telephone2' => $sourceFamily?->telephone2,
+            'ville_id' => $sourceFamily?->ville_id,
+            'transfer_origin_family_id' => $sourceFamily?->id,
+        ]);
+
+        $memberUpdates = [
+            'role' => 'responsable_famille',
+            'is_family_responsible' => true,
+            'family_id' => $newFamily->id,
+            'classe_id' => $targetClassId,
+        ];
+
+        $this->applyUserStatus($memberUpdates, true);
+        $this->updateUserAttributes($sourceMember, $memberUpdates);
+
+        $newFamily->update([
+            'responsable_id' => $sourceMember->id,
+            'transferred_to_family_id' => $sourceFamily?->id,
+        ]);
+
+        // Notifications
+        $motif = $transfer->reason ?? 'Émancipation';
+        $this->sendEmancipationNotifications($sourceMember, $sourceFamily, $newFamily, $initiator, $motif);
+    }
+
+    /**
+     * Envoie les notifications pour une émancipation.
+     */
+    private function sendEmancipationNotifications(User $member, ?Family $oldFamily, Family $newFamily, ?User $initiator, string $motif): void
+    {
+        $initiatorName = $initiator ? trim($initiator->prenom . ' ' . $initiator->nom) : 'Système';
+
+        // 1. Membre émancipé
+        $member->notify(new MemberEmancipated(
+            $member->id,
+            trim($member->prenom . ' ' . $member->nom),
+            $oldFamily?->id ?? 0,
+            $oldFamily?->nom ?? '—',
+            $newFamily->id,
+            $newFamily->nom,
+            $initiator?->id ?? 0,
+            $initiatorName,
+            $motif,
+        ));
+
+        // 2. Ancien responsable de famille
+        if ($oldFamily && $oldFamily->responsable_id && $oldFamily->responsable_id !== $member->id) {
+            $oldResponsable = User::find($oldFamily->responsable_id);
+            if ($oldResponsable) {
+                $oldResponsable->notify(new MemberEmancipated(
+                    $member->id,
+                    trim($member->prenom . ' ' . $member->nom),
+                    $oldFamily->id,
+                    $oldFamily->nom,
+                    $newFamily->id,
+                    $newFamily->nom,
+                    $initiator?->id ?? 0,
+                    $initiatorName,
+                    $motif,
+                ));
+            }
+        }
+
+        // 3. Conducteur de la classe
+        if ($member->classe_id) {
+            $conducteur = User::where('classe_id', $member->classe_id)
+                ->where('role', 'conducteur')
+                ->first();
+            if ($conducteur) {
+                $conducteur->notify(new MemberEmancipated(
+                    $member->id,
+                    trim($member->prenom . ' ' . $member->nom),
+                    $oldFamily?->id ?? 0,
+                    $oldFamily?->nom ?? '—',
+                    $newFamily->id,
+                    $newFamily->nom,
+                    $initiator?->id ?? 0,
+                    $initiatorName,
+                    $motif,
+                ));
+            }
+        }
+    }
+
+    /**
+     * Rattachement : membre change de famille vers une famille cible existante.
+     */
+    private function completeMemberAttach(ClassTransferRequest $transfer): void
+    {
+        $memberId = $transfer->membre_id ?? $transfer->getRawOriginal('membre_id');
+        $member = $memberId ? $transfer->user()->with('family')->first() : null;
+        if (!$member && $memberId) {
+            $member = User::with('family')->find($memberId);
+        }
+        if (!$member) {
+            throw new \DomainException("Impossible d'approuver : aucun membre valide n'est rattaché à cette demande (demande incomplète). Vous pouvez la refuser.");
+        }
+        $sourceFamily = $member->family;
+        $targetFamily = $transfer->targetFamily;
+        $initiator = $transfer->createdBy;
+
+        if (!$targetFamily) {
+            throw new \Exception('Famille cible introuvable pour le rattachement');
+        }
+
+        // Détermine la classe : conserve la sienne sauf si changer_classe explicite
+        // (le champ n'existe pas encore, on conserve la classe du membre par défaut)
+        $targetClassId = $member->classe_id;
+
+        $memberUpdates = [
+            'family_id' => $targetFamily->id,
+            'classe_id' => $targetClassId,
+        ];
+
+        // Le membre devient membre_famille (pas responsable)
+        if ($member->is_family_responsible) {
+            $memberUpdates['role'] = 'membre_famille';
+            $memberUpdates['is_family_responsible'] = false;
+        }
+
+        $this->applyUserStatus($memberUpdates, true);
+        $this->updateUserAttributes($member, $memberUpdates);
+
+        // Traçabilité sur les familles
+        $sourceFamily?->update([
+            'transferred_to_family_id' => $targetFamily->id,
+        ]);
+        $targetFamily->update([
+            'transfer_origin_family_id' => $sourceFamily?->id,
+        ]);
+
+        // Notifications
+        $motifType = $transfer->reason ?? 'autre';
+        $autreMotif = null; // TODO: ajouter champ si besoin
+        $this->sendAttachNotifications($member, $sourceFamily, $targetFamily, $initiator, $motifType, $autreMotif);
+    }
+
+    /**
+     * Envoie les notifications pour un rattachement.
+     */
+    private function sendAttachNotifications(User $member, ?Family $oldFamily, Family $newFamily, ?User $initiator, string $motifType, ?string $autreMotif): void
+    {
+        $initiatorName = $initiator ? trim($initiator->prenom . ' ' . $initiator->nom) : 'Système';
+        $newResponsable = $newFamily->responsable;
+
+        // 1. Membre rattaché
+        $member->notify(new MemberAttachedToFamily(
+            $member->id,
+            trim($member->prenom . ' ' . $member->nom),
+            $oldFamily?->id ?? 0,
+            $oldFamily?->nom ?? '—',
+            $newFamily->id,
+            $newFamily->nom,
+            $newResponsable?->id ?? 0,
+            $newResponsable ? trim($newResponsable->prenom . ' ' . $newResponsable->nom) : '—',
+            $initiator?->id ?? 0,
+            $initiatorName,
+            $motifType,
+            $autreMotif,
+        ));
+
+        // 2. Ancien responsable de famille
+        if ($oldFamily && $oldFamily->responsable_id && $oldFamily->responsable_id !== $member->id) {
+            $oldResponsable = User::find($oldFamily->responsable_id);
+            if ($oldResponsable) {
+                $oldResponsable->notify(new MemberAttachedToFamily(
+                    $member->id,
+                    trim($member->prenom . ' ' . $member->nom),
+                    $oldFamily->id,
+                    $oldFamily->nom,
+                    $newFamily->id,
+                    $newFamily->nom,
+                    $newResponsable?->id ?? 0,
+                    $newResponsable ? trim($newResponsable->prenom . ' ' . $newResponsable->nom) : '—',
+                    $initiator?->id ?? 0,
+                    $initiatorName,
+                    $motifType,
+                    $autreMotif,
+                ));
+            }
+        }
+
+        // 3. Nouveau responsable de famille (famille cible)
+        if ($newResponsable && $newResponsable->id !== $member->id) {
+            $newResponsable->notify(new MemberAttachedToFamily(
+                $member->id,
+                trim($member->prenom . ' ' . $member->nom),
+                $oldFamily?->id ?? 0,
+                $oldFamily?->nom ?? '—',
+                $newFamily->id,
+                $newFamily->nom,
+                $newResponsable->id,
+                trim($newResponsable->prenom . ' ' . $newResponsable->nom),
+                $initiator?->id ?? 0,
+                $initiatorName,
+                $motifType,
+                $autreMotif,
+            ));
+        }
+
+        // 4. Conducteur de la classe
+        if ($member->classe_id) {
+            $conducteur = User::where('classe_id', $member->classe_id)
+                ->where('role', 'conducteur')
+                ->first();
+            if ($conducteur) {
+                $conducteur->notify(new MemberAttachedToFamily(
+                    $member->id,
+                    trim($member->prenom . ' ' . $member->nom),
+                    $oldFamily?->id ?? 0,
+                    $oldFamily?->nom ?? '—',
+                    $newFamily->id,
+                    $newFamily->nom,
+                    $newResponsable?->id ?? 0,
+                    $newResponsable ? trim($newResponsable->prenom . ' ' . $newResponsable->nom) : '—',
+                    $initiator?->id ?? 0,
+                    $initiatorName,
+                    $motifType,
+                    $autreMotif,
+                ));
+            }
+        }
     }
 
     public function isTransferLocked(User|Family|null $record): bool
@@ -107,7 +409,14 @@ class TransferWorkflowService
 
     private function completeMemberTransfer(ClassTransferRequest $transfer): void
     {
-        $sourceMember = $transfer->user()->with('family')->firstOrFail();
+        $memberId = $transfer->membre_id ?? $transfer->getRawOriginal('membre_id');
+        $sourceMember = $memberId ? $transfer->user()->with('family')->first() : null;
+        if (!$sourceMember && $memberId) {
+            $sourceMember = User::with('family')->find($memberId);
+        }
+        if (!$sourceMember) {
+            throw new \DomainException("Impossible d'approuver : aucun membre valide n'est rattaché à cette demande (demande incomplète). Vous pouvez la refuser.");
+        }
         $sourceFamily = $sourceMember->family;
 
         if ($this->isExternalTransfer($transfer)) {
@@ -289,6 +598,7 @@ class TransferWorkflowService
             ->with([
                 'family:id,nom,code_famille,classe_id',
                 'sourceClass:id,nom',
+                'targetFamily:id,nom,code_famille,classe_id,responsable_id',
             ])
             ->whereIn('statut', array_merge(self::PENDING_STATUSES, [self::COMPLETED_STATUS]))
             ->orderByDesc('date_validation_accueil')

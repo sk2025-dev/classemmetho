@@ -45,6 +45,7 @@ class ClassTransferRequest extends Model
         'validated_by_accueil_id',
         'refusal_reason',
         'created_by_id',
+        'target_family_id',
     ];
 
     protected $casts = [
@@ -94,6 +95,11 @@ class ClassTransferRequest extends Model
     public function targetClass()
     {
         return $this->belongsTo(Classe::class, 'classe_cible_id');
+    }
+
+    public function targetFamily()
+    {
+        return $this->belongsTo(Family::class, 'target_family_id');
     }
 
     public function validatedBySource()

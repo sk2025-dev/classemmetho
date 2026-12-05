@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { usePage, router } from "@inertiajs/react";
+import { usePage, router, Link } from "@inertiajs/react";
 import {
     ArrowLeft,
     CheckCircle,
@@ -18,6 +18,29 @@ import {
 } from "lucide-react";
 import Select2Single from "../../Components/Select2Single";
 import { withBasePath } from "../../Utils/urlHelper";
+import TransferCreateModal from "../../Components/Transfer/TransferCreateModal";
+import TransferDetailModal from "../../Components/Transfer/TransferDetailModal";
+
+/**
+ * Helper pour convertir toute valeur en texte sûr pour l'affichage JSX
+ * Évite l'erreur "Objects are not valid as a React child"
+ */
+function safeText(val, fallback = "—") {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === "string") return val || fallback;
+  if (typeof val === "number") return String(val);
+  if (typeof val === "object") {
+    if (val.nom && val.prenom) return `${val.prenom} ${val.nom}`;
+    if (val.name) return val.name;
+    if (val.nom) return val.nom;
+    if (val.label) return val.label;
+    if (val.title) return val.title;
+    const firstStr = Object.values(val).find(v => typeof v === "string" && v);
+    if (firstStr) return firstStr;
+    return fallback;
+  }
+  return fallback;
+}
 
 const fontStyle = `
   @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,300&family=DM+Mono:wght@400;500&display=swap');
@@ -410,7 +433,12 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                 gradTo: "#fff",
             };
 
-    const name = t.member?.name || t.family?.name || "—";
+    // Nom: membre → famille → "Non spécifié"
+    const name = t.member?.name
+      || t.member?.nom ? `${t.member.prenom} ${t.member.nom}`
+      : t.family?.name
+      || t.family?.nom
+      || "Non spécifié";
     const initial = isFamily ? null : name.charAt(0).toUpperCase();
 
     return (
@@ -521,6 +549,11 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                             >
                                 {name}
                             </p>
+                            {t.member && t.famille_source && (
+                              <p style={{ fontSize: 12, color: "#64748b", marginBottom: 3 }}>
+                                {safeText(t.famille_source?.nom)}
+                              </p>
+                            )}
                             <div
                                 style={{
                                     display: "flex",
@@ -584,7 +617,7 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                             gap: 8,
                         }}
                     >
-                        {/* Classe source */}
+                        {/* Source */}
                         <div
                             style={{
                                 flex: 1,
@@ -618,7 +651,18 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                                     margin: 0,
                                 }}
                             >
-                                {t.classe_source?.nom || "—"}
+                                {t.member
+                                    ? safeText(
+                                        t.famille_source?.nom,
+                                        t.classe_source?.nom,
+                                        t.member?.classe_nom,
+                                        "Non spécifié"
+                                      )
+                                    : safeText(
+                                        t.classe_source?.nom,
+                                        t.famille_source?.nom,
+                                        "Non spécifié"
+                                      )}
                             </p>
                         </div>
 
@@ -652,7 +696,7 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                             </svg>
                         </div>
 
-                        {/* Classe cible */}
+                        {/* Classe cible / Famille cible */}
                         <div
                             style={{
                                 flex: 1,
@@ -673,7 +717,7 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                                     marginBottom: 2,
                                 }}
                             >
-                                Vers
+                                {t.type === "member_attach" ? "Famille cible" : t.type === "member_emancipation" ? "Nouvelle famille" : "Vers"}
                             </p>
                             <p
                                 style={{
@@ -686,9 +730,20 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                                     margin: 0,
                                 }}
                             >
-                                {t.external_destination ||
-                                    t.classe_cible?.nom ||
-                                    "—"}
+                                {safeText(
+                                  t.external_destination,
+                                  t.type === "member_emancipation"
+                                    ? (t.new_family_name || (t.member?.nom ? `Famille ${t.member.nom.toUpperCase()}` : "Nouvelle famille"))
+                                    : t.type === "member_attach"
+                                    ? safeText(t.famille_cible?.nom, t.target_family?.nom, "Famille cible")
+                                    : safeText(
+                                        t.famille_cible?.nom,
+                                        t.classe_cible?.nom,
+                                        t.famille_source?.classe_nom,
+                                        "Non spécifié"
+                                      ),
+                                  "Non spécifié"
+                                )}
                             </p>
                         </div>
                     </div>
@@ -1053,10 +1108,11 @@ const StepDots = ({ current, total }) => (
 export default function Index({
     transfers = [],
     classes = [],
+    families = [],
     family = {},
     members = [],
 }) {
-    const { flash } = usePage().props;
+    const { flash, errors = {} } = usePage().props;
     const [notification, setNotification] = useState(null);
 
     useEffect(() => {
@@ -1078,20 +1134,57 @@ export default function Index({
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalStep, setModalStep] = useState(1);
     const [formData, setFormData] = useState({
-        type: "member",
+        type: "member_internal",
         member_id: "",
+        user_id: "",
+        family_id: "",
         target_class_id: "",
+        target_family_id: "",
         reason: "",
+        motif_type: "",
+        autre_motif: "",
         destination_city: "",
         destination_church: "",
     });
     const [processing, setProcessing] = useState(false);
-    const isMemberTransferType = ["member", "member_external"].includes(
+    const isNewFamilyType = ["member_emancipation", "member_attach"].includes(formData.type);
+    const isMemberTransferType = ["member_internal", "member_emancipation", "member_attach", "member_external"].includes(
         formData.type,
     );
     const isExternalTransferType = ["member_external", "family_external"].includes(
         formData.type,
     );
+    const isMemberType = formData.type?.startsWith("member") ?? true;
+    const isExternal = formData.type?.includes("external") ?? false;
+
+    // Helper to get selected member ID (supports both member_id and user_id)
+    const selectedMemberId = formData.member_id || formData.user_id || "";
+
+    const canSubmit = isMemberTransferType
+        ? isExternalTransferType
+            ? Boolean(selectedMemberId && formData.destination_city && formData.destination_church)
+            : isNewFamilyType
+                ? Boolean(selectedMemberId &&
+                    (formData.type === "member_attach" ? formData.target_family_id : true) &&
+                    (formData.motif_type === "autre" ? Boolean(formData.autre_motif?.trim()) : true)
+                )
+                : Boolean(selectedMemberId && formData.target_class_id)
+        : isExternalTransferType
+            ? Boolean(formData.family_id && formData.destination_city && formData.destination_church)
+            : Boolean(formData.family_id && formData.target_class_id);
+
+    const stepTwoValid = isMemberTransferType
+        ? isExternalTransferType
+            ? Boolean(selectedMemberId && formData.destination_city && formData.destination_church)
+            : isNewFamilyType
+                ? Boolean(selectedMemberId &&
+                    (formData.type === "member_attach" ? formData.target_family_id : true) &&
+                    (formData.motif_type === "autre" ? Boolean(formData.autre_motif?.trim()) : true)
+                )
+                : Boolean(selectedMemberId && formData.target_class_id)
+        : isExternalTransferType
+            ? Boolean(formData.family_id && formData.destination_city && formData.destination_church)
+            : Boolean(formData.family_id && formData.target_class_id);
 
     const getMemberOptionLabel = (member) =>
         member.transfer_status
@@ -1104,6 +1197,10 @@ export default function Index({
                 return "Transfert d'un membre";
             case "family":
                 return "Transfert d'une famille";
+            case "member_emancipation":
+                return "Émancipation — créer une nouvelle famille";
+            case "member_attach":
+                return "Rattachement — transférer vers une famille existante";
             case "member_external":
                 return "Sortie externe d'un membre";
             case "family_external":
@@ -1113,11 +1210,21 @@ export default function Index({
         }
     };
 
+    const transferTypeOptions = [
+        { value: "member", label: "Transfert d'un membre", description: "Transfert individuel d'un membre vers une autre classe", icon: User, accent: "#f97316", soft: "#fff7ed" },
+        { value: "family", label: "Transfert d'une famille", description: "Transfert groupé de la famille vers une autre classe", icon: UsersRound, accent: "#06b6d4", soft: "#ecfeff" },
+        { value: "member_emancipation", label: "Émancipation — créer une nouvelle famille", description: "Un membre majeur quitte sa famille pour créer la sienne et en devient responsable", icon: UsersRound, accent: "#22c55e", soft: "#f0fdf4" },
+        { value: "member_attach", label: "Rattachement — transférer vers une famille existante", description: "Un membre rejoint une autre famille (ex: mariage, regroupement familial)", icon: User, accent: "#a855f7", soft: "#faf5ff" },
+        { value: "member_external", label: "Sortie externe d'un membre", description: "Archive un membre comme ancien membre vers une autre église après approbation du conducteur de la classe", icon: MapPin, accent: "#8b5cf6", soft: "#f5f3ff" },
+        { value: "family_external", label: "Sortie externe d'une famille", description: "Archive toute la famille hors communauté vers une autre église après approbation du conducteur de la classe", icon: MapPin, accent: "#7c3aed", soft: "#f5f3ff" },
+    ];
+
     const statusOptions = [
-        { value: "SOUMISE", label: "Soumise" },
-        { value: "VALIDEE_SOURCE", label: "Validee Source" },
-        { value: "TERMINEE", label: "Terminee" },
-        { value: "REFUSEE", label: "Refusee" },
+        { value: "EN_ATTENTE_SOURCE", label: "Attente Source" },
+        { value: "EN_ATTENTE_ACCUEIL", label: "Attente Accueil" },
+        { value: "EN_ATTENTE_PASTEUR", label: "Attente Pasteur" },
+        { value: "TERMINEE", label: "Terminée" },
+        { value: "REFUSEE", label: "Refusée" },
     ];
 
     const memberOptions = members.map((member) => ({
@@ -1133,13 +1240,18 @@ export default function Index({
         value: classe.id,
         label: classe.nom,
     }));
+    const familyOptions = families.map((f) => ({
+        value: f.id,
+        label: `${f.nom} ${f.code_famille ? `• ${f.code_famille}` : ''}`,
+        description: f.responsable ? `Responsable : ${f.responsable}` : 'Sans responsable',
+    }));
     const matchesSelectedValue = (left, right) =>
         String(left ?? "") === String(right ?? "");
     const getMemberDisplayName = (member) =>
         [member?.nom, member?.prenom].filter(Boolean).join(" ").trim();
     const selectedMember = isMemberTransferType
         ? members.find((member) =>
-              matchesSelectedValue(member.id, formData.member_id),
+              matchesSelectedValue(member.id, selectedMemberId),
           )
         : null;
     const selectedClass = !isExternalTransferType
@@ -1160,6 +1272,14 @@ export default function Index({
         )?.label ||
         "—";
 
+    const selectedFamily = !isMemberTransferType
+        ? families.find((f) => matchesSelectedValue(f.id, formData.family_id))
+        : null;
+
+    const selectedTargetFamily = families.find((f) =>
+        matchesSelectedValue(f.id, formData.target_family_id),
+    );
+
     const stats = useMemo(
         () => ({
             total: transfers.length,
@@ -1177,10 +1297,16 @@ export default function Index({
     );
 
     const filteredTransfers = transfers.filter((t) => {
+        const searchLower = searchTerm.toLowerCase();
         const matchSearch =
             !searchTerm ||
-            t.member?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            t.family?.name?.toLowerCase().includes(searchTerm.toLowerCase());
+            t.reference?.toLowerCase().includes(searchLower) ||
+            t.member?.name?.toLowerCase().includes(searchLower) ||
+            t.family?.name?.toLowerCase().includes(searchLower) ||
+            t.famille_source?.nom?.toLowerCase().includes(searchLower) ||
+            t.famille_cible?.nom?.toLowerCase().includes(searchLower) ||
+            t.classe_source?.nom?.toLowerCase().includes(searchLower) ||
+            t.classe_cible?.nom?.toLowerCase().includes(searchLower);
         const matchStatus = !statusFilter || t.status === statusFilter;
         return matchSearch && matchStatus;
     });
@@ -1189,10 +1315,15 @@ export default function Index({
         setIsModalOpen(false);
         setModalStep(1);
         setFormData({
-            type: "member",
+            type: "member_internal",
             member_id: "",
+            user_id: "",
+            family_id: "",
             target_class_id: "",
+            target_family_id: "",
             reason: "",
+            motif_type: "",
+            autre_motif: "",
             destination_city: "",
             destination_church: "",
         });
@@ -1201,12 +1332,16 @@ export default function Index({
     const handleNextStep = () => {
         if (modalStep === 1 && !formData.type) return;
         if (modalStep === 2) {
-            if (isMemberTransferType && !formData.member_id) return;
+            if (isMemberTransferType && !selectedMemberId) return;
+            if (formData.type === "member_attach" && !formData.target_family_id) return;
+            if (formData.type === "member_attach" && formData.motif_type === "autre" && !formData.autre_motif) return;
             if (isExternalTransferType) {
                 if (!formData.destination_city || !formData.destination_church)
                     return;
-            } else {
-                if (!formData.target_class_id) return;
+            } else if (formData.type === "member_emancipation") {
+                // target_class_id optionnel pour l'émancipation
+            } else if (!formData.target_class_id) {
+                return;
             }
         }
         setModalStep((s) => s + 1);
@@ -1214,29 +1349,45 @@ export default function Index({
 
     const handleSubmit = () => {
         setProcessing(true);
-        router.post(
+        const payload = {
+            type: isNewFamilyType ? formData.type : (isMemberTransferType ? "member" : "family"),
+            transfer_mode: isExternalTransferType ? "external" : "internal",
+            user_id:
+                isMemberTransferType
+                    ? parseInt(selectedMemberId)
+                    : null,
+            member_id:
+                isMemberTransferType
+                    ? parseInt(selectedMemberId)
+                    : null,
+            family_id:
+                !isMemberTransferType && formData.family_id
+                    ? parseInt(formData.family_id)
+                    : null,
+            target_class_id:
+                (isExternalTransferType || (isNewFamilyType && formData.type === "member_attach"))
+                    ? null
+                    : (formData.target_class_id ? parseInt(formData.target_class_id) : null),
+            target_family_id:
+                formData.type === "member_attach"
+                    ? parseInt(formData.target_family_id)
+                    : null,
+            destination_city:
+                isExternalTransferType
+                    ? formData.destination_city
+                    : null,
+            destination_church:
+                isExternalTransferType
+                    ? formData.destination_church
+                    : null,
+            reason: formData.reason || null,
+            motif_type: formData.motif_type || null,
+            autre_motif: formData.autre_motif || null,
+        };
+
+        return router.post(
             withBasePath("", "/responsable-famille/transferts"),
-            {
-                type: isMemberTransferType ? "member" : "family",
-                transfer_mode: isExternalTransferType ? "external" : "internal",
-                user_id:
-                    isMemberTransferType
-                        ? parseInt(formData.member_id)
-                        : null,
-                target_class_id:
-                    isExternalTransferType
-                        ? null
-                        : parseInt(formData.target_class_id),
-                destination_city:
-                    isExternalTransferType
-                        ? formData.destination_city
-                        : null,
-                destination_church:
-                    isExternalTransferType
-                        ? formData.destination_church
-                        : null,
-                reason: formData.reason || null,
-            },
+            payload,
             {
                 onFinish: () => {
                     setProcessing(false);
@@ -1244,8 +1395,75 @@ export default function Index({
                 },
             },
         );
+
     };
 
+    // Calculer reviewRows pour le récapitulatif (étape 3)
+    const reviewRows = useMemo(() => {
+        const rows = [
+            { label: "Type", value: getTransferTypeLabel(formData.type) },
+            {
+                label: isMemberTransferType ? "Membre" : "Famille source",
+                value: isMemberTransferType
+                    ? (selectedMember ? `${selectedMember.nom} ${selectedMember.prenom}` : "—")
+                    : (selectedFamily ? `${selectedFamily.nom}${selectedFamily.code_famille ? ` • ${selectedFamily.code_famille}` : ""}` : "—"),
+                strong: true,
+            },
+            {
+                label: "Départ",
+                value: family?.nom || "Votre famille",
+            },
+        ];
+
+        if (isExternalTransferType) {
+            rows.push(
+                { label: "Ville de destination", value: formData.destination_city || "—" },
+                { label: "Église de destination", value: formData.destination_church || "—" }
+            );
+        } else if (isNewFamilyType) {
+            if (formData.type === "member_attach") {
+                const targetFamily = families.find(f => String(f.id) === String(formData.target_family_id));
+                rows.push({
+                    label: "Famille cible",
+                    value: targetFamily ? `${targetFamily.nom} ${targetFamily.code_famille ? `• ${targetFamily.code_famille}` : ''}` : "—",
+                });
+            } else {
+                rows.push({
+                    label: "Classe cible",
+                    value: selectedClass?.nom || "Classe actuelle par défaut",
+                });
+            }
+        } else {
+            rows.push({
+                label: "Classe cible",
+                value: selectedClass?.nom || "—",
+            });
+        }
+
+        if (formData.motif_type) {
+            const motifLabels = { mariage: "Mariage", regroupement: "Regroupement familial", autre: "Autre" };
+            rows.push({ label: "Motif de rattachement", value: motifLabels[formData.motif_type] || formData.motif_type });
+            if (formData.motif_type === "autre" && formData.autre_motif) {
+                rows.push({ label: "Précision", value: formData.autre_motif });
+            }
+        }
+
+        if (formData.reason) {
+            rows.push({ label: "Motif", value: formData.reason });
+        }
+
+        return rows;
+    }, [formData, isMemberTransferType, isExternalTransferType, isNewFamilyType, selectedMember, selectedFamily, selectedClass, families, family?.nom]);
+
+    // Pour le composant TransferDetailModal
+    const handleApprove = (id) => {
+        router.post(withBasePath("", `/responsable-famille/transferts/${id}/approve`), {}, { preserveScroll: true });
+    };
+    const handleRefuse = (id, reason) => {
+        router.post(withBasePath("", `/responsable-famille/transferts/${id}/refuse`), { reason }, { preserveScroll: true });
+    };
+
+    // Pour le composant TransferDetailModal
     return (
         <>
             <style>{fontStyle}</style>
@@ -1257,145 +1475,86 @@ export default function Index({
                         "linear-gradient(135deg, #6B46C1 0%, #1E40AF 50%, #B6C01A 100%)",
                 }}
             >
-                {/* Toast */}
-                {notification && (
-                    <div
-                        className="toast-enter"
-                        style={{
-                            position: "fixed",
-                            top: 20,
-                            right: 20,
-                            zIndex: 200,
-                            padding: "12px 20px",
-                            borderRadius: 12,
-                            background:
-                                notification.type === "success"
-                                    ? "#16a34a"
-                                    : "#dc2626",
-                            color: "#fff",
-                            fontWeight: 600,
-                            fontSize: 14,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 10,
-                            boxShadow: "0 8px 30px rgba(0,0,0,0.2)",
-                        }}
-                    >
-                        {notification.type === "success" ? (
-                            <CheckCircle size={16} />
-                        ) : (
-                            <XCircle size={16} />
-                        )}
-                        {notification.message}
-                    </div>
-                )}
-
-                <div
-                    style={{
-                        flex: "1 1 0%",
-                        maxWidth: "100%",
-                        width: "100%",
-                        margin: "0 auto",
-                        padding: "40px 24px",
-                        display: "flex",
-                        flexDirection: "column",
-                    }}
-                >
-                    {/* Header */}
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "flex-start",
-                            marginBottom: 36,
-                        }}
-                    >
+                <div style={{ width: "100%", maxWidth: "none", margin: 0, padding: "28px clamp(12px, 2vw, 24px) 40px" }}>
+                    {/* Toast */}
+                    {notification && (
                         <div
-                            className="card-enter"
+                            className="toast-enter"
                             style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "flex-start",
-                                gap: 14,
-                            }}
-                        >
-                            <button
-                                onClick={() =>
-                                    router.visit(
-                                        withBasePath(
-                                            "",
-                                            "/responsable-famille/dashboard",
-                                        ),
-                                    )
-                                }
-                                style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: 8,
-                                    padding: "9px 14px",
-                                    borderRadius: 999,
-                                    border: "1px solid rgba(255,255,255,0.22)",
-                                    background: "rgba(255,255,255,0.1)",
-                                    color: "#fff",
-                                    fontSize: 13,
-                                    fontWeight: 600,
-                                    cursor: "pointer",
-                                    backdropFilter: "blur(10px)",
-                                }}
-                            >
-                                <ArrowLeft size={15} />
-                                Retour
-                            </button>
-                            <p
-                                style={{
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    color: "rgba(255,255,255,0.55)",
-                                    textTransform: "uppercase",
-                                    letterSpacing: "0.1em",
-                                    marginBottom: 6,
-                                }}
-                            >
-                                Gestion des demandes
-                            </p>
-                            <h1
-                                style={{
-                                    fontSize: 34,
-                                    fontWeight: 700,
-                                    color: "#fff",
-                                    lineHeight: 1.1,
-                                    marginBottom: 6,
-                                }}
-                            >
-                                Transferts de Classe
-                            </h1>
-                            <p
-                                style={{
-                                    fontSize: 14,
-                                    color: "rgba(255,255,255,0.6)",
-                                }}
-                            >
-                                Suivi des demandes · Validation en 3 étapes
-                            </p>
-                        </div>
-                        <button
-                            onClick={() => setIsModalOpen(true)}
-                            className="btn-primary card-enter"
-                            style={{
+                                position: "fixed",
+                                top: 20,
+                                right: 20,
+                                zIndex: 200,
+                                padding: "12px 20px",
+                                borderRadius: 12,
+                                background:
+                                    notification.type === "success"
+                                        ? "#16a34a"
+                                        : "#dc2626",
+                                color: "#fff",
+                                fontWeight: 600,
+                                fontSize: 14,
                                 display: "flex",
                                 alignItems: "center",
-                                gap: 8,
-                                padding: "11px 20px",
-                                fontSize: 14,
-                                border: "none",
-                                cursor: "pointer",
-                                animationDelay: "100ms",
+                                gap: 10,
+                                boxShadow: "0 8px 30px rgba(0,0,0,0.2)",
                             }}
                         >
-                            <Plus size={16} />
-                            Nouvelle Demande
-                        </button>
-                    </div>
+                            {notification.type === "success" ? (
+                                <CheckCircle size={16} />
+                            ) : (
+                                <XCircle size={16} />
+                            )}
+                            {notification.message}
+                        </div>
+                    )}
+
+                    <div style={{ width: "100%", maxWidth: "none", margin: 0, padding: "0" }}>
+                        {/* Header */}
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 24 }}>
+                            <div>
+                                <Link
+                                    href={withBasePath("", "/responsable-famille/dashboard")}
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 8,
+                                        padding: "10px 16px",
+                                        borderRadius: 999,
+                                        color: "#fff",
+                                        fontSize: 14,
+                                        fontWeight: 700,
+                                        textDecoration: "none",
+                                        background: "rgba(255, 255, 255, 0.16)",
+                                        border: "1px solid rgba(255, 255, 255, 0.3)",
+                                        backdropFilter: "blur(8px)",
+                                        marginBottom: 12,
+                                        transition: "transform 0.15s, box-shadow 0.15s, background 0.15s",
+                                    }}
+                                    onMouseOver={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.background = "rgba(255, 255, 255, 0.24)"; }}
+                                    onMouseOut={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.background = "rgba(255, 255, 255, 0.16)"; }}
+                                >
+                                    <ArrowLeft size={16} />
+                                    Retour
+                                </Link>
+                                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".10em", textTransform: "uppercase", color: "rgba(255,255,255,.65)", marginBottom: 8 }}>Gestion des demandes</div>
+                                <div style={{ fontSize: 34, lineHeight: 1.05, fontWeight: 800, color: "#fff", marginBottom: 8 }}>Transferts de Classe</div>
+                                <div style={{ display: "flex", gap: 8, alignItems: "center", color: "rgba(255,255,255,.82)", fontSize: 14 }}>
+                                    <UsersRound size={15} />
+                                    Famille : <strong style={{ color: "#fff" }}>{family?.nom || "-"}</strong>
+                                </div>
+                            </div>
+                            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                                <div className="glass" style={{ borderRadius: 999, padding: "10px 14px", color: "#fff", fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}>
+                                    <Clock size={15} />
+                                    {transfers.length} transfert{transfers.length > 1 ? 's' : ''}
+                                </div>
+                                <button type="button" className="btn-primary" onClick={() => setIsModalOpen(true)} style={{ padding: "11px 20px", fontSize: 14, border: "none", cursor: "pointer" }}>
+                                    <Plus size={16} />
+                                    Nouveau Transfert
+                                </button>
+                            </div>
+                        </div>
 
                     {/* Stats */}
                     <div
@@ -1499,7 +1658,7 @@ export default function Index({
                                         options={statusOptions}
                                         placeholder="Tous les statuts"
                                         variant="orange"
-                                        allowClearOption={false}
+                                        allowClearOption={true}
                                     />
                                 </div>
                             </div>
@@ -1590,834 +1749,55 @@ export default function Index({
                     )}
                 </div>
             </div>
+          </div>
 
-            {/* ── MODAL CRÉATION ── */}
-            {isModalOpen && (
-                <div
-                    className="modal-backdrop"
-                    style={{
-                        position: "fixed",
-                        inset: 0,
-                        zIndex: 50,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        padding: 16,
-                    }}
-                    onClick={resetModal}
-                >
-                    <div
-                        className="modal-box modal-enter"
-                        style={{ width: "100%", maxWidth: 480 }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        {/* Header modal */}
-                        <div
-                            style={{
-                                background:
-                                    "linear-gradient(135deg, #f97316, #ea580c)",
-                                padding: "24px 28px 20px",
-                            }}
-                        >
-                            <p
-                                style={{
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    color: "rgba(255,255,255,0.65)",
-                                    textTransform: "uppercase",
-                                    letterSpacing: "0.1em",
-                                    marginBottom: 4,
-                                }}
-                            >
-                                Étape {modalStep} sur 3
-                            </p>
-                            <h2
-                                style={{
-                                    fontSize: 20,
-                                    fontWeight: 700,
-                                    color: "#fff",
-                                    margin: 0,
-                                }}
-                            >
-                                Nouvelle Demande
-                            </h2>
-                            <StepDots current={modalStep} total={3} />
-                        </div>
-
-                        {/* Body modal */}
-                        <div style={{ padding: "24px 28px", minHeight: 200 }}>
-                            {modalStep === 1 && (
-                                <div>
-                                    <p
-                                        style={{
-                                            fontSize: 13,
-                                            fontWeight: 600,
-                                            color: "#555",
-                                            marginBottom: 16,
-                                        }}
-                                    >
-                                        Qui concerne ce transfert ?
-                                    </p>
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: 10,
-                                        }}
-                                    >
-                                        {[
-                                            {
-                                                value: "member",
-                                                label: "Un Membre",
-                                                icon: User,
-                                                desc: "Transfert individuel d'un membre",
-                                            },
-                                            {
-                                                value: "family",
-                                                label: "Toute la Famille",
-                                                icon: UsersRound,
-                                                desc: "Transfert groupé de la famille",
-                                            },
-                                            {
-                                                value: "member_external",
-                                                label: "Sortie externe d'un membre",
-                                                icon: MapPin,
-                                                desc: "Archive un membre comme ancien membre vers une autre eglise apres approbation du conducteur de la classe",
-                                            },
-                                            {
-                                                value: "family_external",
-                                                label: "Sortie externe d'une famille",
-                                                icon: MapPin,
-                                                desc: "Archive toute la famille hors communaute vers une autre eglise apres approbation du conducteur de la classe",
-                                            },
-                                        ].map((opt) => (
-                                            <div
-                                                key={opt.value}
-                                                className={`step-option ${formData.type === opt.value ? "selected" : ""}`}
-                                                style={{
-                                                    display: "flex",
-                                                    alignItems: "center",
-                                                    gap: 14,
-                                                    padding: "14px 16px",
-                                                }}
-                                                onClick={() =>
-                                                    setFormData((prev) => ({
-                                                        ...prev,
-                                                        type: opt.value,
-                                                        member_id: "",
-                                                        target_class_id: "",
-                                                        destination_city: "",
-                                                        destination_church: "",
-                                                    }))
-                                                }
-                                            >
-                                                <div
-                                                    style={{
-                                                        background:
-                                                            formData.type ===
-                                                            opt.value
-                                                                ? "#fff7ed"
-                                                                : "#f5f5f5",
-                                                        borderRadius: 10,
-                                                        padding: 8,
-                                                    }}
-                                                >
-                                                    <opt.icon
-                                                        style={{
-                                                            width: 18,
-                                                            height: 18,
-                                                            color:
-                                                                formData.type ===
-                                                                opt.value
-                                                                    ? "#f97316"
-                                                                    : "#9ca3af",
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <p
-                                                        style={{
-                                                            fontWeight: 600,
-                                                            fontSize: 14,
-                                                            margin: 0,
-                                                            color: "inherit",
-                                                        }}
-                                                    >
-                                                        {opt.label}
-                                                    </p>
-                                                    <p
-                                                        style={{
-                                                            fontSize: 12,
-                                                            color: "#999",
-                                                            margin: 0,
-                                                        }}
-                                                    >
-                                                        {opt.desc}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                    {formData.type === "member" && (
-                                        <div
-                                            style={{
-                                                display: "flex",
-                                                alignItems: "flex-start",
-                                                gap: 10,
-                                                background: "#eff6ff",
-                                                border: "1px solid #dbeafe",
-                                                borderRadius: 10,
-                                                padding: "12px 14px",
-                                                marginTop: 16,
-                                            }}
-                                        >
-                                            <Info
-                                                style={{
-                                                    width: 15,
-                                                    height: 15,
-                                                    color: "#3b82f6",
-                                                    flexShrink: 0,
-                                                    marginTop: 1,
-                                                }}
-                                            />
-                                            <p
-                                                style={{
-                                                    fontSize: 12,
-                                                    color: "#1e40af",
-                                                    margin: 0,
-                                                    lineHeight: 1.5,
-                                                }}
-                                            >
-                                                Une fois finalisé, le membre
-                                                deviendra responsable de sa
-                                                nouvelle famille.
-                                            </p>
-                                        </div>
-                                    )}
-                                    {formData.type === "member_external" && (
-                                        <div
-                                            style={{
-                                                display: "flex",
-                                                alignItems: "flex-start",
-                                                gap: 10,
-                                                background: "#fff7ed",
-                                                border: "1px solid #fed7aa",
-                                                borderRadius: 10,
-                                                padding: "12px 14px",
-                                                marginTop: 16,
-                                            }}
-                                        >
-                                            <Info
-                                                style={{
-                                                    width: 15,
-                                                    height: 15,
-                                                    color: "#f97316",
-                                                    flexShrink: 0,
-                                                    marginTop: 1,
-                                                }}
-                                            />
-                                            <p
-                                                style={{
-                                                    fontSize: 12,
-                                                    color: "#9a3412",
-                                                    margin: 0,
-                                                    lineHeight: 1.5,
-                                                }}
-                                            >
-                                                Apres approbation du conducteur
-                                                de la classe, ce membre sera
-                                                archive comme ancien membre vers
-                                                l'eglise de destination.
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {modalStep === 2 && (
-                                <div
-                                    style={{
-                                        display: "flex",
-                                        flexDirection: "column",
-                                        gap: 16,
-                                    }}
-                                >
-                                    {isMemberTransferType && (
-                                        <div>
-                                            <label
-                                                style={{
-                                                    display: "block",
-                                                    fontSize: 12,
-                                                    fontWeight: 600,
-                                                    color: "#555",
-                                                    textTransform: "uppercase",
-                                                    letterSpacing: "0.06em",
-                                                    marginBottom: 8,
-                                                }}
-                                            >
-                                                Membre concerne
-                                            </label>
-                                            <Select2Single
-                                                name="member_id"
-                                                value={formData.member_id}
-                                                onChange={(e) =>
-                                                    setFormData((prev) => ({
-                                                        ...prev,
-                                                        member_id:
-                                                            e.target.value,
-                                                    }))
-                                                }
-                                                options={memberOptions}
-                                                placeholder="Selectionner un membre"
-                                                variant="orange"
-                                                allowClearOption={false}
-                                            />
-                                            <div
-                                                style={{
-                                                    marginTop: 8,
-                                                    fontSize: 12,
-                                                    color: "#64748b",
-                                                    lineHeight: 1.5,
-                                                }}
-                                            >
-                                                Les anciens membres et les membres avec un transfert en cours restent visibles, mais ils sont desactives pour eviter une nouvelle action.
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {!isExternalTransferType ? (
-                                        <div>
-                                            <label
-                                                style={{
-                                                    display: "block",
-                                                    fontSize: 12,
-                                                    fontWeight: 600,
-                                                    color: "#555",
-                                                    textTransform: "uppercase",
-                                                    letterSpacing: "0.06em",
-                                                    marginBottom: 8,
-                                                }}
-                                            >
-                                                Classe cible
-                                            </label>
-                                            <Select2Single
-                                                name="target_class_id"
-                                                value={formData.target_class_id}
-                                                onChange={(e) =>
-                                                    setFormData((prev) => ({
-                                                        ...prev,
-                                                        target_class_id:
-                                                            e.target.value,
-                                                    }))
-                                                }
-                                                options={classOptions}
-                                                placeholder="Selectionner une classe..."
-                                                variant="orange"
-                                                allowClearOption={false}
-                                            />
-                                        </div>
-                                    ) : (
-                                        <>
-                                            <div>
-                                                <label
-                                                    style={{
-                                                        display: "block",
-                                                        fontSize: 12,
-                                                        fontWeight: 600,
-                                                        color: "#555",
-                                                        textTransform:
-                                                            "uppercase",
-                                                        letterSpacing: "0.06em",
-                                                        marginBottom: 8,
-                                                    }}
-                                                >
-                                                    Ville de destination
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={
-                                                        formData.destination_city
-                                                    }
-                                                    onChange={(e) =>
-                                                        setFormData((prev) => ({
-                                                            ...prev,
-                                                            destination_city:
-                                                                e.target.value,
-                                                        }))
-                                                    }
-                                                    className="input-field"
-                                                    placeholder="Ex: Abidjan"
-                                                    style={{
-                                                        width: "100%",
-                                                        padding: "10px 14px",
-                                                        fontSize: 13,
-                                                        color: "#111",
-                                                        boxSizing: "border-box",
-                                                    }}
-                                                />
-                                            </div>
-                                            <div>
-                                                <label
-                                                    style={{
-                                                        display: "block",
-                                                        fontSize: 12,
-                                                        fontWeight: 600,
-                                                        color: "#555",
-                                                        textTransform:
-                                                            "uppercase",
-                                                        letterSpacing: "0.06em",
-                                                        marginBottom: 8,
-                                                    }}
-                                                >
-                                                    Nom d'eglise de destination
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={
-                                                        formData.destination_church
-                                                    }
-                                                    onChange={(e) =>
-                                                        setFormData((prev) => ({
-                                                            ...prev,
-                                                            destination_church:
-                                                                e.target.value,
-                                                        }))
-                                                    }
-                                                    className="input-field"
-                                                    placeholder="Ex: Eglise genese"
-                                                    style={{
-                                                        width: "100%",
-                                                        padding: "10px 14px",
-                                                        fontSize: 13,
-                                                        color: "#111",
-                                                        boxSizing: "border-box",
-                                                    }}
-                                                />
-                                            </div>
-                                        </>
-                                    )}
-
-                                    <div>
-                                        <label
-                                            style={{
-                                                display: "block",
-                                                fontSize: 12,
-                                                fontWeight: 600,
-                                                color: "#555",
-                                                textTransform: "uppercase",
-                                                letterSpacing: "0.06em",
-                                                marginBottom: 8,
-                                            }}
-                                        >
-                                            Motif{" "}
-                                            <span
-                                                style={{
-                                                    color: "#bbb",
-                                                    fontWeight: 400,
-                                                    textTransform: "none",
-                                                }}
-                                            >
-                                                (optionnel)
-                                            </span>
-                                        </label>
-                                        <textarea
-                                            value={formData.reason}
-                                            onChange={(e) =>
-                                                setFormData((prev) => ({
-                                                    ...prev,
-                                                    reason: e.target.value,
-                                                }))
-                                            }
-                                            rows={3}
-                                            className="input-field"
-                                            placeholder="Expliquez la raison du transfert…"
-                                            style={{
-                                                width: "100%",
-                                                padding: "10px 14px",
-                                                fontSize: 13,
-                                                color: "#111",
-                                                resize: "none",
-                                                boxSizing: "border-box",
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            {modalStep === 3 && (
-                                <div>
-                                    <p
-                                        style={{
-                                            fontSize: 12,
-                                            fontWeight: 600,
-                                            color: "#555",
-                                            textTransform: "uppercase",
-                                            letterSpacing: "0.06em",
-                                            marginBottom: 14,
-                                        }}
-                                    >
-                                        Récapitulatif
-                                    </p>
-                                    <div
-                                        style={{
-                                            background: "#f9f9f9",
-                                            border: "1px solid #ebebeb",
-                                            borderRadius: 12,
-                                            overflow: "hidden",
-                                        }}
-                                    >
-                                        {[
-                                            {
-                                                key: "Type",
-                                                val: getTransferTypeLabel(
-                                                    formData.type,
-                                                ),
-                                            },
-                                            ...(isMemberTransferType
-                                                ? [
-                                                      {
-                                                          key: "Membre",
-                                                          val: selectedMemberLabel,
-                                                      },
-                                                  ]
-                                                : []),
-                                            ...(isExternalTransferType
-                                                ? [
-                                                      {
-                                                          key: "Ville de destination",
-                                                          val: formData.destination_city || "â€”",
-                                                      },
-                                                      {
-                                                          key: "Nom d'eglise de destination",
-                                                          val: formData.destination_church || "â€”",
-                                                      },
-                                                  ]
-                                                : [
-                                                      {
-                                                          key: "Classe cible",
-                                                          val: selectedClassLabel,
-                                                      },
-                                                  ]),
-                                            ...(formData.reason
-                                                ? [
-                                                      {
-                                                          key: "Motif",
-                                                          val: formData.reason,
-                                                      },
-                                                  ]
-                                                : []),
-                                        ].map((row, i, arr) => (
-                                            <div
-                                                key={i}
-                                                style={{
-                                                    display: "flex",
-                                                    justifyContent:
-                                                        "space-between",
-                                                    alignItems: "flex-start",
-                                                    padding: "11px 16px",
-                                                    borderBottom:
-                                                        i < arr.length - 1
-                                                            ? "1px solid #ebebeb"
-                                                            : "none",
-                                                }}
-                                            >
-                                                <span
-                                                    style={{
-                                                        fontSize: 13,
-                                                        color: "#999",
-                                                    }}
-                                                >
-                                                    {row.key}
-                                                </span>
-                                                <span
-                                                    style={{
-                                                        fontSize: 13,
-                                                        fontWeight: 600,
-                                                        color: "#111",
-                                                        textAlign: "right",
-                                                        maxWidth: "60%",
-                                                    }}
-                                                >
-                                                    {row.val}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                    <p
-                                        style={{
-                                            fontSize: 11,
-                                            color: "#bbb",
-                                            marginTop: 14,
-                                            lineHeight: 1.6,
-                                        }}
-                                    >
-                                        {isExternalTransferType
-                                            ? "Cette sortie externe sera soumise au conducteur de la classe pour confirmation avant archivage."
-                                            : "Votre demande sera validée par le conducteur source, puis par le conducteur d'accueil."}
-                                    </p>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Footer modal */}
-                        <div
-                            style={{
-                                padding: "16px 28px",
-                                borderTop: "1px solid #f0f0f0",
-                                background: "#fafafa",
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                            }}
-                        >
-                            <button
-                                onClick={() =>
-                                    modalStep > 1
-                                        ? setModalStep(modalStep - 1)
-                                        : resetModal()
-                                }
-                                style={{
-                                    fontSize: 13,
-                                    fontWeight: 500,
-                                    color: "#777",
-                                    background: "none",
-                                    border: "none",
-                                    cursor: "pointer",
-                                    padding: "6px 4px",
-                                }}
-                            >
-                                {modalStep > 1 ? "← Retour" : "Annuler"}
-                            </button>
-                            {modalStep < 3 ? (
-                                <button
-                                    onClick={handleNextStep}
-                                    className="btn-primary"
-                                    style={{
-                                        padding: "9px 20px",
-                                        fontSize: 13,
-                                        border: "none",
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    Continuer →
-                                </button>
-                            ) : (
-                                <button
-                                    onClick={handleSubmit}
-                                    disabled={processing}
-                                    className="btn-confirm"
-                                    style={{
-                                        padding: "9px 20px",
-                                        fontSize: 13,
-                                        border: "none",
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    {processing ? "Envoi…" : "✓ Confirmer"}
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+          {/* Toast and Modals are rendered outside the main container */}
+          {/* ── MODAL CRÉATION ── */}
+            <TransferCreateModal
+                open={isModalOpen}
+                onClose={resetModal}
+                step={modalStep}
+                setStep={setModalStep}
+                form={formData}
+                setForm={setFormData}
+                processing={processing}
+                setProcessing={setProcessing}
+                members={members}
+                families={families}
+                classes={classes}
+                userClass={family}
+                onNextStep={handleNextStep}
+                onPreviousStep={() => modalStep > 1 ? setModalStep(s => s - 1) : resetModal()}
+                onSubmit={handleSubmit}
+                canSubmit={canSubmit}
+                stepTwoValid={stepTwoValid}
+                formErrors={Object.values(errors || {})}
+                selectedType={transferTypeOptions.find(o => o.value === formData.type) || transferTypeOptions[0]}
+                selectedMember={selectedMember}
+                selectedFamily={selectedFamily}
+                selectedClass={selectedClass}
+                selectedTargetFamily={families.find(f => String(f.id) === String(formData.target_family_id))}
+                userClassName={family?.nom}
+                isExternal={isExternalTransferType}
+                isNewFamilyType={isNewFamilyType}
+                isMemberType={isMemberTransferType}
+                getTransferTypeLabel={getTransferTypeLabel}
+                reviewRows={reviewRows}
+                onError={(errors) => {
+                    // Errors are now displayed inside the modal via serverErrors state
+                    // Optionally show a toast as well
+                    console.error("Erreur transfert:", errors);
+                }}
+            />
 
             {/* ── MODAL DÉTAILS ── */}
             {selectedTransfer && (
-                <div
-                    className="modal-backdrop"
-                    style={{
-                        position: "fixed",
-                        inset: 0,
-                        zIndex: 50,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        padding: 16,
-                    }}
-                    onClick={() => setSelectedTransfer(null)}
-                >
-                    <div
-                        className="modal-box modal-enter"
-                        style={{ width: "100%", maxWidth: 440 }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div
-                            style={{
-                                padding: "22px 24px 20px",
-                                borderBottom: "1px solid #f0f0f0",
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "flex-start",
-                            }}
-                        >
-                            <div>
-                                <p
-                                    className="mono"
-                                    style={{
-                                        fontSize: 11,
-                                        color: "#bbb",
-                                        letterSpacing: "0.06em",
-                                        marginBottom: 4,
-                                    }}
-                                >
-                                    {selectedTransfer.reference ||
-                                        `TRF-${String(selectedTransfer.id).padStart(4, "0")}`}
-                                </p>
-                                <h2
-                                    style={{
-                                        fontSize: 17,
-                                        fontWeight: 700,
-                                        color: "#111",
-                                        margin: 0,
-                                    }}
-                                >
-                                    {selectedTransfer.member?.name ||
-                                        selectedTransfer.family?.name}
-                                </h2>
-                            </div>
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 10,
-                                }}
-                            >
-                                <StatusBadge status={selectedTransfer.status} />
-                                <button
-                                    onClick={() => setSelectedTransfer(null)}
-                                    style={{
-                                        background: "#f5f5f5",
-                                        border: "none",
-                                        borderRadius: 8,
-                                        padding: 7,
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                    }}
-                                >
-                                    <X
-                                        style={{
-                                            width: 14,
-                                            height: 14,
-                                            color: "#666",
-                                        }}
-                                    />
-                                </button>
-                            </div>
-                        </div>
-
-                        <div
-                            style={{
-                                padding: "20px 24px",
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: 20,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    background: "#f9f9f9",
-                                    border: "1px solid #ebebeb",
-                                    borderRadius: 12,
-                                    padding: "14px 16px",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    gap: 10,
-                                }}
-                            >
-                                {[
-                                    {
-                                        label: "Type",
-                                        value: getTransferTypeLabel(
-                                            selectedTransfer.transfer_mode ===
-                                                "external"
-                                                ? `${selectedTransfer.type}_external`
-                                                : selectedTransfer.type,
-                                        ),
-                                        color: "#555",
-                                    },
-                                    {
-                                        label: "Source",
-                                        value: selectedTransfer.classe_source
-                                            ?.nom,
-                                        color: "#555",
-                                    },
-                                    {
-                                        label: "Destination",
-                                        value:
-                                            selectedTransfer.external_destination ||
-                                            selectedTransfer.classe_cible
-                                                ?.nom ||
-                                            "—",
-                                        color: "#ea580c",
-                                        bold: true,
-                                    },
-                                    ...(selectedTransfer.reason
-                                        ? [
-                                              {
-                                                  label: "Motif",
-                                                  value: selectedTransfer.reason,
-                                                  color: "#777",
-                                                  italic: true,
-                                              },
-                                          ]
-                                        : []),
-                                ].map((row, i) => (
-                                    <div
-                                        key={i}
-                                        style={{
-                                            display: "flex",
-                                            gap: 12,
-                                            alignItems: "flex-start",
-                                        }}
-                                    >
-                                        <span
-                                            style={{
-                                                fontSize: 12,
-                                                color: "#bbb",
-                                                width: 72,
-                                                flexShrink: 0,
-                                                paddingTop: 1,
-                                            }}
-                                        >
-                                            {row.label}
-                                        </span>
-                                        <span
-                                            style={{
-                                                fontSize: 13,
-                                                color: row.color,
-                                                fontWeight: row.bold
-                                                    ? 700
-                                                    : 500,
-                                                fontStyle: row.italic
-                                                    ? "italic"
-                                                    : "normal",
-                                            }}
-                                        >
-                                            {row.value || "—"}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div>
-                                <p
-                                    style={{
-                                        fontSize: 11,
-                                        fontWeight: 600,
-                                        color: "#bbb",
-                                        textTransform: "uppercase",
-                                        letterSpacing: "0.08em",
-                                        marginBottom: 14,
-                                    }}
-                                >
-                                    Progression
-                                </p>
-                                <TransferTimeline transfer={selectedTransfer} />
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <TransferDetailModal
+                    transfer={selectedTransfer}
+                    onApprove={handleApprove}
+                    onRefuse={handleRefuse}
+                    onClose={() => setSelectedTransfer(null)}
+                />
             )}
         </>
     );

@@ -40,8 +40,16 @@ return new class extends Migration
             END
         SQL);
 
-        DB::statement("ALTER TABLE demandes_transfert_classe MODIFY type ENUM('member','family') NOT NULL DEFAULT 'member'");
-        DB::statement("ALTER TABLE demandes_transfert_classe MODIFY classe_cible_id BIGINT UNSIGNED NULL");
+        if (DB::getDriverName() === 'mysql' || DB::getDriverName() === 'mariadb') {
+            DB::statement("ALTER TABLE demandes_transfert_classe MODIFY type ENUM('member','family') NOT NULL DEFAULT 'member'");
+            DB::statement("ALTER TABLE demandes_transfert_classe MODIFY classe_cible_id BIGINT UNSIGNED NULL");
+        } else {
+            // SQLite: pas d'ENUM, utiliser string/varchar
+            Schema::table('demandes_transfert_classe', function (Blueprint $table) {
+                $table->string('type', 50)->default('member')->change();
+                $table->unsignedBigInteger('classe_cible_id')->nullable()->change();
+            });
+        }
 
         $hasCountryColumn = Schema::hasColumn('demandes_transfert_classe', 'pays_destination');
         $hasNoteColumn = Schema::hasColumn('demandes_transfert_classe', 'note_destination');
