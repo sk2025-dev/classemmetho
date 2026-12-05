@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 // Conducteur
 Route::middleware(['auth', 'role:conducteur'])->group(function () {

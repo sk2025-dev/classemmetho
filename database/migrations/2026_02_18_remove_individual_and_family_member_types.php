@@ -26,6 +26,7 @@ return new class extends Migration
                 MODIFY COLUMN type ENUM('famille', 'conducteur') NOT NULL DEFAULT 'famille'
             ");
         }
+        // SQLite: pas d'ENUM, la colonne reste VARCHAR, validation au niveau application
     }
 
     public function down(): void
@@ -37,5 +38,6 @@ return new class extends Migration
                 MODIFY COLUMN type ENUM('membre_famille', 'individuel', 'famille', 'conducteur') NOT NULL DEFAULT 'individuel'
             ");
         }
+        // SQLite: pas d'ENUM, rien à faire
     }
 };

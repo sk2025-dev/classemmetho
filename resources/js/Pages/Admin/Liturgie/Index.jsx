@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { QRCodeCanvas } from "qrcode.react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import useToast from "../../../Hooks/useToast";
 import { getStatusLabel, getBadgeClass, isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
 
 const GLOBAL_STYLES = `
@@ -241,11 +242,13 @@ const ActeDetailsModal = ({ acte }) => {
 function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange, openModal, deleteAct, getDocumentMeta, loading }) {
     const [localPage, setLocalPage] = useState(currentPage);
     const [localItemsPerPage, setLocalItemsPerPage] = useState(itemsPerPage);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => setLocalPage(currentPage), [currentPage]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => setLocalItemsPerPage(itemsPerPage), [itemsPerPage]);
-    const totalPages = Math.max(1, Math.ceil(acts.length / localItemsPerPage));
+    const _totalPages = Math.max(1, Math.ceil(acts.length / localItemsPerPage));
     const paginatedActs = acts.slice((localPage - 1) * localItemsPerPage, localPage * localItemsPerPage);
-    const handlePageChange = (newPage, newPerPage) => { setLocalPage(newPage); if (newPerPage !== localItemsPerPage) setLocalItemsPerPage(newPerPage); onPageChange(newPage, newPerPage); };
+    const _handlePageChange = (newPage, newPerPage) => { setLocalPage(newPage); if (newPerPage !== localItemsPerPage) setLocalItemsPerPage(newPerPage); onPageChange(newPage, newPerPage); };
     if (acts.length === 0) return null;
     if (viewMode === "table") {
         return (
@@ -374,7 +377,8 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
     );
 }
 
-export default function ActesLiturgique({ auth, actesClassiques = [], annoncesFlash = [], demandesPriereFamille = [] }) {
+export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesFlash = [], demandesPriereFamille = [] }) {
+    const { success, error } = useToast();
     const mapActe = (acte) => ({id:acte.id,type:normalizeActeType(acte.type_acte),date:acte.date_souhaitee||acte.created_at,member:acte.membre?`${acte.membre.prenom} ${acte.membre.nom}`:"—",memberPhoto:acte.membre?.profile_photo_url||null,family:acte.family?.nom||acte.classe?.nom||"—",class:acte.classe?.nom||"—",conductor:acte.conducteur?`${acte.conducteur.prenom} ${acte.conducteur.nom}`:"À assigner",pastor:acte.pasteur?`${acte.pasteur.prenom} ${acte.pasteur.nom}`:"À assigner",description:acte.details?.notes||"Sans description",attachment:null,status:acte.statut?.toLowerCase().replace("_"," ")||"pending",reference:acte.reference,role:acte.membre?.role||"",raw:acte,});
     const initialActs = [...actesClassiques.map(mapActe),...annoncesFlash.map(mapActe),...demandesPriereFamille.map(mapActe)];
     const [allActs, setAllActs] = useState(initialActs);
@@ -392,7 +396,7 @@ export default function ActesLiturgique({ auth, actesClassiques = [], annoncesFl
     const [currentPageClassique, setCurrentPageClassique] = useState(1);
     const [currentPageAnnonce, setCurrentPageAnnonce] = useState(1);
     const [currentPagePriere, setCurrentPagePriere] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [itemsPerPage, _setItemsPerPage] = useState(10);
 
     useEffect(() => {
         const mapActe = (acte) => ({
@@ -420,6 +424,7 @@ export default function ActesLiturgique({ auth, actesClassiques = [], annoncesFl
             reference: acte.reference,
             raw: acte,
         });
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setAllActs([...actesClassiques.map(mapActe), ...annoncesFlash.map(mapActe), ...demandesPriereFamille.map(mapActe)]);
     }, [actesClassiques, annoncesFlash, demandesPriereFamille]);
 
@@ -434,31 +439,33 @@ export default function ActesLiturgique({ auth, actesClassiques = [], annoncesFl
         if (statusFilter) { filtered = filtered.filter((a)=>{if(statusFilter==="pending")return isPending(a.status);if(statusFilter==="validated")return isValidated(a.status);if(statusFilter==="rejected")return isRejected(a.status);return true;}); }
         if (pastorFilter) filtered = filtered.filter((a)=>a.pastor===pastorFilter||a.conductor===pastorFilter);
         if (classeFilter) filtered = filtered.filter((a)=>a.class===classeFilter);
+         
         setFilteredActs(filtered); setCurrentPageClassique(1); setCurrentPageAnnonce(1); setCurrentPagePriere(1);
     }, [allActs, searchTerm, typeFilter, statusFilter, pastorFilter, classeFilter]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => applyFilters(), [applyFilters]);
 
     const classiquesFiltres = filteredActs.filter(a=>getCategory(a.raw?.type_acte)==="classique");
     const annoncesFiltres = filteredActs.filter(a=>getCategory(a.raw?.type_acte)==="annonce");
     const priereFiltres = filteredActs.filter(a=>getCategory(a.raw?.type_acte)==="priere");
-    const uniqueTypes = [...new Set(allActs.map((a)=>a.type))].sort();
+    const _uniqueTypes = [...new Set(allActs.map((a)=>a.type))].sort();
     const uniqueClasses = [...new Set(allActs.map((a)=>a.class).filter((c)=>c&&c!=="—"))].sort();
 
-    const refreshActs = useCallback(async()=>{setLoading(true);try{await router.get(withBasePath("","/admin/liturgie"),{},{preserveScroll:true});}catch(e){console.error("Erreur:",e);}finally{setLoading(false);}},[]);
-    const deleteAct = useCallback(async(id)=>{if(!window.confirm("Supprimer cet acte?"))return;try{setLoading(true);await axios.delete(withBasePath("",`/admin/liturgie/${id}`));setAllActs(p=>p.filter(a=>a.id!==id));alert("Acte supprimé");}catch(e){alert("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[]);
-    const updateActStatus = useCallback(async(id,newStatus)=>{try{setLoading(true);await axios.post(withBasePath("",`/admin/liturgie/${id}/transition`),{statut:newStatus,commentaire:""});setAllActs(p=>p.map(a=>a.id===id?{...a,status:newStatus.toLowerCase().replace(/_/g," ")}:a));}catch(e){alert("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[]);
+    const refreshActs = useCallback(async()=>{setLoading(true);try{await router.get(withBasePath("","/admin/liturgie"),{},{preserveScroll:true});}catch(e){console.warn("Erreur:",e);}finally{setLoading(false);}},[]);
+    const deleteAct = useCallback(async(id)=>{if(!window.confirm("Supprimer cet acte?"))return;try{setLoading(true);await axios.delete(withBasePath("",`/admin/liturgie/${id}`));setAllActs(p=>p.filter(a=>a.id!==id));success("Acte supprimé");}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[]);
+    const _updateActStatus = useCallback(async(id,newStatus)=>{try{setLoading(true);await axios.post(withBasePath("",`/admin/liturgie/${id}/transition`),{statut:newStatus,commentaire:""});setAllActs(p=>p.map(a=>a.id===id?{...a,status:newStatus.toLowerCase().replace(/_/g," ")}:a));}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[]);
 
     const openModal = (acte)=>{setSelectedAct(acte);setIsExiting(false);setIsModalOpen(true);};
     const closeModal = ()=>{setIsExiting(true);setTimeout(()=>{setIsExiting(false);setIsModalOpen(false);setSelectedAct(null);},200);};
     const [showRefuseModal, setShowRefuseModal] = useState(false);
     const [refuseComment, setRefuseComment] = useState("");
     const [refuseProcessing, setRefuseProcessing] = useState(false);
-    const openRefuseModal = (acte)=>{setSelectedAct(acte);setRefuseComment("");setShowRefuseModal(true);};
+    const _openRefuseModal = (acte)=>{setSelectedAct(acte);setRefuseComment("");setShowRefuseModal(true);};
     const closeRefuseModal = ()=>{if(refuseProcessing)return;setShowRefuseModal(false);setRefuseComment("");};
-    const handleRefuse = async()=>{if(!selectedAct||!refuseComment.trim())return;try{setRefuseProcessing(true);await axios.post(withBasePath("",`/admin/liturgie/${selectedAct.id}/refuse`),{statut:"REFUSEE_PAR_ADMIN",commentaire:refuseComment.trim()});setShowRefuseModal(false);setRefuseComment("");await refreshActs();}catch(e){alert("Erreur: "+(e.response?.data?.message||e.message));}finally{setRefuseProcessing(false);}};
+    const handleRefuse = async()=>{if(!selectedAct||!refuseComment.trim())return;try{setRefuseProcessing(true);await axios.post(withBasePath("",`/admin/liturgie/${selectedAct.id}/refuse`),{statut:"REFUSEE_PAR_ADMIN",commentaire:refuseComment.trim()});setShowRefuseModal(false);setRefuseComment("");await refreshActs();}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setRefuseProcessing(false);}};
 
-    const exportToExcel = ()=>{if(filteredActs.length===0)return alert("Aucune donnée");const columns=["Type","Membre","Famille","Classe","Conducteur","Pasteur","Date","Description","Pièce","Statut"];const rows=filteredActs.map(a=>[a.type,a.member,a.family,a.class,a.conductor,a.pastor,a.date,a.description,a.attachment,a.status]);const csv=["﻿"+columns.join(";"),...rows.map(r=>r.map(c=>`"${c}"`).join(";"))].join("\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.setAttribute("download",`actes_liturgiques_${new Date().toISOString().slice(0,10)}.csv`);document.body.appendChild(link);link.click();document.body.removeChild(link);};
-    const exportToPDF = ()=>{if(filteredActs.length===0)return alert("Aucune donnée");const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});doc.setFontSize(16);doc.setTextColor(37,99,235);doc.text("Actes Liturgiques",14,16);doc.setFontSize(9);doc.setTextColor(100);doc.text(`Exporté le ${new Date().toLocaleDateString("fr-FR")} — ${filteredActs.length} acte(s)`,14,23);autoTable(doc,{startY:28,head:[["Référence","Type","Membre","Famille","Classe","Conducteur","Pasteur","Date","Statut"]],body:filteredActs.map(a=>[a.reference||"—",a.type||"—",a.member||"—",a.family||"—",a.class||"—",a.conductor||"—",a.pastor||"—",a.date?new Date(a.date).toLocaleDateString("fr-FR"):"—",a.status||"—"]),styles:{fontSize:8,cellPadding:3},headStyles:{fillColor:[37,99,235],textColor:255,fontStyle:"bold"},alternateRowStyles:{fillColor:[240,245,255]},columnStyles:{0:{cellWidth:22},7:{cellWidth:22},8:{cellWidth:24}}});doc.save(`actes_liturgiques_${new Date().toISOString().slice(0,10)}.pdf`);};
+    const exportToExcel = ()=>{if(filteredActs.length===0)return error("Aucune donnée");const columns=["Type","Membre","Famille","Classe","Conducteur","Pasteur","Date","Description","Pièce","Statut"];const rows=filteredActs.map(a=>[a.type,a.member,a.family,a.class,a.conductor,a.pastor,a.date,a.description,a.attachment,a.status]);const csv=["﻿"+columns.join(";"),...rows.map(r=>r.map(c=>`"${c}"`).join(";"))].join("\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.setAttribute("download",`actes_liturgiques_${new Date().toISOString().slice(0,10)}.csv`);document.body.appendChild(link);link.click();document.body.removeChild(link);};
+    const exportToPDF = ()=>{if(filteredActs.length===0)return error("Aucune donnée");const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});doc.setFontSize(16);doc.setTextColor(37,99,235);doc.text("Actes Liturgiques",14,16);doc.setFontSize(9);doc.setTextColor(100);doc.text(`Exporté le ${new Date().toLocaleDateString("fr-FR")} — ${filteredActs.length} acte(s)`,14,23);autoTable(doc,{startY:28,head:[["Référence","Type","Membre","Famille","Classe","Conducteur","Pasteur","Date","Statut"]],body:filteredActs.map(a=>[a.reference||"—",a.type||"—",a.member||"—",a.family||"—",a.class||"—",a.conductor||"—",a.pastor||"—",a.date?new Date(a.date).toLocaleDateString("fr-FR"):"—",a.status||"—"]),styles:{fontSize:8,cellPadding:3},headStyles:{fillColor:[37,99,235],textColor:255,fontStyle:"bold"},alternateRowStyles:{fillColor:[240,245,255]},columnStyles:{0:{cellWidth:22},7:{cellWidth:22},8:{cellWidth:24}}});doc.save(`actes_liturgiques_${new Date().toISOString().slice(0,10)}.pdf`);};
 
     const stats = {total:filteredActs.length,pending:filteredActs.filter(a=>isPending(a.status)).length,validated:filteredActs.filter(a=>isValidated(a.status)).length,rejected:filteredActs.filter(a=>isRejected(a.status)).length};
     const statsTitle = typeFilter ? typeFilter : "Global";

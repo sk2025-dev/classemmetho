@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import useToast from "../../../Hooks/useToast";
 import {
     BarChart3,
     TrendingUp,
@@ -32,6 +33,7 @@ export default function AdminTresorerie({
     const [paiementsPage, setPaiementsPage] = useState(1);
     const PAIEMENTS_PER_PAGE = 10;
     const [donSearch, setDonSearch] = useState("");
+    const { error, success } = useToast();
 
     const emptyStats = {
         cotisationsTotales: 0,
@@ -118,7 +120,7 @@ export default function AdminTresorerie({
         const montantInput = window.prompt("Montant (F CFA) ?", "15000");
         const montant = Number(montantInput || 0);
         if (!Number.isFinite(montant) || montant < 100) {
-            alert("Montant invalide.");
+            error("Montant invalide.");
             return;
         }
 
@@ -131,10 +133,10 @@ export default function AdminTresorerie({
                 statut: "ACTIVE",
                 classe_id: null,
             });
-            alert("Cotisation créée.");
+            success("Cotisation créée.");
             window.location.reload();
         } catch (error) {
-            alert("Échec de création de la cotisation.");
+            error("Échec de création de la cotisation.");
         } finally {
             setIsSubmitting(false);
         }
@@ -151,7 +153,7 @@ export default function AdminTresorerie({
 
         const montant = Number(montantInput);
         if (!Number.isFinite(montant) || montant < 100) {
-            alert("Montant invalide.");
+            error("Montant invalide.");
             return;
         }
 
@@ -162,10 +164,10 @@ export default function AdminTresorerie({
                 { montant },
                 "PUT",
             );
-            alert("Cotisation mise à jour.");
+            success("Cotisation mise à jour.");
             window.location.reload();
         } catch (error) {
-            alert("Échec de mise à jour de la cotisation.");
+            error("Échec de mise à jour de la cotisation.");
         } finally {
             setIsSubmitting(false);
         }

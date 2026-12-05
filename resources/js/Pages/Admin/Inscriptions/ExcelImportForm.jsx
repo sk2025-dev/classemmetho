@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { X, Upload, AlertCircle, CheckCircle, Loader } from "lucide-react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
@@ -52,7 +52,7 @@ export default function CampagneSacrements({ campagnes = [], status = {} }) {
     };
 
     const fermer = (id) => {
-        if (!confirm("Fermer la campagne ? Les nouvelles inscriptions baptême / 1ère communion seront bloquées.")) {
+        if (!window.confirm("Fermer la campagne ? Les nouvelles inscriptions baptême / 1ère communion seront bloquées.")) {
             return;
         }
         setProcessing(true);
