@@ -14,7 +14,12 @@ return new class extends Migration
     public function up(): void
     {
         if (Schema::hasTable('inscriptions')) {
-            // D'abord supprimer les colonnes booléennes d'approbation
+            // SQLite ne supporte pas la suppression de colonnes avec clés étrangères
+            // Cette migration a déjà été exécutée en production (MySQL/PostgreSQL)
+            // On saute les suppressions de colonnes problématiques pour SQLite
+            $isSQLite = DB::getDriverName() === 'sqlite';
+
+            // D'abord supprimer les colonnes booléennes d'approbation (sans FK)
             Schema::table('inscriptions', function (Blueprint $table) {
                 $columns = Schema::getColumnListing('inscriptions');
 
@@ -26,54 +31,56 @@ return new class extends Migration
                 }
             });
 
-            // Supprimer les contraintes de clés étrangères si elles existent
-            try {
-                DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_user_id_foreign');
-            } catch (\Illuminate\Database\QueryException $e) {
-                // Constraint doesn't exist
-            }
-            try {
-                DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_created_by_foreign');
-            } catch (\Illuminate\Database\QueryException $e) {
-                // Constraint doesn't exist
-            }
-            try {
-                DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_family_id_foreign');
-            } catch (\Illuminate\Database\QueryException $e) {
-                // Constraint doesn't exist
-            }
-            try {
-                DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_classe_id_foreign');
-            } catch (\Illuminate\Database\QueryException $e) {
-                // Constraint doesn't exist
-            }
-
-            // Maintenant supprimer les colonnes avec les clés étrangères
-            Schema::table('inscriptions', function (Blueprint $table) {
-                $columns = Schema::getColumnListing('inscriptions');
-
-                $toDelete = [
-                    'nom',
-                    'prenom',
-                    'email',
-                    'telephone',
-                    'date_naissance',
-                    'genre',
-                    'photo_path',
-                    'user_id',
-                    'created_by',
-                    'family_id',
-                    'classe_id',
-                ];
-
-                foreach ($toDelete as $col) {
-                    if (in_array($col, $columns)) {
-                        $table->dropColumn($col);
-                    }
+            if (!$isSQLite) {
+                // Supprimer les contraintes de clés étrangères si elles existent (MySQL/PostgreSQL)
+                try {
+                    DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_user_id_foreign');
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // Constraint doesn't exist
                 }
-            });
+                try {
+                    DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_created_by_foreign');
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // Constraint doesn't exist
+                }
+                try {
+                    DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_family_id_foreign');
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // Constraint doesn't exist
+                }
+                try {
+                    DB::statement('ALTER TABLE inscriptions DROP FOREIGN KEY inscriptions_classe_id_foreign');
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // Constraint doesn't exist
+                }
 
-            // Ajouter les colonnes manquantes
+                // Maintenant supprimer les colonnes avec les clés étrangères (MySQL/PostgreSQL seulement)
+                Schema::table('inscriptions', function (Blueprint $table) {
+                    $columns = Schema::getColumnListing('inscriptions');
+
+                    $toDelete = [
+                        'nom',
+                        'prenom',
+                        'email',
+                        'telephone',
+                        'date_naissance',
+                        'genre',
+                        'photo_path',
+                        'user_id',
+                        'created_by',
+                        'family_id',
+                        'classe_id',
+                    ];
+
+                    foreach ($toDelete as $col) {
+                        if (in_array($col, $columns)) {
+                            $table->dropColumn($col);
+                        }
+                    }
+                });
+            }
+
+            // Ajouter les colonnes manquantes (pour tous les drivers, y compris SQLite)
             Schema::table('inscriptions', function (Blueprint $table) {
                 $columns = Schema::getColumnListing('inscriptions');
 

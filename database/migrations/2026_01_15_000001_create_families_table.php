@@ -15,6 +15,7 @@ return new class extends Migration
 
             // === Informations de la famille ===
             $table->string('nom');
+            $table->string('code_famille', 20)->nullable()->unique();
             $table->text('adresse')->nullable();
             $table->string('quartier')->nullable();
             $table->string('email')->nullable();
@@ -43,8 +44,12 @@ return new class extends Migration
     public function down(): void
     {
         // Désactiver les contraintes d'intégrité avant de supprimer la table
-        DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        }
         Schema::dropIfExists('families');
-        DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        }
     }
 };

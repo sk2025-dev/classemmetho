@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -28,27 +29,33 @@ return new class extends Migration
     {
         Schema::table('presences', function (Blueprint $table) {
             if (Schema::hasColumn('presences', 'special_event_id')) {
-                // Supprimer la FK avant l'index unique (MySQL exige cet ordre)
-                $fks = collect(\DB::select("
-                    SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
-                    WHERE TABLE_SCHEMA = DATABASE()
-                      AND TABLE_NAME = 'presences'
-                      AND COLUMN_NAME = 'special_event_id'
-                      AND REFERENCED_TABLE_NAME IS NOT NULL
-                "))->pluck('CONSTRAINT_NAME');
+                if (DB::getDriverName() === 'mysql') {
+                    // Supprimer la FK avant l'index unique (MySQL exige cet ordre)
+                    $fks = collect(DB::select("
+                        SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+                        WHERE TABLE_SCHEMA = DATABASE()
+                          AND TABLE_NAME = 'presences'
+                          AND COLUMN_NAME = 'special_event_id'
+                          AND REFERENCED_TABLE_NAME IS NOT NULL
+                    "))->pluck('CONSTRAINT_NAME');
 
-                foreach ($fks as $fk) {
-                    \DB::statement("ALTER TABLE presences DROP FOREIGN KEY `{$fk}`");
-                }
+                    foreach ($fks as $fk) {
+                        DB::statement("ALTER TABLE presences DROP FOREIGN KEY `{$fk}`");
+                    }
 
-                if (\DB::select("
-                    SELECT INDEX_NAME FROM information_schema.STATISTICS
-                    WHERE TABLE_SCHEMA = DATABASE()
-                      AND TABLE_NAME = 'presences'
-                      AND INDEX_NAME = 'presences_special_event_member_unique'
-                    LIMIT 1
-                ")) {
+                    if (DB::select("
+                        SELECT INDEX_NAME FROM information_schema.STATISTICS
+                        WHERE TABLE_SCHEMA = DATABASE()
+                          AND TABLE_NAME = 'presences'
+                          AND INDEX_NAME = 'presences_special_event_member_unique'
+                        LIMIT 1
+                    ")) {
+                        $table->dropUnique('presences_special_event_member_unique');
+                    }
+                } else {
+                    // SQLite: utiliser Schema Builder
                     $table->dropUnique('presences_special_event_member_unique');
+                    $table->dropForeign(['special_event_id']);
                 }
 
                 $table->dropColumn('special_event_id');

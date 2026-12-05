@@ -13,18 +13,26 @@ return new class extends Migration
             return;
         }
 
-        $foreignKey = DB::table('information_schema.KEY_COLUMN_USAGE')
-            ->where('TABLE_SCHEMA', DB::getDatabaseName())
-            ->where('TABLE_NAME', 'paiements')
-            ->where('COLUMN_NAME', 'family_id')
-            ->whereNotNull('REFERENCED_TABLE_NAME')
-            ->value('CONSTRAINT_NAME');
+        if (DB::getDriverName() === 'mysql') {
+            $foreignKey = DB::table('information_schema.KEY_COLUMN_USAGE')
+                ->where('TABLE_SCHEMA', DB::getDatabaseName())
+                ->where('TABLE_NAME', 'paiements')
+                ->where('COLUMN_NAME', 'family_id')
+                ->whereNotNull('REFERENCED_TABLE_NAME')
+                ->value('CONSTRAINT_NAME');
 
-        if ($foreignKey) {
-            DB::statement("ALTER TABLE paiements DROP FOREIGN KEY {$foreignKey}");
+            if ($foreignKey) {
+                DB::statement("ALTER TABLE paiements DROP FOREIGN KEY {$foreignKey}");
+            }
+
+            DB::statement('ALTER TABLE paiements MODIFY family_id BIGINT UNSIGNED NULL');
+        } else {
+            // SQLite: utiliser Schema Builder
+            Schema::table('paiements', function (Blueprint $table) {
+                $table->dropForeign(['family_id']);
+                $table->unsignedBigInteger('family_id')->nullable()->change();
+            });
         }
-
-        DB::statement('ALTER TABLE paiements MODIFY family_id BIGINT UNSIGNED NULL');
 
         Schema::table('paiements', function (Blueprint $table) {
             $table->foreign('family_id')->references('id')->on('families')->nullOnDelete();
@@ -37,19 +45,27 @@ return new class extends Migration
             return;
         }
 
-        $foreignKey = DB::table('information_schema.KEY_COLUMN_USAGE')
-            ->where('TABLE_SCHEMA', DB::getDatabaseName())
-            ->where('TABLE_NAME', 'paiements')
-            ->where('COLUMN_NAME', 'family_id')
-            ->whereNotNull('REFERENCED_TABLE_NAME')
-            ->value('CONSTRAINT_NAME');
+        if (DB::getDriverName() === 'mysql') {
+            $foreignKey = DB::table('information_schema.KEY_COLUMN_USAGE')
+                ->where('TABLE_SCHEMA', DB::getDatabaseName())
+                ->where('TABLE_NAME', 'paiements')
+                ->where('COLUMN_NAME', 'family_id')
+                ->whereNotNull('REFERENCED_TABLE_NAME')
+                ->value('CONSTRAINT_NAME');
 
-        if ($foreignKey) {
-            DB::statement("ALTER TABLE paiements DROP FOREIGN KEY {$foreignKey}");
+            if ($foreignKey) {
+                DB::statement("ALTER TABLE paiements DROP FOREIGN KEY {$foreignKey}");
+            }
+
+            // On garde la colonne nullable pour éviter les erreurs si des NULL existent déjà
+            DB::statement('ALTER TABLE paiements MODIFY family_id BIGINT UNSIGNED NULL');
+        } else {
+            // SQLite: utiliser Schema Builder
+            Schema::table('paiements', function (Blueprint $table) {
+                $table->dropForeign(['family_id']);
+                $table->unsignedBigInteger('family_id')->nullable()->change();
+            });
         }
-
-        // On garde la colonne nullable pour éviter les erreurs si des NULL existent déjà
-        DB::statement('ALTER TABLE paiements MODIFY family_id BIGINT UNSIGNED NULL');
 
         Schema::table('paiements', function (Blueprint $table) {
             $table->foreign('family_id')->references('id')->on('families')->nullOnDelete();

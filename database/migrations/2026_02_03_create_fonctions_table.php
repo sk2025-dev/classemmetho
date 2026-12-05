@@ -17,6 +17,7 @@ return new class extends Migration
                 $table->id();
                 $table->string('nom')->unique();
                 $table->text('description')->nullable();
+                $table->boolean('is_forbidden')->default(false);
                 $table->timestamps();
 
                 $table->index('nom');

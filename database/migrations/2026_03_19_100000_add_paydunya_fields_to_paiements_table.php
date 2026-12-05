@@ -105,6 +105,18 @@ return new class extends Migration
 
     private function indexExists(string $table, string $index): bool
     {
+        // SQLite n'a pas information_schema.statistics
+        // On utilise PRAGMA index_list à la place
+        if (DB::getDriverName() === 'sqlite') {
+            $indexes = DB::select("PRAGMA index_list({$table})");
+            foreach ($indexes as $idx) {
+                if ($idx->name === $index) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         return DB::table('information_schema.statistics')
             ->where('table_schema', DB::getDatabaseName())
             ->where('table_name', $table)

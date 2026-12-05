@@ -11,8 +11,8 @@ return new class extends Migration
         Schema::create('notifications', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            $table->string('channel');
-            $table->string('to');
+            $table->string('channel')->nullable();
+            $table->string('to')->nullable();
             $table->string('subject')->nullable();
             $table->text('body')->nullable();
             $table->json('data')->nullable();

@@ -46,8 +46,30 @@ return new class extends Migration
                 ->update($updateData);
         }
 
+        // MySQL nécessite un index simple sur class_id avant de pouvoir supprimer
+        // l'index composite special_events_class_id_date_index qui est utilisé par la FK
+        if (Schema::hasColumn('special_events', 'class_id')) {
+            $indexExists = DB::select("SHOW INDEX FROM special_events WHERE Key_name = 'special_events_class_id_index'");
+            if (empty($indexExists)) {
+                Schema::table('special_events', function (Blueprint $table): void {
+                    $table->index('class_id');
+                });
+            }
+        }
+
         Schema::table('special_events', function (Blueprint $table): void {
+            // Drop indexes that reference 'date' column before dropping the column (SQLite requirement)
             if (Schema::hasColumn('special_events', 'date')) {
+                try {
+                    $table->dropIndex('special_events_class_id_date_index');
+                } catch (\Exception $e) {
+                    // Index might not exist or have different name
+                }
+                try {
+                    $table->dropIndex('special_events_date_is_parish_index');
+                } catch (\Exception $e) {
+                    // Index might not exist or have different name
+                }
                 $table->dropColumn('date');
             }
             if (Schema::hasColumn('special_events', 'time')) {

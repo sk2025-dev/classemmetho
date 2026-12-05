@@ -23,8 +23,13 @@ return new class extends Migration
             }
         });
 
-        // Add weekly periodicity while keeping existing enum values.
-        DB::statement("ALTER TABLE cotisations MODIFY periodicite ENUM('HEBDOMADAIRE','MENSUEL','TRIMESTRIEL','ANNUEL','UNIQUE') NOT NULL DEFAULT 'MENSUEL'");
+        // SQLite ne supporte pas ALTER TABLE ... MODIFY COLUMN ni les ENUM
+        // Cette migration a déjà été exécutée en production (MySQL/PostgreSQL)
+        // On la saute pour SQLite
+        if (DB::getDriverName() !== 'sqlite') {
+            // Add weekly periodicity while keeping existing enum values.
+            DB::statement("ALTER TABLE cotisations MODIFY periodicite ENUM('HEBDOMADAIRE','MENSUEL','TRIMESTRIEL','ANNUEL','UNIQUE') NOT NULL DEFAULT 'MENSUEL'");
+        }
     }
 
     public function down(): void
@@ -43,6 +48,8 @@ return new class extends Migration
             }
         });
 
-        DB::statement("ALTER TABLE cotisations MODIFY periodicite ENUM('MENSUEL','TRIMESTRIEL','ANNUEL','UNIQUE') NOT NULL DEFAULT 'MENSUEL'");
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE cotisations MODIFY periodicite ENUM('MENSUEL','TRIMESTRIEL','ANNUEL','UNIQUE') NOT NULL DEFAULT 'MENSUEL'");
+        }
     }
 };
