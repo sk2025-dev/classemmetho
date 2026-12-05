@@ -63,6 +63,7 @@ class User extends Authenticatable
         'role',
         'is_family_responsible',
         'is_secretariat',
+        'is_president_conducteurs',
 
         // === GESTION DU COMPTE ===
         'must_change_password',
@@ -110,6 +111,7 @@ class User extends Authenticatable
         'must_change_password' => 'boolean',
         'is_family_responsible' => 'boolean',
         'is_secretariat' => 'boolean',
+        'is_president_conducteurs' => 'boolean',
         'is_deceased' => 'boolean',
         'date_naissance' => 'date',
         'deceased_at' => 'date',
@@ -450,5 +452,16 @@ class User extends Authenticatable
     public function specialEvents()
     {
         return $this->hasMany(SpecialEvent::class, 'created_by');
+    }
+
+    /**
+     * Vérifie si l'utilisateur est Président / Bureau des conducteurs.
+     * Double source de vérité sécurisée :
+     * - is_president_conducteurs === true (conducteur désigné président)
+     * - role === 'bureau_conducteur' (rôle exclusif attribué par un admin)
+     */
+    public function isPresidentConducteurs(): bool
+    {
+        return (bool) ($this->is_president_conducteurs ?? false) || $this->role === 'bureau_conducteur';
     }
 }

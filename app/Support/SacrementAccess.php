@@ -33,8 +33,8 @@ final class SacrementAccess
 
     public static function bureau(User $user): bool
     {
-        return $user->role === 'bureau_conducteur' || ($user->role === 'conducteur'
-            && in_array(mb_strtolower(trim((string) $user->fonction()->first()?->nom)), ['président des conducteurs', 'president des conducteurs'], true));
+        // La SEULE source de vérité est le booléen is_president_conducteurs
+        return $user->isPresidentConducteurs();
     }
 
     public static function allowed(User $user): bool

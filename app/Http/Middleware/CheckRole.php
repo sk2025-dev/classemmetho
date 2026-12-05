@@ -52,12 +52,9 @@ class CheckRole
             return $next($request);
         }
 
-        // Le conducteur désigné président des conducteurs accède aussi au module Bureau des Conducteurs.
-        if (in_array('bureau_conducteur', $roles, true) && $userRole === 'conducteur') {
-            $fonctionNom = strtolower(trim((string) ($user->fonction?->nom ?? '')));
-            if ($fonctionNom === 'président des conducteurs' || $fonctionNom === 'president des conducteurs') {
-                return $next($request);
-            }
+        // Le conducteur désigné président des conducteurs (via is_president_conducteurs) accède aussi au module Bureau des Conducteurs.
+        if (in_array('bureau_conducteur', $roles, true) && $user->isPresidentConducteurs()) {
+            return $next($request);
         }
 
         // Le membre/responsable de famille désigné secrétariat accède aussi au module

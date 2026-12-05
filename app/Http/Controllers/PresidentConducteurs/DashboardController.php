@@ -38,7 +38,7 @@ class DashboardController extends Controller
             ActeLiturgique::TYPE_GENERALE,
         ];
 
-        // Tous les actes en attente du Bureau (liturgiques + demandes de prières)
+        // Tous les actes en attente du Bureau (liturgiques + demandes de prières + sacrements)
         $actes = ActeLiturgique::with([
             'membre.family',
             'classe',
@@ -50,6 +50,30 @@ class DashboardController extends Controller
             ->whereNotIn('type_acte', $excludedTypes)
             ->latest()
             ->paginate(10, ['*'], 'actes_page');
+
+        // Listes de sacrements transmises au bureau
+        $listesSacrementsBureau = \App\Models\ListeSacrement::with([
+            'classe', 'campagne', 'dossiers' => fn ($q) => $q->with(['membre', 'classe', 'conducteur'])
+        ])
+            ->where('statut', 'bureau')
+            ->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))
+            ->latest()
+            ->get()
+            ->map(function ($liste) {
+                return [
+                    'id' => $liste->id,
+                    'campagne_id' => $liste->campagne_id,
+                    'campagne_annee' => $liste->campagne?->annee,
+                    'classe_id' => $liste->classe_id,
+                    'classe_nom' => $liste->classe?->nom,
+                    'version' => $liste->version,
+                    'statut' => $liste->statut,
+                    'candidats' => $liste->candidats,
+                    'journal' => $liste->journal,
+                    'created_at' => $liste->created_at?->toISOString(),
+                    'updated_at' => $liste->updated_at?->toISOString(),
+                ];
+            });
 
         // Historique des actes traités par le bureau (paginé)
         $historiqueSearch = trim((string) $request->string('historique_search'));
@@ -117,8 +141,65 @@ class DashboardController extends Controller
             ->where('statut_nouveau', ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR)
             ->count();
 
+        // KPI refusés globaux (bureau + conducteur + pasteur)
+        $refusesCount = ActeLiturgique::whereIn('statut', [
+            ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+            ActeLiturgique::STATUT_REFUSEE_PAR_CONDUCTEUR,
+            ActeLiturgique::STATUT_REFUSEE_PAR_PASTEUR,
+        ])->whereNotIn('type_acte', $excludedTypes)->count();
+
+        // Badge pour les listes transmises au bureau (conducteur + sacrements)
+        $pendingBureauCount = ActeLiturgique::where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR)
+            ->whereNotIn('type_acte', $excludedTypes)
+            ->count()
+            + \App\Models\ListeSacrement::where('statut', 'bureau')
+                ->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))
+                ->count();
+
         $annuaire = $this->annuaireService->getAnnuaireData($request, 'bureau_conducteur');
         $tresorerie = $this->buildTresorerieData();
+
+        // Statistiques détaillées pour le dashboard
+        $statsActes = [
+            'total' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)->count(),
+            'par_type' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)
+                ->selectRaw('type_acte, count(*) as count')
+                ->groupBy('type_acte')
+                ->pluck('count', 'type_acte')
+                ->toArray(),
+            'par_classe' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)
+                ->whereNotNull('classe_id')
+                ->selectRaw('classe_id, count(*) as count')
+                ->groupBy('classe_id')
+                ->with('classe:id,nom')
+                ->get()
+                ->mapWithKeys(fn ($a) => [$a->classe?->nom ?? 'Sans classe' => $a->count])
+                ->toArray(),
+            'taux_acceptation' => $pendingCount > 0 ? round(($validatedCount / ($validatedCount + $refusedCount)) * 100, 1) : 0,
+            'delai_moyen' => ActeLiturgiqueHistorique::where('acteur_id', $user->id)
+                ->whereIn('statut_nouveau', [ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR, ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR])
+                ->get()
+                ->avg(fn ($h) => $h->created_at->diffInHours($h->acte->created_at)) ?? 0,
+        ];
+
+        $baptemesParClasse = \App\Models\ListeSacrement::with('classe:id,nom')
+            ->where('statut', '!=', 'brouillon')
+            ->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))
+            ->get()
+            ->flatMap(function ($liste) {
+                return collect($liste->candidats)->map(function ($c) use ($liste) {
+                    return ['classe' => $liste->classe?->nom, 'type' => $c['type'] ?? 'inconnu'];
+                });
+            })
+            ->groupBy('classe')
+            ->map(function ($items) {
+                return [
+                    'bapteme' => $items->where('type', 'bapteme')->count(),
+                    'premiere_communion' => $items->where('type', 'premiere_communion')->count(),
+                    'bapteme_premiere_communion' => $items->where('type', 'bapteme_premiere_communion')->count(),
+                ];
+            })
+            ->toArray();
 
         $allMembers = User::query()
             ->whereNotIn('role', ['admin'])
@@ -130,12 +211,17 @@ class DashboardController extends Controller
         return Inertia::render('PresidentConducteurs/Dashboard', [
             'allMembers'        => $allMembers,
             'actes'             => $actes,
+            'listesSacrementsBureau' => $listesSacrementsBureau,
             'historique'        => $historique,
             'pendingCount'      => $pendingCount,
             'validatedCount'    => $validatedCount,
             'refusedCount'      => $refusedCount,
+            'refusesCount'      => $refusesCount,
+            'pendingBureauCount' => $pendingBureauCount,
             'classesPresence'   => $this->buildClassesPresence(),
             'classesProgrammes' => $this->buildClassesProgrammes(),
+            'statsActes'        => $statsActes,
+            'baptemesParClasse' => $baptemesParClasse,
 
             // Annuaire (lecture seule, identique à la vue Pasteur)
             'members'       => $annuaire['members'],
@@ -359,7 +445,7 @@ class DashboardController extends Controller
             ->with(['classe:id,nom', 'creator:id,nom,prenom,role'])
             ->whereNotNull('classe_id')
             ->whereHas('creator', function ($query) {
-                $query->where('role', 'conducteur');
+                $query->whereIn('role', ['conducteur', 'bureau_conducteur']);
             })
             ->orderByDesc('created_at')
             ->get()
@@ -478,7 +564,7 @@ class DashboardController extends Controller
 
         $cotisationsActives = Cotisation::query()
             ->where('statut', Cotisation::STATUT_ACTIVE)
-            ->whereHas('creator', fn ($query) => $query->where('role', 'conducteur'))
+            ->whereHas('creator', fn ($query) => $query->whereIn('role', ['conducteur', 'bureau_conducteur']))
             ->count();
 
         $globalTarget = (int) $classRows->sum('cotisations');

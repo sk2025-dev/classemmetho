@@ -117,7 +117,20 @@ class LiturgieController extends Controller
             'historiques.acteur' => fn ($q) => $q->withTrashed(),
         ])
             ->whereIn('type_acte', $types)
-            ->whereNot('statut', ActeLiturgique::STATUT_Soumise);
+            ->whereIn('statut', [
+                ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+                ActeLiturgique::STATUT_VALIDEE,
+                ActeLiturgique::STATUT_PUBLIEE,
+                ActeLiturgique::STATUT_CELEBRE,
+                ActeLiturgique::STATUT_TERMINE,
+                ActeLiturgique::STATUT_ARCHIVEE,
+                ActeLiturgique::STATUT_REFUSEE_PAR_CONDUCTEUR,
+                ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_REFUSEE_PAR_PASTEUR,
+                ActeLiturgique::STATUT_ANNULEE,
+                ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR,
+            ]);
 
         if ($request->filled('filtre_type') || $request->filled('type')) {
             $query->where('type_acte', $request->input('filtre_type', $request->input('type')));
@@ -161,6 +174,7 @@ class LiturgieController extends Controller
             ActeLiturgique::STATUT_CELEBRE => 'Pasteur',
             ActeLiturgique::STATUT_TERMINE => 'Pasteur',
             ActeLiturgique::STATUT_ARCHIVEE => 'Pasteur',
+            ActeLiturgique::STATUT_ANNULEE => 'Pasteur',
         ];
 
         $ficheAccessibleStatuts = [
@@ -193,6 +207,7 @@ class LiturgieController extends Controller
                 ActeLiturgique::TYPE_BAPTEME,
                 ActeLiturgique::TYPE_MARIAGE,
                 ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+                ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION,
             ], true)
                 && in_array($acte->statut, $ficheAccessibleStatuts, true)
             ) {
@@ -200,6 +215,13 @@ class LiturgieController extends Controller
             } elseif (in_array($acte->type_acte, [ActeLiturgique::TYPE_PRIERE, ActeLiturgique::TYPE_GRACE], true)) {
                 $ficheUrl = route('president_conducteurs.liturgie.fiche_priere', $acte->id) . '?preview=1';
             }
+
+            // Récupérer le motif de refus
+            $motifRefus = $acte->motif_refus;
+            $refusePar = $acte->refuse_par;
+
+            // URL vers les sacrements si c'est un dossier de campagne
+            $sacrementsUrl = $acte->campagne_id ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id]) : null;
 
             return [
                 'id'             => $acte->id,
@@ -209,8 +231,10 @@ class LiturgieController extends Controller
                 'statut'         => $acte->statut,
                 'statut_label'   => ActeLiturgique::getStatutOptions()[$acte->statut] ?? $acte->statut,
                 'membre'         => $acte->membre?->name,
+                'famille'        => $acte->membre?->family ? ['nom' => $acte->membre->family->nom] : ($acte->family ? ['nom' => $acte->family->nom] : null),
                 'classe'         => $acte->classe?->nom,
                 'classe_id'      => $acte->classe_id,
+                'conducteur'     => $acte->conducteur ? ['name' => $acte->conducteur->name] : null,
                 'date_souhaitee' => $acte->date_souhaitee,
                 'created_at'     => optional($acte->created_at)->toISOString(),
                 'chronologie'    => $chronologie,
@@ -218,6 +242,12 @@ class LiturgieController extends Controller
                 'conducteur_nom' => $acte->conducteur?->name,
                 'bureau_conducteur_nom' => $acte->bureauConducteur?->name,
                 'pasteur_nom'    => $acte->pasteur?->name,
+                'motif_refus'    => $motifRefus,
+                'refuse_par'     => $refusePar,
+                'campagne_id'    => $acte->campagne_id,
+                'sacrements_url' => $sacrementsUrl,
+                'suivi_sacrement'=> $acte->suivi_sacrement,
+                'details'        => $acte->details,
             ];
         });
 
@@ -325,12 +355,10 @@ class LiturgieController extends Controller
             ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
             ->findOrFail($id);
 
-        // Utiliser le service centralisé pour l'autorisation
-        if (in_array(strtolower((string) $acte->type_acte), ['naissance', 'deces'], true)) {
-            $this->service->authorizeFicheDownload($user, $acte);
-        } else {
-            $this->service->authorizeCertificateDownload($user, $acte);
-        }
+        // Utiliser le service centralisé pour l'autorisation : TOUS les types utilisent authorizeFicheDownload
+        // car cet endpoint retourne la "fiche conducteur" (fiche reçue du conducteur), pas le certificat final.
+        // Le certificat final (après célébration) utilise authorizeCertificateDownload via un autre endpoint.
+        $this->service->authorizeFicheDownload($user, $acte);
 
         $logoDataUri  = $this->buildImageDataUri(public_path('images/logo.png'));
         $methoDataUri = $this->buildImageDataUri(public_path('images/metho.jpg'));

@@ -186,7 +186,7 @@ export default function TabTresorerie({
             </div>
 
             <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-                <div className="flex border-b border-gray-200">
+                <div className="flex border-b border-gray-200 overflow-x-auto">
                     {[
                         { id: "fimeco", label: "FIMECO" },
                         { id: "cotisations", label: "Cotisations" },
@@ -195,7 +195,7 @@ export default function TabTresorerie({
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`flex-1 px-6 py-4 font-semibold transition-colors border-b-2 ${
+                            className={`flex-shrink-0 px-6 py-4 font-semibold transition-colors border-b-2 ${
                                 activeTab === tab.id
                                     ? "border-blue-600 text-blue-600 bg-blue-50"
                                     : "border-transparent text-gray-600 hover:text-gray-900"
@@ -722,8 +722,14 @@ export default function TabTresorerie({
             )}
 
             {selectedCotisationModal && (
-                <div className="fixed inset-0 bg-black/45 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5">
+                <div
+                    className="fixed inset-0 bg-black/45 flex items-center justify-center z-50 p-4"
+                    onClick={() => setSelectedCotisationModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-xl shadow-xl w-full max-w-md p-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
                         <div className="flex items-start justify-between gap-3 mb-4">
                             <div>
                                 <p className="text-xs text-gray-500 mb-1">

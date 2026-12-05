@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
 import {
-    FileText, Loader2, Eye, Search,
+    FileText, Loader2, Eye, Search, ChevronLeft, ChevronRight,
 } from "lucide-react";
 
 const HISTORIQUE_URL = withBasePath("", "/president-conducteurs/liturgie/historique");
@@ -35,10 +35,10 @@ const STATUT_OPTIONS = [
 ];
 
 function statutBadgeClass(statut) {
-    if (statut.startsWith("REFUSEE")) return "bg-red-50 text-red-600";
-    if (["PUBLIEE", "VALIDEE", "CELEBRE", "TERMINE"].includes(statut)) return "bg-green-50 text-green-700";
-    if (statut === "ARCHIVEE") return "bg-gray-100 text-gray-500";
-    return "bg-amber-50 text-amber-700";
+    if (statut.startsWith("REFUSEE") || statut === "ANNULEE") return "bg-red-50 text-red-700 border-red-200";
+    if (["PUBLIEE", "VALIDEE", "CELEBRE", "TERMINE"].includes(statut)) return "bg-green-50 text-green-700 border-green-200";
+    if (statut === "ARCHIVEE") return "bg-gray-100 text-gray-500 border-gray-200";
+    return "bg-amber-50 text-amber-700 border-amber-200";
 }
 
 function prettyDate(val) {
@@ -51,23 +51,23 @@ function prettyDate(val) {
 function Pagination({ paginator, onPage }) {
     if (!paginator?.last_page || paginator.last_page <= 1) return null;
     return (
-        <div className="flex items-center justify-center gap-3 mt-4">
+        <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
             <button
                 disabled={!paginator.prev_page_url}
                 onClick={() => onPage(paginator.current_page - 1)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-                ← Précédent
+                <ChevronLeft size={14} /> Précédent
             </button>
-            <span className="text-xs text-gray-500 font-medium">
+            <span className="text-xs text-gray-500 font-medium flex items-center">
                 Page {paginator.current_page} / {paginator.last_page}
             </span>
             <button
                 disabled={!paginator.next_page_url}
                 onClick={() => onPage(paginator.current_page + 1)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-                Suivant →
+                Suivant <ChevronRight size={14} />
             </button>
         </div>
     );
@@ -163,7 +163,7 @@ function StatusStepper({ acte }) {
                 <React.Fragment key={idx}>
                     <StepDot step={step} />
                     {idx < steps.length - 1 && (
-                        <div className="mt-3 text-gray-300 px-1 shrink-0">→</div>
+                        <div className={`mt-3 px-1 shrink-0 ${steps[idx + 1].refused ? "text-red-300" : "text-gray-300"}`}>→</div>
                     )}
                 </React.Fragment>
             ))}
@@ -219,7 +219,7 @@ export default function TabHistoriqueActes() {
     return (
         <div className="space-y-4">
             <div className="bg-white rounded-xl shadow-sm border p-3 flex flex-wrap items-end gap-3">
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
                     <label className="text-xs font-semibold text-gray-500">Recherche</label>
                     <div className="relative">
                         <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -228,17 +228,17 @@ export default function TabHistoriqueActes() {
                             value={searchInput}
                             onChange={(e) => setSearchInput(e.target.value)}
                             placeholder="Nom du membre, référence..."
-                            className="border rounded-md pl-7 pr-2 py-1 text-xs text-gray-700 w-56"
+                            className="border rounded-md pl-7 pr-2 py-1 text-xs text-gray-700 w-full sm:w-56"
                         />
                     </div>
                 </div>
 
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1 min-w-[150px]">
                     <label className="text-xs font-semibold text-gray-500">Type d'acte</label>
                     <DashboardFilter
                         value={type}
                         onChange={(e) => { setType(e.target.value); setPage(1); }}
-                        className="border rounded-md px-2 py-1 text-xs text-gray-700"
+                        className="border rounded-md px-2 py-1 text-xs text-gray-700 w-full"
                     >
                         {TYPE_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>{o.label}</option>
@@ -246,12 +246,12 @@ export default function TabHistoriqueActes() {
                     </DashboardFilter>
                 </div>
 
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1 min-w-[150px]">
                     <label className="text-xs font-semibold text-gray-500">Statut</label>
                     <DashboardFilter
                         value={statut}
                         onChange={(e) => { setStatut(e.target.value); setPage(1); }}
-                        className="border rounded-md px-2 py-1 text-xs text-gray-700"
+                        className="border rounded-md px-2 py-1 text-xs text-gray-700 w-full"
                     >
                         {STATUT_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>{o.label}</option>
@@ -259,8 +259,14 @@ export default function TabHistoriqueActes() {
                     </DashboardFilter>
                 </div>
 
-                <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">Classe<DashboardFilter value={classeId} onChange={e => { setClasseId(e.target.value); setPage(1); }}><option value="">Toutes les classes</option>{(actes?.classes || []).map(classe => <option key={classe.id} value={classe.id}>{classe.nom}</option>)}</DashboardFilter></label>
-                <button type="button" className="rounded-lg border px-3 py-2 text-sm text-slate-700" onClick={() => { setType(""); setStatut(""); setClasseId(""); setSearchInput(""); setSearch(""); setPage(1); }}>Réinitialiser</button>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500 min-w-[150px]">
+                    Classe
+                    <DashboardFilter value={classeId} onChange={e => { setClasseId(e.target.value); setPage(1); }} className="w-full">
+                        <option value="">Toutes les classes</option>
+                        {(actes?.classes || []).map(classe => <option key={classe.id} value={classe.id}>{classe.nom}</option>)}
+                    </DashboardFilter>
+                </label>
+                <button type="button" className="rounded-lg border px-3 py-2 text-sm text-slate-700 whitespace-nowrap" onClick={() => { setType(""); setStatut(""); setClasseId(""); setSearchInput(""); setSearch(""); setPage(1); }}>Réinitialiser</button>
                 {loading && (
                     <div className="flex items-center gap-1 text-xs text-gray-400">
                         <Loader2 size={14} className="animate-spin" /> Chargement...
@@ -284,29 +290,59 @@ export default function TabHistoriqueActes() {
                         {items.map((acte) => (
                             <div key={acte.id} className="border rounded-lg overflow-hidden">
                                 <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="font-semibold text-gray-900 text-sm">{acte.membre || "—"}</span>
-                                        <span className="text-xs text-gray-400">{acte.reference}</span>
-                                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                        <span className="font-semibold text-gray-900 text-sm truncate">{acte.membre || "—"}</span>
+                                        <span className="text-xs text-gray-400 font-mono">{acte.reference}</span>
+                                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 whitespace-nowrap">
                                             {acte.type_label}
                                         </span>
                                         {acte.classe && (
-                                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 whitespace-nowrap">
                                                 {acte.classe}
                                             </span>
                                         )}
+                                        {acte.famille && (
+                                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 whitespace-nowrap">
+                                                {acte.famille}
+                                            </span>
+                                        )}
+                                        {acte.conducteur && (
+                                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 whitespace-nowrap">
+                                                Cond: {acte.conducteur}
+                                            </span>
+                                        )}
                                     </div>
-                                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${statutBadgeClass(acte.statut)}`}>
+                                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${statutBadgeClass(acte.statut)} whitespace-nowrap`}>
                                         {acte.statut_label}
                                     </span>
                                 </div>
 
-                                <div className="border-t px-3 py-3 bg-gray-50">
+                                {/* Détails complets */}
+                                <div className="border-t px-3 py-3 bg-gray-50 space-y-2 text-xs">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                        <div>
+                                            <span className="text-gray-400">Famille:</span>
+                                            <span className="font-medium text-gray-900 ml-1">{acte.famille || "—"}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-400">Conducteur:</span>
+                                            <span className="font-medium text-gray-900 ml-1">{acte.conducteur || "—"}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-400">Motif refus:</span>
+                                            <span className="font-medium text-red-600 ml-1 whitespace-pre-wrap">{acte.motif_refus || "—"}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-400">Dates:</span>
+                                            <span className="font-medium text-gray-900 ml-1">{acte.created_at ? new Date(acte.created_at).toLocaleDateString('fr-FR') : "—"}</span>
+                                        </div>
+                                    </div>
+
                                     <StatusStepper acte={acte} />
                                 </div>
 
-                                {acte.fiche_url && (
-                                    <div className="border-t px-3 py-3">
+                                <div className="border-t px-3 py-3 flex flex-wrap gap-2">
+                                    {acte.fiche_url && (
                                         <a
                                             href={acte.fiche_url}
                                             target="_blank"
@@ -316,8 +352,19 @@ export default function TabHistoriqueActes() {
                                             <Eye size={14} />
                                             Voir la fiche PDF
                                         </a>
-                                    </div>
-                                )}
+                                    )}
+                                    {acte.dossier_url && (
+                                        <a
+                                            href={acte.dossier_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-700 text-white text-xs font-semibold hover:bg-purple-800 transition-colors"
+                                        >
+                                            <FileText size={14} />
+                                            Voir le dossier
+                                        </a>
+                                    )}
+                                </div>
                             </div>
                         ))}
                     </div>

@@ -7,10 +7,13 @@ import {
 } from "../../Liturgie/forms/programmeObseques";
 import { withBasePath } from "../../../Utils/urlHelper";
 import TabHistoriqueActes from "./TabHistoriqueActes";
+import useToast from "../../../Hooks/useToast";
+import ToastContainer from "../../../Components/ToastContainer";
 import {
     CheckCircle, XCircle, Clock, FileText,
     ChevronDown, ChevronUp, AlertCircle, Send, RotateCcw,
     User, BookOpen, Calendar, Hash, Bell, RefreshCw, Search,
+    Eye, Download, AlertTriangle,
 } from "lucide-react";
 
 /* ─── Helpers ────────────────────────────────────────── */
@@ -78,13 +81,17 @@ function Pagination({ paginator, onPage }) {
 }
 
 /* ─── ActeCard ────────────────────────────────────────── */
-function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggleSelect }) {
+function ActeCard({ acte, onValidate, onRefuse, onReturn, onViewDetails, isProcessing, selected, onToggleSelect }) {
+    const { error } = useToast();
     const [expanded, setExpanded] = useState(false);
     const [motifRefus, setMotifRefus] = useState("");
     const [showRefuseForm, setShowRefuseForm] = useState(false);
     const [commentaireValidation, setCommentaireValidation] = useState("");
     const [showValidateForm, setShowValidateForm] = useState(false);
+    const [showReturnForm, setShowReturnForm] = useState(false);
+    const [motifReturn, setMotifReturn] = useState("");
     const [programmeBusy, setProgrammeBusy] = useState(false);
+    const [showDetailModal, setShowDetailModal] = useState(false);
 
     const toggleProgrammeCloture = async () => {
         const clos =
@@ -100,7 +107,7 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
             );
             router.reload({ only: ["actes"] });
         } catch (e) {
-            alert(
+            error(
                 e?.response?.data?.message ||
                     "Échec de l'opération sur le programme d'obsèques.",
             );
@@ -116,6 +123,9 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
         ? `${acte.conducteur.prenom || ""} ${acte.conducteur.nom || ""}`.trim()
         : "—";
 
+    // Check if acte is at Bureau des Conducteurs level
+    const isAtBureau = acte.statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR";
+
     const handleValidate = () => {
         onValidate(acte.id, commentaireValidation);
         setShowValidateForm(false);
@@ -129,7 +139,15 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
         setMotifRefus("");
     };
 
+    const handleReturn = () => {
+        if (!motifReturn.trim()) return;
+        onReturn(acte.id, motifReturn);
+        setShowReturnForm(false);
+        setMotifReturn("");
+    };
+
     return (
+        <>
         <div
             className={`bg-white rounded-xl shadow-sm border overflow-hidden transition-shadow hover:shadow-md ${selected ? "ring-2 ring-purple-400" : ""}`}
             style={{ borderColor: selected ? "#a78bfa" : col.border }}
@@ -279,42 +297,86 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
                 {isSacrement(acte) ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-3">
                     <p className="text-sm text-emerald-900">Cette inscription se valide avec la liste de sa classe, après contrôle du conducteur.</p>
                     <Link href={withBasePath('', `/sacrements${acte.campagne_id ? `?campagne_id=${acte.campagne_id}` : ''}#listes-transmises`)} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Examiner et valider la liste → Pasteur</Link>
-                </div> : !showRefuseForm && !showValidateForm ? (
+                </div> : !showRefuseForm && !showValidateForm && !showReturnForm ? (
                     <div className="flex items-center gap-2 flex-wrap">
-                        <a
-                            href={withBasePath(
-                                "",
-                                ["grace", "priere"].includes(type)
-                                    ? `/president-conducteurs/liturgie/${acte.id}/fiche-priere?preview=1`
-                                    : `/president-conducteurs/liturgie/${acte.id}/fiche-conducteur?preview=1`,
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                        {/* Voir détails complets */}
+                        <button
+                            onClick={() => setShowDetailModal(true)}
                             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-gray-300 text-gray-700 bg-white rounded-lg hover:bg-gray-50 transition-colors"
                         >
-                            <FileText size={13} />{" "}
-                            {["grace", "priere"].includes(type)
-                                ? "Fiche prière"
-                                : "Fiche conducteur"}
-                        </a>
+                            <Eye size={13} /> Voir détails complets
+                        </button>
 
-                        <div className="flex items-center gap-2 ml-auto">
-                            <button
-                                onClick={() => setShowRefuseForm(true)}
-                                disabled={isProcessing}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50"
-                            >
-                                <XCircle size={14} /> Refuser
-                            </button>
-                            <button
-                                onClick={() => setShowValidateForm(true)}
-                                disabled={isProcessing}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-purple-700 text-white rounded-lg hover:bg-purple-800 transition-colors disabled:opacity-50 shadow-sm"
-                            >
-                                <Send size={14} />
-                                {isProcessing ? "Traitement..." : "Valider → Pasteur"}
-                            </button>
-                        </div>
+                        {isAtBureau && (
+                            <>
+                                {/* Valider et transmettre au Pasteur */}
+                                <button
+                                    onClick={() => setShowValidateForm(true)}
+                                    disabled={isProcessing}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-purple-700 text-white rounded-lg hover:bg-purple-800 transition-colors disabled:opacity-50 shadow-sm"
+                                >
+                                    <Send size={14} />
+                                    {isProcessing ? "Traitement..." : "Valider → Pasteur"}
+                                </button>
+
+                                {/* Refuser (avec motif) */}
+                                <button
+                                    onClick={() => setShowRefuseForm(true)}
+                                    disabled={isProcessing}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50"
+                                >
+                                    <XCircle size={14} /> Refuser
+                                </button>
+
+                                {/* Retourner au conducteur */}
+                                <button
+                                    onClick={() => setShowReturnForm(true)}
+                                    disabled={isProcessing}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors disabled:opacity-50"
+                                >
+                                    <RotateCcw size={14} /> Retourner
+                                </button>
+                            </>
+                        )}
+
+                        {!isAtBureau && (
+                            <>
+                                <a
+                                    href={withBasePath(
+                                        "",
+                                        ["grace", "priere"].includes(type)
+                                            ? `/president-conducteurs/liturgie/${acte.id}/fiche-priere?preview=1`
+                                            : `/president-conducteurs/liturgie/${acte.id}/fiche-conducteur?preview=1`,
+                                    )}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-gray-300 text-gray-700 bg-white rounded-lg hover:bg-gray-50 transition-colors"
+                                >
+                                    <FileText size={13} />{" "}
+                                    {["grace", "priere"].includes(type)
+                                        ? "Fiche prière"
+                                        : "Fiche conducteur"}
+                                </a>
+
+                                <div className="flex items-center gap-2 ml-auto">
+                                    <button
+                                        onClick={() => setShowRefuseForm(true)}
+                                        disabled={isProcessing}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50"
+                                    >
+                                        <XCircle size={14} /> Refuser
+                                    </button>
+                                    <button
+                                        onClick={() => setShowValidateForm(true)}
+                                        disabled={isProcessing}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-purple-700 text-white rounded-lg hover:bg-purple-800 transition-colors disabled:opacity-50 shadow-sm"
+                                    >
+                                        <Send size={14} />
+                                        {isProcessing ? "Traitement..." : "Valider → Pasteur"}
+                                    </button>
+                                </div>
+                            </>
+                        )}
                     </div>
                 ) : showValidateForm ? (
                     <div className="space-y-2">
@@ -346,7 +408,7 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
                             </button>
                         </div>
                     </div>
-                ) : (
+                ) : showRefuseForm ? (
                     <div className="space-y-2">
                         <label className="block text-xs font-semibold text-red-700">
                             Motif du refus <span className="text-red-500">*</span>
@@ -374,9 +436,183 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
                             </button>
                         </div>
                     </div>
+                ) : (
+                    <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-amber-700">
+                            Motif du retour <span className="text-amber-500">*</span>
+                        </label>
+                        <textarea
+                            value={motifReturn}
+                            onChange={(e) => setMotifReturn(e.target.value)}
+                            rows={3}
+                            placeholder="Expliquer le motif du retour au conducteur..."
+                            className="w-full text-sm border border-amber-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-amber-300 resize-none"
+                        />
+                        <div className="flex items-center gap-2 justify-end">
+                            <button
+                                onClick={() => { setShowReturnForm(false); setMotifReturn(""); }}
+                                className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                onClick={handleReturn}
+                                disabled={isProcessing || !motifReturn.trim()}
+                                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50"
+                            >
+                                <RotateCcw size={13} /> Confirmer le retour
+                            </button>
+                        </div>
+                    </div>
                 )}
             </div>
         </div>
+        {showDetailModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => setShowDetailModal(false)}>
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-between p-4 border-b border-gray-200 sticky top-0 bg-white z-10 rounded-t-2xl">
+                            <div>
+                                <h3 className="text-lg font-bold text-gray-900">Détails complets de l'acte</h3>
+                                <p className="text-sm text-gray-500">{TYPE_LABELS[type] || type} — {membre ? `${membre.prenom} ${membre.nom}` : "—"}</p>
+                            </div>
+                            <button onClick={() => setShowDetailModal(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none p-1">×</button>
+                        </div>
+                        <div className="p-4 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Candidat</label>
+                                    <p className="font-medium text-gray-900">{membre ? `${membre.prenom} ${membre.nom}` : "—"}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Famille</label>
+                                    <p className="font-medium text-gray-900">{acte.family?.nom || acte.famille?.nom || "—"}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Classe</label>
+                                    <p className="font-medium text-gray-900">{acte.classe?.nom || "—"}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Conducteur</label>
+                                    <p className="font-medium text-gray-900">{conducteurName}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Type d'acte</label>
+                                    <p className="font-medium text-gray-900">{TYPE_LABELS[type] || type}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Référence</label>
+                                    <p className="font-medium text-gray-900 font-mono text-sm">{acte.reference || `ACTE-${acte.id}`}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Date souhaitée</label>
+                                    <p className="font-medium text-gray-900">{prettyDate(acte.date_souhaitee)}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Statut</label>
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ background: col.bg, color: col.text, border: `1px solid ${col.border}` }}>
+                                        {acte.statut}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {acte.details && Object.keys(acte.details).length > 0 && (
+                                <div className="border-t border-gray-200 pt-4">
+                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><FileText size={16} /> Informations renseignées</h4>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {Object.entries(acte.details)
+                                            .filter(([k]) => ![
+                                                "fiche_conducteur_envoye",
+                                                "fiche_pasteur_envoyee",
+                                                "programme_evenements",
+                                                "programme_clos_par_id",
+                                            ].includes(k))
+                                            .map(([k, v]) => (
+                                                <div key={k} className="bg-gray-50 rounded-lg p-3">
+                                                    <label className="text-xs font-medium text-gray-500 capitalize">{k.replace(/_/g, " ")}</label>
+                                                    <p className="text-sm font-medium text-gray-900 break-words mt-1">{typeof v === "object" ? JSON.stringify(v) : String(v || "—")}</p>
+                                                </div>
+                                            ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {type === "bapteme" || type === "premiere_communion" || type === "bapteme_premiere_communion" ? (
+                                <div className="border-t border-gray-200 pt-4">
+                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><AlertTriangle size={16} className="text-amber-600" /> Parents / Parrain / Marraine</h4>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        {['parents', 'parrain', 'marraine'].map(field => (
+                                            <div key={field} className="bg-gray-50 rounded-lg p-3">
+                                                <label className="text-xs font-medium text-gray-500 capitalize">{field}</label>
+                                                <p className="text-sm font-medium text-gray-900 break-words mt-1">{acte.details?.[field] || "—"}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : null}
+
+                            {type === "mariage" ? (
+                                <div className="border-t border-gray-200 pt-4">
+                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">Conjoints / Témoins</h4>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {['conjoint_1', 'conjoint_2', 'temoin_homme', 'temoin_femme'].map(field => (
+                                            <div key={field} className="bg-gray-50 rounded-lg p-3">
+                                                <label className="text-xs font-medium text-gray-500 capitalize">{field.replace(/_/g, " ")}</label>
+                                                <p className="text-sm font-medium text-gray-900 break-words mt-1">{acte.details?.[field] || "—"}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : null}
+
+                            {acte.indicateurs && (
+                                <div className="border-t border-gray-200 pt-4 bg-green-50 rounded-lg p-4">
+                                    <h4 className="font-semibold text-green-900 mb-3 flex items-center gap-2">Indicateurs FIMECO & Assiduité</h4>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                        <div>
+                                            <label className="text-xs font-medium text-green-700">FIMECO familiale</label>
+                                            <p className="font-medium text-gray-900">{acte.indicateurs.fimeco?.statut || "Non renseignée"}</p>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium text-green-700">Assiduité</label>
+                                            <p className="font-medium text-gray-900">{acte.indicateurs.assiduite?.taux ? `${acte.indicateurs.assiduite.presents} présences, ${acte.indicateurs.assiduite.absents} absences, ${acte.indicateurs.assiduite.taux}%` : "Non renseignée"}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {acte.piecesJointes && acte.piecesJointes.length > 0 && (
+                                <div className="border-t border-gray-200 pt-4">
+                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><Download size={16} /> Pièces jointes ({acte.piecesJointes.length})</h4>
+                                    <div className="space-y-2">
+                                        {acte.piecesJointes.map(piece => (
+                                            <a key={piece.id} href={piece.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                                                <Download size={20} className="text-green-700 shrink-0" />
+                                                <span className="text-sm font-medium text-gray-900 truncate">{piece.nom}</span>
+                                                <span className="text-xs text-green-700">Consulter →</span>
+                                            </a>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {acte.ficheUrl && (
+                                <div className="border-t border-gray-200 pt-4">
+                                    <a href={acte.ficheUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 bg-purple-700 text-white rounded-lg hover:bg-purple-800 transition-colors font-semibold text-sm">
+                                        <FileText size={16} /> Voir la fiche PDF
+                                    </a>
+                                </div>
+                            )}
+
+                            <div className="border-t border-gray-200 pt-4 flex justify-end gap-2">
+                                <button onClick={() => setShowDetailModal(false)} className="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                                    Fermer
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </>
     );
 }
 
@@ -385,6 +621,11 @@ function HistoriqueCard({ item }) {
     const isValidated = item.statut === "TRANSMISE_AU_PASTEUR";
     const type = (item.type_acte || "").toLowerCase();
     const col = typeColor(type);
+
+    // Types qui ont une fiche conducteur
+    const hasFicheConducteur = ['naissance', 'deces', 'bapteme', 'mariage', 'premiere_communion', 'bapteme_premiere_communion'].includes(type);
+    // Types qui ont une fiche prière
+    const hasFichePriere = ['grace', 'priere'].includes(type);
 
     return (
         <div
@@ -419,6 +660,21 @@ function HistoriqueCard({ item }) {
                         &ldquo;{item.commentaire}&rdquo;
                     </p>
                 )}
+                {/* Lien vers la fiche PDF pour les actes concernés */}
+                {(hasFicheConducteur || hasFichePriere) && (
+                    <a
+                        key={item.id}
+                        href={hasFichePriere
+                            ? withBasePath("", `/president-conducteurs/liturgie/${item.id}/fiche-priere?preview=1`)
+                            : withBasePath("", `/president-conducteurs/liturgie/${item.id}/fiche-conducteur?preview=1`)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 mt-2 px-3 py-1.5 text-xs font-medium border border-blue-300 text-blue-700 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                    >
+                        <FileText size={11} />
+                        {hasFichePriere ? "Voir la fiche prière" : "Voir la fiche PDF"}
+                    </a>
+                )}
             </div>
         </div>
     );
@@ -431,13 +687,14 @@ export default function TabValidationActes({
     pendingCount = 0,
     validatedCount = 0,
     refusedCount = 0,
+    listesSacrements = [],
 }) {
     const [localActes, setLocalActes] = useState(actes?.data ?? []);
     const [localPaginator, setLocalPaginator] = useState(actes);
     const [localHistorique, setLocalHistorique] = useState(historique?.data ?? []);
     const [localHistoriquePaginator, setLocalHistoriquePaginator] = useState(historique);
     const [processing, setProcessing] = useState(false);
-    const [toast, setToast] = useState(null);
+    const { success, error, info, toasts, removeToast } = useToast();
     const [activeSubTab, setActiveSubTab] = useState("pending");
     const [selectedIds, setSelectedIds] = useState(new Set());
     const [newRequestsCount, setNewRequestsCount] = useState(0);
@@ -488,10 +745,6 @@ export default function TabValidationActes({
         });
     };
 
-    const showToast = (msg, type = "success") => {
-        setToast({ msg, type });
-    };
-
     const handlePageChange = (url) => {
         router.get(url, {}, {
             preserveState: true,
@@ -536,7 +789,7 @@ export default function TabValidationActes({
         }, 400);
 
         return () => clearTimeout(handle);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+         
     }, [historiqueSearch]);
 
     const refreshAfterDecision = () => new Promise(resolve => {
@@ -556,9 +809,9 @@ export default function TabValidationActes({
                 { statut: "TRANSMISE_AU_PASTEUR", commentaire }
             );
             setLocalActes((prev) => prev.filter((a) => a.id !== id));
-            showToast("✅ Acte validé et transmis au Pasteur.");
+            success("✅ Acte validé et transmis au Pasteur.");
         } catch (e) {
-            showToast(e?.response?.data?.message || "Erreur lors de la validation.", "error");
+            error(e?.response?.data?.message || "Erreur lors de la validation.");
         } finally {
             await refreshAfterDecision();
             setProcessing(false);
@@ -573,13 +826,52 @@ export default function TabValidationActes({
                 { statut: "REFUSEE_PAR_BUREAU_CONDUCTEUR", commentaire: motif }
             );
             setLocalActes((prev) => prev.filter((a) => a.id !== id));
-            showToast("Acte refusé par le Bureau des Conducteurs.", "info");
+            info("Acte refusé par le Bureau des Conducteurs.");
         } catch (e) {
-            showToast(e?.response?.data?.message || "Erreur lors du refus.", "error");
+            error(e?.response?.data?.message || "Erreur lors du refus.");
         } finally {
             await refreshAfterDecision();
             setProcessing(false);
         }
+    };
+
+    const handleReturn = async (id, motif) => {
+        try {
+            setProcessing(true);
+            await axios.post(
+                withBasePath("", `/president-conducteurs/liturgie/${id}/transition`),
+                { statut: "REFUSEE_PAR_CONDUCTEUR", commentaire: motif }
+            );
+            setLocalActes((prev) => prev.filter((a) => a.id !== id));
+            info("Acte retourné au conducteur.");
+        } catch (e) {
+            error(e?.response?.data?.message || "Erreur lors du retour.");
+        } finally {
+            await refreshAfterDecision();
+            setProcessing(false);
+        }
+    };
+
+    const handleViewDetails = (acte) => {
+        // Open a modal with all details
+        const details = {
+            candidat: acte.membre ? `${acte.membre.prenom} ${acte.membre.nom}` : "—",
+            famille: acte.family?.nom || "—",
+            classe: acte.classe?.nom || "—",
+            conducteur: acte.conducteur ? `${acte.conducteur.prenom} ${acte.conducteur.nom}` : "—",
+            type: TYPE_LABELS[(acte.type_acte || "").toLowerCase()] || acte.type_acte,
+            parents: acte.details?.parents || "—",
+            parrain: acte.details?.parrain || "—",
+            marraine: acte.details?.marraine || "—",
+            fimeco: acte.details?.fimeco || "—",
+            assiduite: acte.details?.assiduite || "—",
+            piecesJointes: acte.piecesJointes || [],
+            ficheUrl: ["grace", "priere"].includes((acte.type_acte || "").toLowerCase())
+                ? withBasePath("", `/president-conducteurs/liturgie/${acte.id}/fiche-priere?preview=1`)
+                : withBasePath("", `/president-conducteurs/liturgie/${acte.id}/fiche-conducteur?preview=1`),
+        };
+        info(`Détails complets:\n\nCandidat: ${details.candidat}\nFamille: ${details.famille}\nClasse: ${details.classe}\nConducteur: ${details.conducteur}\nType: ${details.type}\nParents: ${details.parents}\nParrain: ${details.parrain}\nMarraine: ${details.marraine}\n\n[Cliquez sur "Voir détails complets" dans la carte pour ouvrir la modale complète]`);
+        // TODO: Open a proper modal with all details
     };
 
     const toggleSelect = (id) =>
@@ -613,9 +905,9 @@ export default function TabValidationActes({
             }
             setLocalActes((prev) => prev.filter((a) => !ids.includes(a.id)));
             setSelectedIds(new Set());
-            showToast(`✅ ${ids.length} acte${ids.length > 1 ? "s" : ""} validé${ids.length > 1 ? "s" : ""} et transmis au Pasteur.`);
+            success(`✅ ${ids.length} acte${ids.length > 1 ? "s" : ""} validé${ids.length > 1 ? "s" : ""} et transmis au Pasteur.`);
         } catch (e) {
-            showToast(e?.response?.data?.message || "Erreur lors de la validation groupée.", "error");
+            error(e?.response?.data?.message || "Erreur lors de la validation groupée.");
         } finally {
             await refreshAfterDecision();
             setProcessing(false);
@@ -637,9 +929,9 @@ export default function TabValidationActes({
             }
             setLocalActes((prev) => prev.filter((a) => !ids.includes(a.id)));
             setSelectedIds(new Set());
-            showToast(`${ids.length} acte${ids.length > 1 ? "s" : ""} refusé${ids.length > 1 ? "s" : ""}.`, "info");
+            info(`${ids.length} acte${ids.length > 1 ? "s" : ""} refusé${ids.length > 1 ? "s" : ""}.`);
         } catch (e) {
-            showToast(e?.response?.data?.message || "Erreur lors du refus groupé.", "error");
+            error(e?.response?.data?.message || "Erreur lors du refus groupé.");
         } finally {
             await refreshAfterDecision();
             setProcessing(false);
@@ -655,16 +947,7 @@ export default function TabValidationActes({
     return (
         <div>
             {/* Toast */}
-            {toast && (
-                <div role={toast.type === "error" ? "alert" : "status"} aria-live="polite" className={`mb-5 flex items-center justify-between gap-4 px-4 py-3 rounded-xl shadow-sm text-sm font-semibold transition-all ${
-                    toast.type === "error" ? "bg-red-600 text-white"
-                    : toast.type === "info" ? "bg-blue-600 text-white"
-                    : "bg-green-600 text-white"
-                }`}>
-                    {toast.msg}
-                    <button type="button" onClick={() => setToast(null)} aria-label="Fermer le message" className="ml-3 rounded px-2 py-1">×</button>
-                </div>
-            )}
+            <ToastContainer toasts={toasts} removeToast={removeToast} />
 
             {/* Refresh */}
             <div className="flex items-center justify-between mb-4">
@@ -714,8 +997,8 @@ export default function TabValidationActes({
                 </div>
             )}
 
-            {/* Stats */}
-            <div className="grid grid-cols-3 gap-4 mb-6">
+            {/* Stats - responsive grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
                 {[
                     { label: "En attente",  value: pendingCount,   color: "text-amber-600",  bg: "bg-amber-50",  icon: Clock,         pulse: pendingCount > 0 },
                     { label: "Validés",     value: validatedCount, color: "text-green-600",  bg: "bg-green-50",  icon: CheckCircle,   pulse: false },
@@ -746,8 +1029,8 @@ export default function TabValidationActes({
 
             {/* Card principale */}
             <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-                {/* Sous-onglets */}
-                <div className="flex border-b border-gray-200">
+                {/* Sous-onglets - défilables sur mobile */}
+                <div className="flex border-b border-gray-200 overflow-x-auto">
                     {subTabs.map(({ id, label, count, icon: Icon }) => (
                         <button
                             key={id}
@@ -785,7 +1068,147 @@ export default function TabValidationActes({
                     {/* Sous-onglet En attente */}
                     {activeSubTab === "pending" && (
                         <>
-                            {localActes.length === 0 ? (
+                            {/* Listes sacrements transmises au bureau */}
+                            {(listesSacrements && listesSacrements.length > 0) && (
+                                <div className="space-y-4 mb-6">
+                                    <div className="flex items-center gap-2 text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2">
+                                        <BookOpen size={15} />
+                                        <span>
+                                            <b>{listesSacrements.reduce((sum, l) => sum + (l.candidats?.length || 0), 0)}</b> candidat{listesSacrements.reduce((sum, l) => sum + (l.candidats?.length || 0), 0) > 1 ? "s" : ""} sacrement(s) transmis au bureau
+                                        </span>
+                                    </div>
+                                    {listesSacrements.map((liste) => (
+                                        <div key={liste.id} className="bg-white rounded-xl shadow-sm border border-emerald-200 overflow-hidden">
+                                            <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                                                <div className="flex items-center gap-3">
+                                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                                                        <BookOpen size={11} />
+                                                        {liste.type === 'bapteme_premiere_communion' ? 'Baptême + Communion' : liste.type === 'bapteme' ? 'Baptême' : 'Communion'}
+                                                    </span>
+                                                    <span className="font-semibold text-gray-900 text-sm">
+                                                        Classe : {liste.classe?.nom || '—'}
+                                                    </span>
+                                                    <span className="text-xs text-gray-500 font-mono">Campagne v{liste.version}</span>
+                                                </div>
+                                                <span className="text-xs text-emerald-700 bg-emerald-100 px-2 py-1 rounded-full">
+                                                    {liste.candidats?.filter(c => {
+                                                        const dossier = (liste.dossiers || []).find(d => Number(d.id) === Number(c.id));
+                                                        return dossier?.suivi_sacrement?.etape === 'transmis' || dossier?.suivi_sacrement?.etape === 'bureau';
+                                                    }).length || 0} en attente au bureau
+                                                </span>
+                                            </div>
+                                            <div className="p-4">
+                                                <div className="overflow-x-auto">
+                                                    <table className="w-full text-left text-sm">
+                                                        <thead>
+                                                            <tr className="text-xs text-gray-500 uppercase tracking-wider">
+                                                                <th className="pb-2">Candidat</th>
+                                                                <th className="pb-2">Parents</th>
+                                                                <th className="pb-2">Parrain</th>
+                                                                <th className="pb-2">Marraine</th>
+                                                                <th className="pb-2">FIMECO</th>
+                                                                <th className="pb-2">Assiduité</th>
+                                                                <th className="pb-2">Pièces jointes</th>
+                                                                <th className="pb-2">État</th>
+                                                                <th className="pb-2">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {liste.candidats?.map((candidat) => {
+                                                                const dossier = (liste.dossiers || []).find(d => Number(d.id) === Number(candidat.id));
+                                                                const etape = dossier?.suivi_sacrement?.etape || 'soumis';
+                                                                const isAtBureau = etape === 'transmis' || etape === 'bureau';
+                                                                return (
+                                                                    <tr key={`${liste.id}-${candidat.id}`} className={isAtBureau ? 'bg-emerald-50' : ''}>
+                                                                        <td className="py-3 font-medium text-gray-900">{candidat.nom}</td>
+                                                                        <td className="py-3 text-gray-700">{candidat.details?.parents || '—'}</td>
+                                                                        <td className="py-3 text-gray-700">{candidat.details?.parrain || '—'}</td>
+                                                                        <td className="py-3 text-gray-700">{candidat.details?.marraine || '—'}</td>
+                                                                        <td className="py-3">
+                                                                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${candidat.indicateurs?.fimeco?.statut === 'OK' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
+                                                                                {candidat.indicateurs?.fimeco?.statut || '—'}
+                                                                            </span>
+                                                                        </td>
+                                                                        <td className="py-3">
+                                                                            {candidat.indicateurs?.assiduite?.taux !== undefined ? (
+                                                                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${candidat.indicateurs.assiduite.taux >= 75 ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                                                    {candidat.indicateurs.assiduite.taux}%
+                                                                            </span>
+                                                                            ) : (
+                                                                                <span className="text-gray-400">—</span>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="py-3">
+                                                                            {dossier?.piecesJointes && dossier.piecesJointes.length > 0 ? (
+                                                                                <div className="flex gap-1">
+                                                                                    {dossier.piecesJointes.slice(0, 3).map((piece) => (
+                                                                                        <a key={piece.id} href={piece.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline text-xs" title={piece.nom}>
+                                                                                            📎
+                                                                                        </a>
+                                                                                    ))}
+                                                                                    {dossier.piecesJointes.length > 3 && <span className="text-xs text-gray-500">+{dossier.piecesJointes.length - 3}</span>}
+                                                                                </div>
+                                                                            ) : (
+                                                                                <span className="text-gray-400">—</span>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="py-3">
+                                                                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${etape === 'transmis' || etape === 'bureau' ? 'bg-blue-100 text-blue-700' : etape === 'admis' ? 'bg-green-100 text-green-700' : etape === 'refuse' ? 'bg-red-100 text-red-700' : etape === 'a_corriger' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-700'}`}>
+                                                                                {etape === 'transmis' ? 'Transmis au bureau' : etape === 'bureau' ? 'Au bureau' : etape === 'admis' ? 'Admis' : etape === 'refuse' ? 'Refusé' : etape === 'a_corriger' ? 'À corriger' : etape}
+                                                                            </span>
+                                                                        </td>
+                                                                        <td className="py-3">
+                                                                            {isAtBureau && (
+                                                                                <div className="flex gap-1">
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => handleValidate(candidat.id, '')}
+                                                                                        disabled={processing}
+                                                                                        className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-emerald-700 text-white rounded hover:bg-emerald-800 disabled:opacity-50"
+                                                                                    >
+                                                                                        <Send size={10} /> Valider
+                                                                                    </button>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => handleRefuse(candidat.id, 'Motif du refus...')}
+                                                                                        disabled={processing}
+                                                                                        className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50"
+                                                                                    >
+                                                                                        <XCircle size={10} /> Refuser
+                                                                                    </button>
+                                                                                </div>
+                                                                            )}
+                                                                            {!isAtBureau && (
+                                                                                <span className="text-xs text-gray-400">En attente</span>
+                                                                            )}
+                                                                        </td>
+                                                                    </tr>
+                                                                );
+                                                            })}
+                                                            {!liste.candidats?.length && (
+                                                                <tr>
+                                                                    <td colSpan={9} className="text-center py-8 text-gray-400">Aucun candidat dans cette liste</td>
+                                                                </tr>
+                                                            )}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                <div className="mt-3 flex justify-end">
+                                                    <a
+                                                        href={withBasePath('', `/sacrements?campagne_id=${liste.campagne_id}#listes-transmises`)}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-800 text-white rounded-lg hover:bg-emerald-900"
+                                                    >
+                                                        <Send size={12} />
+                                                        Examiner et valider la liste complète → Pasteur
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {localActes.length === 0 && (!listesSacrements || listesSacrements.length === 0) ? (
                                 <div className="text-center py-12">
                                     <CheckCircle size={48} className="text-green-300 mx-auto mb-3" />
                                     <h3 className="text-lg font-semibold text-gray-700">
@@ -862,6 +1285,8 @@ export default function TabValidationActes({
                                             acte={acte}
                                             onValidate={handleValidate}
                                             onRefuse={handleRefuse}
+                                            onReturn={handleReturn}
+                                            onViewDetails={handleViewDetails}
                                             isProcessing={processing}
                                             selected={selectedIds.has(acte.id)}
                                             onToggleSelect={toggleSelect}

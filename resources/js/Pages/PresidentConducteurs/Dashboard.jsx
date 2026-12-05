@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link } from "@inertiajs/react";
+import { Link, usePage } from "@inertiajs/react";
 import { ArrowLeft } from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import PriereRequestButton from "@/Components/PriereRequestButton";
@@ -23,6 +23,7 @@ const TABS = [
     { id: "tresorerie", label: "Trésorerie" },
     { id: "flash_info", label: "Flash info" },
     { id: "sondages", label: "Sondages" },
+    { id: "statistiques", label: "Statistiques" },
 ];
 
 function TabPlaceholder({ label }) {
@@ -42,6 +43,7 @@ export default function Dashboard({
     pendingCount,
     validatedCount,
     refusedCount,
+    listesSacrements = [],
     classesPresence,
     classesProgrammes,
     members,
@@ -61,7 +63,13 @@ export default function Dashboard({
     seenSurveyIds,
     allMembers = [],
 }) {
+    const { auth } = usePage().props;
     const [activeTab, setActiveTab] = useState("actes");
+
+    // Lien de retour dynamique selon le rôle réel de l'utilisateur
+    const backRoute = auth?.user?.role === 'conducteur'
+        ? '/conducteur/dashboard'
+        : '/dashboard';
 
     return (
         <div
@@ -75,7 +83,7 @@ export default function Dashboard({
         >
             <div className="mx-auto py-12 px-4 sm:px-6 lg:px-8">
                 <Link
-                    href={withBasePath("", "/conducteur/dashboard")}
+                    href={withBasePath("", backRoute)}
                     className="inline-flex items-center gap-2 px-4 py-2 mb-6 rounded-lg bg-white text-slate-700 border border-slate-200 shadow-sm font-semibold hover:bg-slate-50 transition-colors"
                 >
                     <ArrowLeft size={16} />
@@ -121,6 +129,7 @@ export default function Dashboard({
                         pendingCount={pendingCount}
                         validatedCount={validatedCount}
                         refusedCount={refusedCount}
+                        listesSacrements={listesSacrements}
                     />
                 )}
                 {activeTab === "presences" && (
@@ -157,6 +166,105 @@ export default function Dashboard({
                         sondages={sondages}
                         seenSurveyIds={seenSurveyIds}
                     />
+                )}
+                {activeTab === "statistiques" && (
+                    <div className="bg-white rounded-xl shadow-sm border p-6">
+                        <h3 className="text-xl font-bold text-gray-900 mb-6">Statistiques des actes liturgiques</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                                        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p className="text-2xl font-black text-gray-900">{pendingCount}</p>
+                                        <p className="text-xs text-gray-500 font-medium">En attente</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center">
+                                        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p className="text-2xl font-black text-gray-900">{validatedCount}</p>
+                                        <p className="text-xs text-gray-500 font-medium">Validés</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-lg bg-red-100 text-red-700 flex items-center justify-center">
+                                        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p className="text-2xl font-black text-gray-900">{refusedCount}</p>
+                                        <p className="text-xs text-gray-500 font-medium">Refusés</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-lg bg-gray-100 text-gray-700 flex items-center justify-center">
+                                        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p className="text-2xl font-black text-gray-900">{pendingCount + validatedCount + refusedCount}</p>
+                                        <p className="text-xs text-gray-500 font-medium">Total</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div className="bg-white border border-gray-200 rounded-xl p-4">
+                                <h4 className="font-semibold text-gray-900 mb-4">Répartition par type d'acte</h4>
+                                <div className="space-y-2">
+                                    {actes?.data?.reduce((acc, acte) => {
+                                        const type = acte.type_acte || 'inconnu';
+                                        acc[type] = (acc[type] || 0) + 1;
+                                        return acc;
+                                    }, {}) && Object.entries(actes.data.reduce((acc, acte) => {
+                                        const type = acte.type_acte || 'inconnu';
+                                        acc[type] = (acc[type] || 0) + 1;
+                                        return acc;
+                                    }, {})).map(([type, count]) => (
+                                        <div key={type} className="flex items-center justify-between">
+                                            <span className="text-sm text-gray-700 capitalize">{type.replace(/_/g, ' ')}</span>
+                                            <span className="font-semibold text-gray-900">{count}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="bg-white border border-gray-200 rounded-xl p-4">
+                                <h4 className="font-semibold text-gray-900 mb-4">Répartition par statut</h4>
+                                <div className="space-y-2">
+                                    {actes?.data?.reduce((acc, acte) => {
+                                        const statut = acte.statut || 'inconnu';
+                                        acc[statut] = (acc[statut] || 0) + 1;
+                                        return acc;
+                                    }, {}) && Object.entries(actes.data.reduce((acc, acte) => {
+                                        const statut = acte.statut || 'inconnu';
+                                        acc[statut] = (acc[statut] || 0) + 1;
+                                        return acc;
+                                    }, {})).map(([statut, count]) => (
+                                        <div key={statut} className="flex items-center justify-between">
+                                            <span className="text-sm text-gray-700">{statut.replace(/_/g, ' ')}</span>
+                                            <span className="font-semibold text-gray-900">{count}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 )}
             </div>
         </div>

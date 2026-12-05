@@ -2,6 +2,7 @@ import DashboardFilter from "./DashboardFilter";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import useToast from "../../../Hooks/useToast";
 
 // ==================== STYLES GLOBAUX ====================
 const GLOBAL_STYLES = `
@@ -952,6 +953,7 @@ export default function TabAnnuaire({
 
     const [currentView, setCurrentView] = useState(view);
     const [viewMode, setViewMode] = useState("grid");
+    const { error, info } = useToast();
 
     // États pour modales et popups
     const [selectedMember, setSelectedMember] = useState(null);
@@ -1147,7 +1149,7 @@ export default function TabAnnuaire({
     // ========== EXPORT EXCEL ==========
     const exportToExcel = () => {
         if (paginatedMembers.length === 0) {
-            alert("Aucune donnée à exporter.");
+            info("Aucune donnée à exporter.");
             return;
         }
 
@@ -1235,7 +1237,7 @@ export default function TabAnnuaire({
     // ========== EXPORT PDF ==========
     const exportToPDF = async () => {
         if (paginatedMembers.length === 0) {
-            alert("Aucune donnée à exporter.");
+            info("Aucune donnée à exporter.");
             return;
         }
 
@@ -1333,7 +1335,7 @@ export default function TabAnnuaire({
             );
         } catch (error) {
             console.error("Erreur lors de la génération du PDF :", error);
-            alert(
+            error(
                 "Impossible de générer le PDF. Vérifiez que les bibliothèques 'jspdf' et 'jspdf-autotable' sont installées.",
             );
         }
