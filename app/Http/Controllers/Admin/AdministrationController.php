@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use App\Models\Inscription;
 use App\Models\Family;
 use App\Models\Classe;
@@ -277,6 +278,7 @@ class AdministrationController extends Controller
                     : ($consentementNonValide ? 'Consentement en attente' : 'Consentement validé'),
                 'role' => $m->role ?? 'utilisateur',
                 'is_secretariat' => (bool) $m->is_secretariat,
+                'is_president_conducteurs' => (bool) $m->is_president_conducteurs,
                 'statut' => $m->statut ?? ($m->status ?? null),
                 'is_active' => (($m->statut ?? null) === 'actif' || ($m->status ?? null) === 'active') ? 1 : 0,
                 'created_at' => $m->created_at ? $m->created_at->format('d/m/Y') : null,
@@ -663,31 +665,66 @@ class AdministrationController extends Controller
 
         // Protection: seul un admin peut modifier is_president_conducteurs
         // (ce contrôleur est déjà protégé par role:admin, mais on vérifie quand même)
-        if (array_key_exists('is_president_conducteurs', $validated)) {
-            $user->is_president_conducteurs = (bool) $validated['is_president_conducteurs'];
-        }
+        $isPresidentChanged = array_key_exists('is_president_conducteurs', $validated);
+        $newPresidentValue = $isPresidentChanged ? (bool) $validated['is_president_conducteurs'] : null;
 
-        $user->nom = $validated['nom'] ?? $user->nom;
-        $user->prenom = $validated['prenom'] ?? $user->prenom;
-        $user->genre = $validated['genre'] ?? $user->genre;
-        $user->telephone = $validated['telephone'] ?? $user->telephone;
-        $user->email = $validated['email'] ?? $user->email;
-        $user->date_naissance = $validated['date_naissance'] ?? $user->date_naissance;
-        $user->role = $validated['role'] ?? $user->role;
-        $user->profession = $validated['profession'] ?? $user->profession;
-        $user->relation = $validated['relation'] ?? $user->relation;
-        $user->fonction_id = $validated['fonction_id'] ?? $user->fonction_id;
-        $user->classe_id = $validated['classe_id'] ?? $user->classe_id;
-        $user->family_id = $validated['family_id'] ?? $user->family_id;
+        DB::transaction(function () use ($user, $validated, $request, $isPresidentChanged, $newPresidentValue) {
+            // Gestion du changement de président des conducteurs
+            if ($isPresidentChanged && $newPresidentValue !== (bool) $user->is_president_conducteurs) {
+                if ($newPresidentValue === true) {
+                    // Nomination : vérifier que c'est un conducteur
+                    if ($user->role !== 'conducteur') {
+                        throw new \Illuminate\Validation\ValidationException(
+                            \Illuminate\Validation\ValidationException::withMessages([
+                                'is_president_conducteurs' => 'Seul un conducteur peut être désigné président des conducteurs.',
+                            ])
+                        );
+                    }
 
-        if ($request->hasFile('photo')) {
-            if ($user->photo_path) {
-                Storage::disk('public')->delete($user->photo_path);
+                    // Destitution automatique de l'ancien président
+                    // On cible aussi bien is_president_conducteurs=true que role=bureau_conducteur par sécurité
+                    User::where('id', '!=', $user->id)
+                        ->where(function ($q) {
+                            $q->where('is_president_conducteurs', true)
+                                ->orWhere('role', 'bureau_conducteur');
+                        })
+                        ->update([
+                            'role' => 'conducteur',
+                            'is_president_conducteurs' => false,
+                        ]);
+
+                    // Nomination du nouveau président
+                    $user->role = 'bureau_conducteur';
+                    $user->is_president_conducteurs = true;
+                } else {
+                    // Révocation : repasser conducteur
+                    $user->role = 'conducteur';
+                    $user->is_president_conducteurs = false;
+                }
             }
-            $user->photo_path = $request->file('photo')->store('photos/users', 'public');
-        }
 
-        $user->save();
+            $user->nom = $validated['nom'] ?? $user->nom;
+            $user->prenom = $validated['prenom'] ?? $user->prenom;
+            $user->genre = $validated['genre'] ?? $user->genre;
+            $user->telephone = $validated['telephone'] ?? $user->telephone;
+            $user->email = $validated['email'] ?? $user->email;
+            $user->date_naissance = $validated['date_naissance'] ?? $user->date_naissance;
+            $user->role = $validated['role'] ?? $user->role;
+            $user->profession = $validated['profession'] ?? $user->profession;
+            $user->relation = $validated['relation'] ?? $user->relation;
+            $user->fonction_id = $validated['fonction_id'] ?? $user->fonction_id;
+            $user->classe_id = $validated['classe_id'] ?? $user->classe_id;
+            $user->family_id = $validated['family_id'] ?? $user->family_id;
+
+            if ($request->hasFile('photo')) {
+                if ($user->photo_path) {
+                    Storage::disk('public')->delete($user->photo_path);
+                }
+                $user->photo_path = $request->file('photo')->store('photos/users', 'public');
+            }
+
+            $user->save();
+        });
 
         return back()->with('success', 'Membre modifié avec succès.');
     }
@@ -708,13 +745,25 @@ class AdministrationController extends Controller
             return back()->with('error', 'Seul un conducteur peut être désigné président des conducteurs.');
         }
 
-        // Retirer le titre de président des conducteurs aux autres conducteurs
-        User::where('is_president_conducteurs', true)
-            ->where('id', '!=', $user->id)
-            ->update(['is_president_conducteurs' => false]);
+        // Transaction pour garantir la cohérence : destitution ancien + nomination nouveau
+        DB::transaction(function () use ($user) {
+            // 1. Destitution automatique de l'ancien président (s'il existe)
+            // On cible aussi bien is_president_conducteurs=true que role=bureau_conducteur par sécurité
+            User::where('id', '!=', $user->id)
+                ->where(function ($q) {
+                    $q->where('is_president_conducteurs', true)
+                        ->orWhere('role', 'bureau_conducteur');
+                })
+                ->update([
+                    'role' => 'conducteur',
+                    'is_president_conducteurs' => false,
+                ]);
 
-        $user->is_president_conducteurs = true;
-        $user->save();
+            // 2. Nomination du nouveau président
+            $user->role = 'bureau_conducteur';
+            $user->is_president_conducteurs = true;
+            $user->save();
+        });
 
         return back()->with('success', 'Président des conducteurs désigné avec succès.');
     }
@@ -724,8 +773,11 @@ class AdministrationController extends Controller
         $user = User::findOrFail($id);
 
         if ($user->is_president_conducteurs) {
-            $user->is_president_conducteurs = false;
-            $user->save();
+            DB::transaction(function () use ($user) {
+                $user->role = 'conducteur';
+                $user->is_president_conducteurs = false;
+                $user->save();
+            });
         }
 
         return back()->with('success', 'Président des conducteurs retiré avec succès.');

@@ -60,6 +60,7 @@ const ROLE_FILTER_OPTIONS = [
     { value: "membre_famille", label: "Membre de famille" },
     { value: "responsable_famille", label: "Responsable de famille" },
     { value: "conducteur", label: "Conducteur" },
+    { value: "bureau_conducteur", label: "Président des conducteurs" },
     { value: "pasteur", label: "Pasteur" },
     { value: "secretariat", label: "Secrétariat" },
 ];
@@ -2318,8 +2319,26 @@ const TabUtilisateurs = ({
 
     const isPresidentConducteurs = (member) => !!member?.is_president_conducteurs;
 
+    // Détecter le président actuel parmi les membres non-admin
+    const currentPresident = membresNonAdmin.find((m) => isPresidentConducteurs(m));
+
+    // État pour le type de modale président : 'designate' | 'replace' | 'revoke'
+    const [presidentAlertType, setPresidentAlertType] = useState('designate');
+
     const openPresidentAlert = (member) => {
         setSelectedMember(member);
+        const isPresident = isPresidentConducteurs(member);
+
+        if (isPresident) {
+            // Clic sur le président actuel -> révocation
+            setPresidentAlertType('revoke');
+        } else if (currentPresident && currentPresident.id !== member.id) {
+            // Clic sur un autre conducteur alors qu'un président existe -> remplacement
+            setPresidentAlertType('replace');
+        } else {
+            // Désignation simple (pas de président en poste)
+            setPresidentAlertType('designate');
+        }
         setShowPresidentAlert(true);
     };
 
@@ -2332,17 +2351,21 @@ const TabUtilisateurs = ({
         const options = {
             preserveScroll: true,
             onSuccess: () => {
-                toast.success(
-                    isPresident
-                        ? `${member.prenom} ${member.nom} n'est plus président des conducteurs.`
-                        : `${member.prenom} ${member.nom} a été désigné président des conducteurs.`,
-                );
+                let message;
+                if (presidentAlertType === 'replace') {
+                    message = `${member.prenom} ${member.nom} a été désigné président des conducteurs. L'ancien président a été automatiquement destitué.`;
+                } else if (presidentAlertType === 'revoke') {
+                    message = `${member.prenom} ${member.nom} n'est plus président des conducteurs.`;
+                } else {
+                    message = `${member.prenom} ${member.nom} a été désigné président des conducteurs.`;
+                }
+                toast.success(message);
                 router.reload({ only: ["membres", "dataByType"] });
             },
             onError: () => toast.error("Une erreur est survenue, veuillez réessayer."),
         };
 
-        if (isPresident) {
+        if (isPresident || presidentAlertType === 'revoke') {
             router.delete(url, options);
         } else {
             router.post(url, {}, options);
@@ -2412,22 +2435,19 @@ const TabUtilisateurs = ({
         setGenreFilter("");
     };
 
-    // Fonction pour formater les rôles avec emojis
+    // Fonction pour formater les rôles (sans emojis, labels clairs en français)
     const formatRole = (role) => {
         const roleMap = {
-            membre: { emoji: "👤", label: "Membre" },
-            membre_famille: { emoji: "👨‍👩‍👧", label: "Membre de famille" },
-            membre_de_famille: { emoji: "👨‍👩‍👧", label: "Membre de famille" },
-            responsable_famille: {
-                emoji: "👨‍👩‍👧",
-                label: "Responsable de famille",
-            },
-            conducteur: { emoji: "👤", label: "Conducteur" },
-            pasteur: { emoji: "✝️", label: "Pasteur" },
-            secretariat: { emoji: "🗂️", label: "Secrétariat" },
+            membre: "Membre",
+            membre_famille: "Membre de famille",
+            membre_de_famille: "Membre de famille",
+            responsable_famille: "Responsable de famille",
+            conducteur: "Conducteur",
+            bureau_conducteur: "Président des conducteurs",
+            pasteur: "Pasteur",
+            secretariat: "Secrétariat",
         };
-        const mapped = roleMap[role] || { emoji: "❓", label: role || "-" };
-        return `${mapped.emoji} ${mapped.label}`;
+        return roleMap[role] || role || "—";
     };
 
     return (
@@ -2842,11 +2862,13 @@ const TabUtilisateurs = ({
                                               ? "Responsable de famille"
                                               : roleFilter === "conducteur"
                                                 ? "Conducteur"
-                                                : roleFilter === "pasteur"
-                                                  ? "Pasteur"
-                                                  : roleFilter === "secretariat"
-                                                    ? "Secrétariat"
-                                                    : roleFilter}
+                                                : roleFilter === "bureau_conducteur"
+                                                  ? "Président des conducteurs"
+                                                  : roleFilter === "pasteur"
+                                                    ? "Pasteur"
+                                                    : roleFilter === "secretariat"
+                                                      ? "Secrétariat"
+                                                      : roleFilter}
                                     <button
                                         onClick={() => setRoleFilter("")}
                                         className="ml-2 text-yellow-600 hover:text-yellow-800 font-bold"
@@ -3237,7 +3259,7 @@ const TabUtilisateurs = ({
                                                             <LockOpen className="w-5 h-5 text-red-600" />
                                                         )}
                                                     </button>
-                                                    {m.role === "conducteur" && (
+                                                    {((m.role === "conducteur" && !!m.classe_id) || m.role === "bureau_conducteur" || !!m.is_president_conducteurs) && (
                                                         <button
                                                             onClick={() =>
                                                                 openPresidentAlert(m)
@@ -3393,24 +3415,30 @@ const TabUtilisateurs = ({
                     onClose={() => setShowPresidentAlert(false)}
                     onConfirm={handlePresidentConfirm}
                     title={
-                        isPresidentConducteurs(selectedMember)
+                        presidentAlertType === 'revoke'
                             ? "Retirer le président des conducteurs"
-                            : "Désigner le président des conducteurs"
+                            : presidentAlertType === 'replace'
+                                ? "Remplacer le président des conducteurs"
+                                : "Désigner le président des conducteurs"
                     }
                     message={
-                        isPresidentConducteurs(selectedMember)
-                            ? `Retirer "${selectedMember?.prenom} ${selectedMember?.nom}" de la fonction de président des conducteurs ?`
-                            : `Désigner "${selectedMember?.prenom} ${selectedMember?.nom}" comme président des conducteurs ?`
+                        presidentAlertType === 'replace'
+                            ? `Attention : "${currentPresident?.prenom} ${currentPresident?.nom}" est actuellement président des conducteurs. En désignant "${selectedMember?.prenom} ${selectedMember?.nom}", l'ancien président sera automatiquement destitué et repassera simple conducteur. Voulez-vous continuer ?`
+                            : presidentAlertType === 'revoke'
+                                ? `Retirer "${selectedMember?.prenom} ${selectedMember?.nom}" de la fonction de président des conducteurs ?`
+                                : `Désigner "${selectedMember?.prenom} ${selectedMember?.nom}" comme président des conducteurs ?`
                     }
                     confirmText={
-                        isPresidentConducteurs(selectedMember)
-                            ? "Retirer"
-                            : "Désigner"
+                        presidentAlertType === 'replace'
+                            ? "Confirmer et destituer l'ancien"
+                            : presidentAlertType === 'revoke'
+                                ? "Retirer"
+                                : "Désigner"
                     }
                     type={
-                        isPresidentConducteurs(selectedMember)
-                            ? "warning"
-                            : "success"
+                        presidentAlertType === 'designate'
+                            ? "success"
+                            : "warning"
                     }
                 />
                 <AlertModal
