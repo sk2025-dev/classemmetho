@@ -1,4 +1,3 @@
-import DashboardFilter from "./DashboardFilter";
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -9,9 +8,9 @@ import {
 const HISTORIQUE_URL = withBasePath("", "/president-conducteurs/liturgie/historique");
 
 const TYPE_OPTIONS = [
-    { value: "bapteme_premiere_communion", label: "Baptême + Première communion" },
     { value: "", label: "Tous les types" },
-    { value: "naissance", label: "Présentation d’enfant" },
+    { value: "bapteme_premiere_communion", label: "Baptême + Première communion" },
+    { value: "naissance", label: "Présentation d'enfant" },
     { value: "deces", label: "Décès" },
     { value: "priere", label: "Prière d'intercession" },
     { value: "grace", label: "Action de grâce" },
@@ -29,15 +28,17 @@ const STATUT_OPTIONS = [
     { value: "CELEBRE", label: "Célébré" },
     { value: "TERMINE", label: "Terminé" },
     { value: "ARCHIVEE", label: "Archivée" },
+    { value: "ANNULEE", label: "Annulée" },
     { value: "REFUSEE_PAR_CONDUCTEUR", label: "Refusée par le conducteur" },
     { value: "REFUSEE_PAR_BUREAU_CONDUCTEUR", label: "Refusée par le président" },
     { value: "REFUSEE_PAR_PASTEUR", label: "Refusée par le pasteur" },
 ];
 
 function statutBadgeClass(statut) {
-    if (statut.startsWith("REFUSEE") || statut === "ANNULEE") return "bg-red-50 text-red-700 border-red-200";
-    if (["PUBLIEE", "VALIDEE", "CELEBRE", "TERMINE"].includes(statut)) return "bg-green-50 text-green-700 border-green-200";
-    if (statut === "ARCHIVEE") return "bg-gray-100 text-gray-500 border-gray-200";
+    const s = String(statut || "");
+    if (s.startsWith("REFUSEE") || s === "ANNULEE") return "bg-red-50 text-red-700 border-red-200";
+    if (["PUBLIEE", "VALIDEE", "CELEBRE", "TERMINE"].includes(s)) return "bg-green-50 text-green-700 border-green-200";
+    if (s === "ARCHIVEE") return "bg-gray-100 text-gray-500 border-gray-200";
     return "bg-amber-50 text-amber-700 border-amber-200";
 }
 
@@ -46,6 +47,15 @@ function prettyDate(val) {
     const d = new Date(val);
     if (isNaN(d)) return "—";
     return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function formatPerson(p) {
+    if (!p) return "—";
+    if (typeof p === "string") return p;
+    if (typeof p === "object") {
+        return `${p.prenom || ""} ${p.nom || ""}`.trim() || p.nom || "—";
+    }
+    return "—";
 }
 
 function Pagination({ paginator, onPage }) {
@@ -78,6 +88,7 @@ const STEP_DEFS = [
     { key: "conducteur", label: "Validation du conducteur", role: "Conducteur de classe", fallback: "conducteur_nom" },
     { key: "bureau", label: "Bureau des Conducteurs", role: "Président des conducteurs", fallback: "bureau_conducteur_nom" },
     { key: "pasteur", label: "Validation du pasteur", role: "Pasteur", fallback: "pasteur_nom" },
+    { key: "celebre", label: "Célébré / Publié", role: "Pasteur", fallback: "pasteur_nom" },
 ];
 
 const REFUSED_STEP_BY_STATUT = {
@@ -91,32 +102,53 @@ const ACTIVE_STEP_BY_STATUT = {
     EN_ATTENTE_CONDUCTEUR: "conducteur",
     TRANSMISE_AU_BUREAU_CONDUCTEUR: "bureau",
     TRANSMISE_AU_PASTEUR: "pasteur",
+    VALIDEE: "celebre",
 };
 
 const FINAL_STATUTS = ["VALIDEE", "PUBLIEE", "CELEBRE", "TERMINE", "ARCHIVEE"];
+
+const ANNULEE_STATUTS = ["ANNULEE"];
 
 function buildSteps(acte) {
     const chronologie = acte.chronologie || [];
     const refusedStepKey = REFUSED_STEP_BY_STATUT[acte.statut];
     const activeStepKey = ACTIVE_STEP_BY_STATUT[acte.statut];
     const isFinal = FINAL_STATUTS.includes(acte.statut);
+    const isAnnulee = ANNULEE_STATUTS.includes(acte.statut);
     const refusedIndex = refusedStepKey ? STEP_DEFS.findIndex((s) => s.key === refusedStepKey) : -1;
 
+    // Pour ANNULEE : trouver l'entrée d'annulation dans la chronologie
+    const annulationEntry = isAnnulee
+        ? chronologie.find((c) => c.statut === "ANNULEE" || (c.commentaire && c.commentaire.toLowerCase().includes("annul")))
+        : null;
+
     return STEP_DEFS.map((def, idx) => {
-        const entry = def.role ? chronologie.find((c) => c.role === def.role) : chronologie[0];
-        const isRefused = refusedIndex === idx;
+        // Pour ANNULEE : on ne prend que l'entrée d'annulation pour l'étape "soumise", les autres n'ont pas d'entrée
+        let entry = null;
+        if (isAnnulee) {
+            if (def.key === "soumise") {
+                entry = annulationEntry;
+            }
+        } else {
+            entry = def.role ? chronologie.find((c) => c.role === def.role) : chronologie[0];
+        }
+
+        const isRefused = refusedIndex === idx || (isAnnulee && idx === 0); // "soumise" devient refusée pour ANNULEE
         const beforeRefused = refusedIndex === -1 || idx < refusedIndex;
-        const active = !isRefused && activeStepKey === def.key;
-        const done = !isRefused && beforeRefused && (idx === 0 || !!entry || isFinal);
+        const active = !isRefused && activeStepKey === def.key && !isAnnulee;
+        const done = !isRefused && !active && beforeRefused && (idx === 0 || !!entry || isFinal) && !isAnnulee;
+
+        // Label spécial pour l'étape d'annulation
+        const label = isAnnulee && idx === 0 ? "Annulée" : def.label;
 
         return {
-            label: def.label,
+            label,
             done,
             active,
             refused: isRefused,
             date: entry?.date,
-            acteur: entry?.acteur || acte[def.fallback] || null,
-            motif: isRefused ? entry?.commentaire : null,
+            acteur: entry?.acteur || (isAnnulee && idx === 0 ? (annulationEntry?.acteur || acte[def.fallback]) : acte[def.fallback]) || null,
+            motif: isRefused ? (entry?.commentaire || (isAnnulee && idx === 0 ? "Annulée" : null)) : null,
         };
     });
 }
@@ -132,6 +164,7 @@ function StepDot({ step }) {
         content = "✕";
     } else if (step.active) {
         dotClass = "border-amber-500 text-amber-500";
+        content = <Loader2 size={14} className="animate-spin" />;
     }
 
     return (
@@ -146,7 +179,9 @@ function StepDot({ step }) {
                 {step.refused ? "Refusée" : step.active ? "En cours" : step.done ? prettyDate(step.date) : "En attente"}
             </span>
             {step.acteur && (step.done || step.refused) && (
-                <span className="text-[11px] font-medium text-gray-600 mt-0.5 max-w-[120px]">{step.acteur}</span>
+                <span className="text-[11px] font-medium text-gray-600 mt-0.5 max-w-[120px]">
+                    {formatPerson(step.acteur)}
+                </span>
             )}
             {step.motif && (
                 <span className="text-[11px] text-red-500 italic mt-0.5 max-w-[120px]">"{step.motif}"</span>
@@ -194,27 +229,26 @@ export default function TabHistoriqueActes() {
 
     useEffect(() => {
         let cancelled = false;
-        setLoading(true);
-        setError(null);
-
-        axios
-            .get(HISTORIQUE_URL, { params: { filtre_type: type, statut, search, page, classe_id: classeId } })
-            .then((res) => {
+        async function fetchData() {
+            setLoading(true);
+            setError(null);
+            try {
+                const res = await axios.get(HISTORIQUE_URL, { params: { filtre_type: type, statut, search, page, classe_id: classeId } });
                 if (!cancelled) setActes(res.data);
-            })
-            .catch(() => {
+            } catch {
                 if (!cancelled) setError("Impossible de charger le suivi des actes.");
-            })
-            .finally(() => {
+            } finally {
                 if (!cancelled) setLoading(false);
-            });
-
+            }
+        }
+        fetchData();
         return () => {
             cancelled = true;
         };
     }, [type, statut, search, page, classeId]);
 
-    const items = actes?.data ?? [];
+    const items = Array.isArray(actes?.data) ? actes.data : Array.isArray(actes) ? actes : [];
+    const classes = Array.isArray(actes?.classes) ? actes.classes : [];
 
     return (
         <div className="space-y-4">
@@ -235,36 +269,36 @@ export default function TabHistoriqueActes() {
 
                 <div className="flex flex-col gap-1 min-w-[150px]">
                     <label className="text-xs font-semibold text-gray-500">Type d'acte</label>
-                    <DashboardFilter
+                    <select
                         value={type}
                         onChange={(e) => { setType(e.target.value); setPage(1); }}
-                        className="border rounded-md px-2 py-1 text-xs text-gray-700 w-full"
+                        className="border rounded-md px-2 py-1 text-xs text-gray-700 w-full bg-white"
                     >
                         {TYPE_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
-                    </DashboardFilter>
+                    </select>
                 </div>
 
                 <div className="flex flex-col gap-1 min-w-[150px]">
                     <label className="text-xs font-semibold text-gray-500">Statut</label>
-                    <DashboardFilter
+                    <select
                         value={statut}
                         onChange={(e) => { setStatut(e.target.value); setPage(1); }}
-                        className="border rounded-md px-2 py-1 text-xs text-gray-700 w-full"
+                        className="border rounded-md px-2 py-1 text-xs text-gray-700 w-full bg-white"
                     >
                         {STATUT_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
-                    </DashboardFilter>
+                    </select>
                 </div>
 
                 <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500 min-w-[150px]">
                     Classe
-                    <DashboardFilter value={classeId} onChange={e => { setClasseId(e.target.value); setPage(1); }} className="w-full">
+                    <select value={classeId} onChange={e => { setClasseId(e.target.value); setPage(1); }} className="w-full border rounded-md px-2 py-1 text-xs text-gray-700 bg-white">
                         <option value="">Toutes les classes</option>
-                        {(actes?.classes || []).map(classe => <option key={classe.id} value={classe.id}>{classe.nom}</option>)}
-                    </DashboardFilter>
+                        {classes.map(classe => <option key={classe.id} value={classe.id}>{classe.nom}</option>)}
+                    </select>
                 </label>
                 <button type="button" className="rounded-lg border px-3 py-2 text-sm text-slate-700 whitespace-nowrap" onClick={() => { setType(""); setStatut(""); setClasseId(""); setSearchInput(""); setSearch(""); setPage(1); }}>Réinitialiser</button>
                 {loading && (
@@ -291,24 +325,24 @@ export default function TabHistoriqueActes() {
                             <div key={acte.id} className="border rounded-lg overflow-hidden">
                                 <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                        <span className="font-semibold text-gray-900 text-sm truncate">{acte.membre || "—"}</span>
+                                        <span className="font-semibold text-gray-900 text-sm truncate">{formatPerson(acte.membre)}</span>
                                         <span className="text-xs text-gray-400 font-mono">{acte.reference}</span>
                                         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 whitespace-nowrap">
                                             {acte.type_label}
                                         </span>
-                                        {acte.classe && (
+                                        {acte.classe?.nom && (
                                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 whitespace-nowrap">
-                                                {acte.classe}
+                                                {acte.classe.nom}
                                             </span>
                                         )}
-                                        {acte.famille && (
+                                        {acte.famille?.nom && (
                                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 whitespace-nowrap">
-                                                {acte.famille}
+                                                {acte.famille.nom}
                                             </span>
                                         )}
-                                        {acte.conducteur && (
+                                        {formatPerson(acte.conducteur) !== "—" && (
                                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 whitespace-nowrap">
-                                                Cond: {acte.conducteur}
+                                                Cond: {formatPerson(acte.conducteur)}
                                             </span>
                                         )}
                                     </div>
@@ -322,12 +356,14 @@ export default function TabHistoriqueActes() {
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                         <div>
                                             <span className="text-gray-400">Famille:</span>
-                                            <span className="font-medium text-gray-900 ml-1">{acte.famille || "—"}</span>
+                                            <span className="font-medium text-gray-900 ml-1">{formatPerson(acte.famille)}</span>
                                         </div>
-                                        <div>
-                                            <span className="text-gray-400">Conducteur:</span>
-                                            <span className="font-medium text-gray-900 ml-1">{acte.conducteur || "—"}</span>
-                                        </div>
+                                        {formatPerson(acte.conducteur) !== "—" && (
+                                            <div>
+                                                <span className="text-gray-400">Conducteur:</span>
+                                                <span className="font-medium text-gray-900 ml-1">{formatPerson(acte.conducteur)}</span>
+                                            </div>
+                                        )}
                                         <div>
                                             <span className="text-gray-400">Motif refus:</span>
                                             <span className="font-medium text-red-600 ml-1 whitespace-pre-wrap">{acte.motif_refus || "—"}</span>

@@ -485,7 +485,7 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                                 </div>
                                 <div>
                                     <label className="text-xs font-medium text-gray-500">Famille</label>
-                                    <p className="font-medium text-gray-900">{acte.family?.nom || acte.famille?.nom || "—"}</p>
+                                    <p className="font-medium text-gray-900">{acte.family?.nom || acte.membre?.family?.nom || acte.famille?.nom || "—"}</p>
                                 </div>
                                 <div>
                                     <label className="text-xs font-medium text-gray-500">Classe</label>
@@ -704,6 +704,16 @@ export default function TabValidationActes({
     const lastKnownCount = useRef(pendingCount);
     const pollingRef = useRef(null);
 
+    // Bulk refuse modal state
+    const [showBulkRefuseModal, setShowBulkRefuseModal] = useState(false);
+    const [bulkRefuseMotif, setBulkRefuseMotif] = useState("");
+    const [bulkRefuseIds, setBulkRefuseIds] = useState([]);
+
+    // Individual candidate refuse modal state (for listesSacrements)
+    const [showCandidateRefuseModal, setShowCandidateRefuseModal] = useState(false);
+    const [candidateRefuseMotif, setCandidateRefuseMotif] = useState("");
+    const [candidateRefuseData, setCandidateRefuseData] = useState(null); // { listeId, candidatId, candidatNom }
+
     // Sync local state when Inertia reloads props
     useEffect(() => {
         const incoming = actes?.data ?? [];
@@ -852,11 +862,45 @@ export default function TabValidationActes({
         }
     };
 
+    // Handler pour refuser un candidat individuel dans les listes de sacrements
+    const handleCandidateRefuse = async (listeId, candidatId, motif) => {
+        try {
+            setProcessing(true);
+            await router.post(
+                withBasePath("", `/sacrements/listes/${listeId}/candidats/${candidatId}/refuser`),
+                { motif },
+                {
+                    preserveState: true,
+                    onSuccess: () => {
+                        success("Candidat refusé avec succès.");
+                        setShowCandidateRefuseModal(false);
+                        setCandidateRefuseMotif("");
+                        setCandidateRefuseData(null);
+                    },
+                    onError: (errors) => {
+                        error(errors.motif?.[0] || "Erreur lors du refus du candidat.");
+                    },
+                }
+            );
+        } catch (e) {
+            error(e?.response?.data?.message || "Erreur lors du refus du candidat.");
+        } finally {
+            setProcessing(false);
+        }
+    };
+
+    // Ouvre la modale de refus pour un candidat
+    const openCandidateRefuseModal = (listeId, candidatId, candidatNom) => {
+        setCandidateRefuseData({ listeId, candidatId, candidatNom });
+        setCandidateRefuseMotif("");
+        setShowCandidateRefuseModal(true);
+    };
+
     const handleViewDetails = (acte) => {
         // Open a modal with all details
         const details = {
             candidat: acte.membre ? `${acte.membre.prenom} ${acte.membre.nom}` : "—",
-            famille: acte.family?.nom || "—",
+            famille: acte.family?.nom || acte.membre?.family?.nom || "—",
             classe: acte.classe?.nom || "—",
             conducteur: acte.conducteur ? `${acte.conducteur.prenom} ${acte.conducteur.nom}` : "—",
             type: TYPE_LABELS[(acte.type_acte || "").toLowerCase()] || acte.type_acte,
@@ -914,11 +958,18 @@ export default function TabValidationActes({
         }
     };
 
-    const handleBulkRefuse = async () => {
+    const handleBulkRefuse = () => {
         const ids = Array.from(selectedIds).filter(id => selectableActes.some(a => a.id === id));
         if (!ids.length) return;
-        const motif = window.prompt(`Motif du refus pour ${ids.length} acte${ids.length > 1 ? "s" : ""} sélectionné${ids.length > 1 ? "s" : ""} :`);
-        if (!motif?.trim()) return;
+        setBulkRefuseIds(ids);
+        setBulkRefuseMotif("");
+        setShowBulkRefuseModal(true);
+    };
+
+    const handleConfirmBulkRefuse = async () => {
+        const ids = bulkRefuseIds;
+        const motif = bulkRefuseMotif.trim();
+        if (!ids.length || !motif) return;
         try {
             setProcessing(true);
             for (const id of ids) {
@@ -935,6 +986,9 @@ export default function TabValidationActes({
         } finally {
             await refreshAfterDecision();
             setProcessing(false);
+            setShowBulkRefuseModal(false);
+            setBulkRefuseIds([]);
+            setBulkRefuseMotif("");
         }
     };
 
@@ -1168,24 +1222,14 @@ export default function TabValidationActes({
                                                                         </td>
                                                                         <td className="py-3">
                                                                             {isAtBureau && (
-                                                                                <div className="flex gap-1">
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={() => handleValidate(candidat.id, '')}
-                                                                                        disabled={processing}
-                                                                                        className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-emerald-700 text-white rounded hover:bg-emerald-800 disabled:opacity-50"
-                                                                                    >
-                                                                                        <Send size={10} /> Valider
-                                                                                    </button>
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={() => handleRefuse(candidat.id, 'Motif du refus...')}
-                                                                                        disabled={processing}
-                                                                                        className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50"
-                                                                                    >
-                                                                                        <XCircle size={10} /> Refuser
-                                                                                    </button>
-                                                                                </div>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => openCandidateRefuseModal(liste.id, candidat.id, candidat.nom)}
+                                                                                    disabled={processing}
+                                                                                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50"
+                                                                                >
+                                                                                    <XCircle size={10} /> Refuser ce candidat
+                                                                                </button>
                                                                             )}
                                                                             {!isAtBureau && (
                                                                                 <span className="text-xs text-gray-400">En attente</span>
@@ -1354,6 +1398,91 @@ export default function TabValidationActes({
                     {activeSubTab === "suivi" && <TabHistoriqueActes />}
                 </div>
             </div>
-        </div>
+        {/* Modal de refus groupé */}
+        {showBulkRefuseModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => { setShowBulkRefuseModal(false); setBulkRefuseIds([]); setBulkRefuseMotif(""); }}>
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between p-4 border-b border-gray-200 rounded-t-2xl">
+                        <h3 className="text-lg font-bold text-gray-900">Refuser {bulkRefuseIds.length} acte{bulkRefuseIds.length > 1 ? "s" : ""}</h3>
+                        <button onClick={() => { setShowBulkRefuseModal(false); setBulkRefuseIds([]); setBulkRefuseMotif(""); }} className="text-gray-400 hover:text-gray-600 text-2xl leading-none p-1">×</button>
+                    </div>
+                    <div className="p-4 space-y-4">
+                        <p className="text-sm text-gray-600">Le même motif s'appliquera à tous les actes sélectionnés.</p>
+                        <div>
+                            <label className="block text-xs font-semibold text-red-700 mb-1">
+                                Motif du refus <span className="text-red-500">*</span>
+                            </label>
+                            <textarea
+                                value={bulkRefuseMotif}
+                                onChange={(e) => setBulkRefuseMotif(e.target.value)}
+                                rows={4}
+                                placeholder="Expliquer le motif du refus pour tous les actes sélectionnés..."
+                                className="w-full text-sm border border-red-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-red-300 resize-none"
+                            />
+                        </div>
+                        <div className="flex items-center gap-2 justify-end pt-2 border-t border-gray-100">
+                            <button
+                                onClick={() => { setShowBulkRefuseModal(false); setBulkRefuseIds([]); setBulkRefuseMotif(""); }}
+                                className="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                onClick={handleConfirmBulkRefuse}
+                                disabled={processing || !bulkRefuseMotif.trim()}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                            >
+                                <XCircle size={14} /> Confirmer le refus
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Modal de refus candidat individuel (listes sacrements) */}
+        {showCandidateRefuseModal && candidateRefuseData && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => { setShowCandidateRefuseModal(false); setCandidateRefuseMotif(""); setCandidateRefuseData(null); }}>
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between p-4 border-b border-gray-200 rounded-t-2xl">
+                        <h3 className="text-lg font-bold text-gray-900">Refuser le candidat</h3>
+                        <button onClick={() => { setShowCandidateRefuseModal(false); setCandidateRefuseMotif(""); setCandidateRefuseData(null); }} className="text-gray-400 hover:text-gray-600 text-2xl leading-none p-1">×</button>
+                    </div>
+                    <div className="p-4 space-y-4">
+                        <p className="text-sm text-gray-600">
+                            Candidat : <span className="font-medium">{candidateRefuseData.candidatNom}</span>
+                        </p>
+                        <div>
+                            <label className="block text-xs font-semibold text-red-700 mb-1">
+                                Motif du refus <span className="text-red-500">*</span>
+                            </label>
+                            <textarea
+                                value={candidateRefuseMotif}
+                                onChange={(e) => setCandidateRefuseMotif(e.target.value)}
+                                rows={4}
+                                placeholder="Expliquer le motif du refus..."
+                                className="w-full text-sm border border-red-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-red-300 resize-none"
+                            />
+                        </div>
+                        <div className="flex items-center gap-2 justify-end pt-2 border-t border-gray-100">
+                            <button
+                                onClick={() => { setShowCandidateRefuseModal(false); setCandidateRefuseMotif(""); setCandidateRefuseData(null); }}
+                                className="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                onClick={() => handleCandidateRefuse(candidateRefuseData.listeId, candidateRefuseData.candidatId, candidateRefuseMotif)}
+                                disabled={processing || !candidateRefuseMotif.trim()}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                            >
+                                <XCircle size={14} /> Confirmer le refus
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        )}
+    </div>
     );
 }

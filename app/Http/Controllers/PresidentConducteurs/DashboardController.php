@@ -160,6 +160,7 @@ class DashboardController extends Controller
         $tresorerie = $this->buildTresorerieData();
 
         // Statistiques détaillées pour le dashboard
+        $totalProcessed = $validatedCount + $refusedCount;
         $statsActes = [
             'total' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)->count(),
             'par_type' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)
@@ -175,10 +176,15 @@ class DashboardController extends Controller
                 ->get()
                 ->mapWithKeys(fn ($a) => [$a->classe?->nom ?? 'Sans classe' => $a->count])
                 ->toArray(),
-            'taux_acceptation' => $pendingCount > 0 ? round(($validatedCount / ($validatedCount + $refusedCount)) * 100, 1) : 0,
+            'taux_acceptation' => ($totalProcessed > 0 && $validatedCount > 0)
+                ? round(($validatedCount / $totalProcessed) * 100, 1)
+                : 0,
             'delai_moyen' => ActeLiturgiqueHistorique::where('acteur_id', $user->id)
                 ->whereIn('statut_nouveau', [ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR, ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR])
+                ->whereNotNull('acte_id')
+                ->whereHas('acte', fn ($q) => $q->whereNotNull('created_at'))
                 ->get()
+                ->filter(fn ($h) => $h->acte && $h->acte->created_at && $h->created_at)
                 ->avg(fn ($h) => $h->created_at->diffInHours($h->acte->created_at)) ?? 0,
         ];
 

@@ -162,6 +162,15 @@ class LiturgieController extends Controller
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
+        // Ensure classe.conducteur is loaded for fallback conducteur display
+        $actes->getCollection()->each(function (ActeLiturgique $acte) {
+            if (!$acte->relationLoaded('classe')) {
+                $acte->load('classe.conducteur');
+            } elseif (!$acte->classe?->relationLoaded('conducteur')) {
+                $acte->classe->load('conducteur');
+            }
+        });
+
         $stepRoles = [
             ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR => 'Conducteur de classe',
             ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR => 'Conducteur de classe',
@@ -220,6 +229,9 @@ class LiturgieController extends Controller
             $motifRefus = $acte->motif_refus;
             $refusePar = $acte->refuse_par;
 
+            // Conducteur affiché : acte.conducteur ?? classe.conducteur
+            $conducteurAfficheur = $acte->conducteur ?? $acte->classe?->conducteur;
+
             // URL vers les sacrements si c'est un dossier de campagne
             $sacrementsUrl = $acte->campagne_id ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id]) : null;
 
@@ -234,12 +246,12 @@ class LiturgieController extends Controller
                 'famille'        => $acte->membre?->family ? ['nom' => $acte->membre->family->nom] : ($acte->family ? ['nom' => $acte->family->nom] : null),
                 'classe'         => $acte->classe?->nom,
                 'classe_id'      => $acte->classe_id,
-                'conducteur'     => $acte->conducteur ? ['name' => $acte->conducteur->name] : null,
+                'conducteur'     => $conducteurAfficheur ? ['name' => $conducteurAfficheur->name] : null,
                 'date_souhaitee' => $acte->date_souhaitee,
                 'created_at'     => optional($acte->created_at)->toISOString(),
                 'chronologie'    => $chronologie,
                 'fiche_url'      => $ficheUrl,
-                'conducteur_nom' => $acte->conducteur?->name,
+                'conducteur_nom' => $conducteurAfficheur?->name,
                 'bureau_conducteur_nom' => $acte->bureauConducteur?->name,
                 'pasteur_nom'    => $acte->pasteur?->name,
                 'motif_refus'    => $motifRefus,

@@ -46,6 +46,11 @@ class CheckRole
             return $next($request);
         }
 
+        // Le bureau_conducteur a accès aux routes du conducteur
+        if ($userRole === 'bureau_conducteur' && in_array('conducteur', $roles, true)) {
+            return $next($request);
+        }
+
         // Un responsable de famille (rôle réel, pas effectiveRole) a aussi les droits d'un membre de famille
         // Cela ne doit pas s'appliquer aux pasteurs qui ont effectiveRole = responsable_famille
         if ($userRole === 'responsable_famille' && in_array('membre_famille', $roles, true)) {

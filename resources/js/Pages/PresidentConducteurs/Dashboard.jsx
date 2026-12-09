@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, usePage } from "@inertiajs/react";
 import { ArrowLeft } from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
@@ -26,17 +26,6 @@ const TABS = [
     { id: "statistiques", label: "Statistiques" },
 ];
 
-function TabPlaceholder({ label }) {
-    return (
-        <div className="bg-white rounded-xl shadow-sm border p-12 text-center">
-            <h3 className="text-lg font-bold text-gray-900 mb-2">{label}</h3>
-            <p className="text-sm text-gray-500">
-                Cet onglet sera bientôt disponible.
-            </p>
-        </div>
-    );
-}
-
 export default function Dashboard({
     actes,
     historique,
@@ -62,12 +51,13 @@ export default function Dashboard({
     sondages,
     seenSurveyIds,
     allMembers = [],
+    statsActes = {},
 }) {
     const { auth } = usePage().props;
     const [activeTab, setActiveTab] = useState("actes");
 
     // Lien de retour dynamique selon le rôle réel de l'utilisateur
-    const backRoute = auth?.user?.role === 'conducteur'
+    const backRoute = ['conducteur', 'bureau_conducteur'].includes(auth?.user?.role)
         ? '/conducteur/dashboard'
         : '/dashboard';
 
@@ -228,39 +218,135 @@ export default function Dashboard({
                             <div className="bg-white border border-gray-200 rounded-xl p-4">
                                 <h4 className="font-semibold text-gray-900 mb-4">Répartition par type d'acte</h4>
                                 <div className="space-y-2">
-                                    {actes?.data?.reduce((acc, acte) => {
-                                        const type = acte.type_acte || 'inconnu';
-                                        acc[type] = (acc[type] || 0) + 1;
-                                        return acc;
-                                    }, {}) && Object.entries(actes.data.reduce((acc, acte) => {
-                                        const type = acte.type_acte || 'inconnu';
-                                        acc[type] = (acc[type] || 0) + 1;
-                                        return acc;
-                                    }, {})).map(([type, count]) => (
-                                        <div key={type} className="flex items-center justify-between">
-                                            <span className="text-sm text-gray-700 capitalize">{type.replace(/_/g, ' ')}</span>
-                                            <span className="font-semibold text-gray-900">{count}</span>
-                                        </div>
-                                    ))}
+                                    {(() => {
+                                        // Utilise statsActes.par_type (données complètes backend) ou fallback sur agrégation actes/historique/listesSacrements
+                                        const statsType = statsActes?.par_type || {};
+
+                                        // Si statsActes est vide, agréger depuis actes.data, historique.data et listesSacrements
+                                        if (Object.keys(statsType).length === 0) {
+                                            const aggregated = {};
+                                            [...(actes?.data || []), ...(historique?.data || [])].forEach(a => {
+                                                const t = a.type_acte || 'inconnu';
+                                                aggregated[t] = (aggregated[t] || 0) + 1;
+                                            });
+                                            listesSacrements.forEach(liste => {
+                                                liste.candidats?.forEach(c => {
+                                                    const t = c.type || c.type_acte || 'inconnu';
+                                                    aggregated[t] = (aggregated[t] || 0) + 1;
+                                                });
+                                            });
+                                            return Object.entries(aggregated);
+                                        }
+                                        return Object.entries(statsType);
+                                    })().map(([type, count]) => {
+                                        // Libellés français propres
+                                        const typeLabels = {
+                                            'bapteme': 'Baptême',
+                                            'premiere_communion': 'Première communion',
+                                            'bapteme_premiere_communion': 'Baptême + Première communion',
+                                            'mariage': 'Mariage',
+                                            'naissance': 'Présentation d\'enfant',
+                                            'deces': 'Décès',
+                                            'priere': 'Prière d\'intercession',
+                                            'grace': 'Action de grâce',
+                                            'generale': 'Annonce générale',
+                                            'annonce': 'Annonce',
+                                            'annonce_liturgique': 'Annonce liturgique',
+                                            'felicitations': 'Félicitations',
+                                        };
+                                        const label = typeLabels[type] || type.replace(/_/g, ' ');
+                                        return (
+                                            <div key={type} className="flex items-center justify-between">
+                                                <span className="text-sm text-gray-700">{label}</span>
+                                                <span className="font-semibold text-gray-900">{count}</span>
+                                            </div>
+                                        );
+                                    })}
+                                    {(() => {
+                                        const statsType = statsActes?.par_type || {};
+                                        const hasData = Object.keys(statsType).length > 0 ||
+                                            (actes?.data?.length > 0) ||
+                                            (historique?.data?.length > 0) ||
+                                            (listesSacrements?.some(l => l.candidats?.length > 0));
+                                        if (!hasData) {
+                                            return (
+                                                <div className="text-center py-4 text-gray-500 text-sm">
+                                                    Aucun acte liturgique enregistré pour le moment.
+                                                </div>
+                                            );
+                                        }
+                                        return null;
+                                    })()}
                                 </div>
                             </div>
                             <div className="bg-white border border-gray-200 rounded-xl p-4">
                                 <h4 className="font-semibold text-gray-900 mb-4">Répartition par statut</h4>
                                 <div className="space-y-2">
-                                    {actes?.data?.reduce((acc, acte) => {
-                                        const statut = acte.statut || 'inconnu';
-                                        acc[statut] = (acc[statut] || 0) + 1;
-                                        return acc;
-                                    }, {}) && Object.entries(actes.data.reduce((acc, acte) => {
-                                        const statut = acte.statut || 'inconnu';
-                                        acc[statut] = (acc[statut] || 0) + 1;
-                                        return acc;
-                                    }, {})).map(([statut, count]) => (
-                                        <div key={statut} className="flex items-center justify-between">
-                                            <span className="text-sm text-gray-700">{statut.replace(/_/g, ' ')}</span>
-                                            <span className="font-semibold text-gray-900">{count}</span>
-                                        </div>
-                                    ))}
+                                    {(() => {
+                                        // Agrégation depuis actes.data (en attente), historique.data (traitées), listesSacrements
+                                        const aggregated = {};
+                                        [...(actes?.data || []), ...(historique?.data || [])].forEach(a => {
+                                            const s = a.statut || 'inconnu';
+                                            aggregated[s] = (aggregated[s] || 0) + 1;
+                                        });
+                                        listesSacrements.forEach(liste => {
+                                            liste.candidats?.forEach(c => {
+                                                const s = c.suivi_sacrement?.etape || c.statut || 'soumis';
+                                                aggregated[s] = (aggregated[s] || 0) + 1;
+                                            });
+                                        });
+                                        return Object.entries(aggregated);
+                                    })().map(([statut, count]) => {
+                                        // Libellés français propres pour statuts
+                                        const statutLabels = {
+                                            'EN_ATTENTE_CONDUCTEUR': 'En attente du conducteur',
+                                            'TRANSMISE_AU_BUREAU_CONDUCTEUR': 'Transmise au Bureau',
+                                            'TRANSMISE_AU_PASTEUR': 'Transmise au Pasteur',
+                                            'VALIDEE': 'Validée',
+                                            'PUBLIEE': 'Publiée',
+                                            'CELEBRE': 'Célébré',
+                                            'TERMINE': 'Terminé',
+                                            'ARCHIVEE': 'Archivée',
+                                            'REFUSEE_PAR_CONDUCTEUR': 'Refusée par le conducteur',
+                                            'REFUSEE_PAR_BUREAU_CONDUCTEUR': 'Refusée par le Bureau',
+                                            'REFUSEE_PAR_PASTEUR': 'Refusée par le Pasteur',
+                                            'ANNULEE': 'Annulée',
+                                            'soumis': 'Soumis',
+                                            'transmis': 'Transmis au Bureau',
+                                            'bureau': 'Au Bureau',
+                                            'admis': 'Admis',
+                                            'refuse': 'Refusé',
+                                            'a_corriger': 'À corriger',
+                                        };
+                                        const label = statutLabels[statut] || statut.replace(/_/g, ' ');
+                                        return (
+                                            <div key={statut} className="flex items-center justify-between">
+                                                <span className="text-sm text-gray-700">{label}</span>
+                                                <span className="font-semibold text-gray-900">{count}</span>
+                                            </div>
+                                        );
+                                    })}
+                                    {(() => {
+                                        const aggregated = {};
+                                        [...(actes?.data || []), ...(historique?.data || [])].forEach(a => {
+                                            const s = a.statut || 'inconnu';
+                                            aggregated[s] = (aggregated[s] || 0) + 1;
+                                        });
+                                        listesSacrements.forEach(liste => {
+                                            liste.candidats?.forEach(c => {
+                                                const s = c.suivi_sacrement?.etape || c.statut || 'soumis';
+                                                aggregated[s] = (aggregated[s] || 0) + 1;
+                                            });
+                                        });
+                                        if (Object.keys(aggregated).length === 0) {
+                                            return (
+                                                <div className="text-center py-4 text-gray-500 text-sm">
+                                                    Aucun acte liturgique enregistré pour le moment.
+                                                </div>
+                                            );
+                                        }
+                                        return null;
+                                    })()}
                                 </div>
                             </div>
                         </div>
