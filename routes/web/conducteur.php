@@ -113,14 +113,18 @@ Route::middleware(['auth', 'role:conducteur'])->group(function () {
             ->orderBy('nom')
             ->get();
 
+        $campagneSacrement = app(\App\Services\CampagneSacrementService::class)->publicStatus();
+        $peutInscrireSacrements = \App\Support\SacrementAccess::canRegister($user);
+
         return Inertia::render('Conducteur/Liturgie/Selection', [
             'familyMembers' => $familyMembers,
+            'campagneSacrement' => $campagneSacrement,
+            'peutInscrireSacrements' => $peutInscrireSacrements,
         ]);
     })->name('conducteur.liturgie.selection');
     Route::get('/conducteur/liturgie/nouvelle/formulaire', function (\Illuminate\Http\Request $request) {
         $type = $request->query('type_acte');
         $map = [
-            'bapteme' => 'BaptemeForm',
             'mariage' => 'MariageForm',
             'naissance' => 'NaissanceForm',
             'deces' => 'DecesForm',

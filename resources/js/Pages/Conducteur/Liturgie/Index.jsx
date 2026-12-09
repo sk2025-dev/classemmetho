@@ -3,7 +3,41 @@ import { normalizePhotoUrl } from "@/Helpers/PhotoUrlHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
 import { PRIERE_TYPES, getRefusalInfo } from "../../Liturgie/helpers/acteTypes";
-import { isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
+import {
+    isPendingStatus,
+    isValidatedStatus,
+    isRejectedStatus,
+    getDossierStepIndex,
+    getDossierStageLabel,
+} from "../../Liturgie/constants/workflowLabels";
+import {
+    BookOpen,
+    ExternalLink,
+    X,
+    Check,
+    AlertCircle,
+    RotateCcw,
+    Calendar,
+    Clock,
+    Users,
+    FileText,
+    Zap,
+    Bell,
+    Heart,
+    Baby,
+    Droplet,
+    Wheat,
+    Church,
+    Flame,
+    Cross,
+    Sparkles,
+    Megaphone,
+    Award,
+    HandHeart,
+    Home,
+    Eye,
+    Plus,
+} from "lucide-react";
 
 const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const sacrementTypes = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
@@ -560,13 +594,13 @@ const ANNONCE_TYPES = [
     {
         value: "grace",
         label: "Prière d'action de grâce / remerciement",
-        emoji: "🙌",
+        icon: HandHeart,
         color: "gold",
     },
     {
         value: "priere",
         label: "Prière d'intercession",
-        emoji: "🙏",
+        icon: Heart,
         color: "violet",
     },
 ];
@@ -687,9 +721,9 @@ export default function Index({
             setFlashForm({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
             setFlashErrors({});
             setShowFlashModal(false);
-            setToast("✅ Annonce soumise ! Elle sera publiée après validation par l'administrateur.");
+            setToast("Annonce soumise ! Elle sera publiée après validation par l'administrateur.");
         } catch (err) {
-            setToast("❌ " + (err.response?.data?.message || "Une erreur est survenue."));
+            setToast("Erreur : " + (err.response?.data?.message || "Une erreur est survenue."));
         } finally {
             setFlashSubmitting(false);
         }
@@ -704,6 +738,10 @@ export default function Index({
     const [annonceComment, setAnnonceComment] = useState("");
     const [annonceProcessing, setAnnonceProcessing] = useState(false);
     const [annSelectedIds, setAnnSelectedIds] = useState(() => new Set());
+    // Bulk refuse modal state for annonces
+    const [bulkRefuseAnnoncesModal, setBulkRefuseAnnoncesModal] = useState(false);
+    const [bulkRefuseAnnoncesIds, setBulkRefuseAnnoncesIds] = useState([]);
+    const [bulkRefuseAnnoncesReason, setBulkRefuseAnnoncesReason] = useState("");
     // création d'annonces par le conducteur
     const [annonceForm, setAnnonceForm] = useState({
         type_annonce: "",
@@ -1054,7 +1092,10 @@ export default function Index({
     const annTraitees = filteredAnnonces.filter(
         (a) => a.statut !== "SOUMISE" && !isMyAnnonce(a),
     );
-    const annMines = filteredAnnonces.filter((a) => isMyAnnonce(a));
+    // Mes demandes de prière : seulement les types "grace" et "priere" (exclut Flash Info et autres)
+    const annMines = filteredAnnonces.filter(
+        (a) => isMyAnnonce(a) && ["grace", "priere"].includes(a.type_annonce),
+    );
     const annDisplay =
         annoncesSubTab === "pending"
             ? annEnAttente
@@ -1239,12 +1280,21 @@ export default function Index({
             const n = new Set(prev);
             allPageSelected
                 ? pagedSoumises.forEach((a) => n.delete(a.id))
-                : pagedSoumises.forEach((a) => n.add(a.id));
+                : pagedSoumises.forEach((a) => {
+                    // Exclure les sacrements de la sélection groupée
+                    if (!sacrementTypes.includes(a.type_acte)) {
+                        n.add(a.id);
+                    }
+                });
             return n;
         });
 
     const approveSelected = async () => {
-        const ids = Array.from(selectedIds);
+        // Exclure les sacrements de la validation groupée
+        const ids = Array.from(selectedIds).filter((id) => {
+            const acte = localActes.find((a) => a.id === id);
+            return acte && !sacrementTypes.includes(acte.type_acte);
+        });
         if (!ids.length) return;
         try {
             setProcessing(true);
@@ -1267,7 +1317,7 @@ export default function Index({
                 ),
             );
             clearSelection();
-            showToast("✅ Demandes transmises au Bureau des Conducteurs.");
+            showToast("Demandes transmises au Bureau des Conducteurs.");
         } catch (e) {
             showToast(
                 e?.response?.data?.message || "Echec de la validation groupée.",
@@ -1278,10 +1328,25 @@ export default function Index({
     };
 
     const refuseSelected = async () => {
-        const ids = Array.from(selectedIds);
+        // Exclure les sacrements du refus groupé
+        const ids = Array.from(selectedIds).filter((id) => {
+            const acte = localActes.find((a) => a.id === id);
+            return acte && !sacrementTypes.includes(acte.type_acte);
+        });
         if (!ids.length) return;
-        const reason = window.prompt("Motif du refus ?");
-        if (!reason?.trim()) return;
+        setBulkRefuseIds(ids);
+        setBulkRefuseReason("");
+        setBulkRefuseOpen(true);
+    };
+
+    // État pour le modal de refus groupé
+    const [bulkRefuseOpen, setBulkRefuseOpen] = useState(false);
+    const [bulkRefuseIds, setBulkRefuseIds] = useState([]);
+    const [bulkRefuseReason, setBulkRefuseReason] = useState("");
+
+    const handleBulkRefuseSubmit = async () => {
+        if (!bulkRefuseReason.trim()) return;
+        const ids = bulkRefuseIds;
         try {
             setProcessing(true);
             for (const id of ids)
@@ -1289,7 +1354,7 @@ export default function Index({
                     withBasePath("", `/conducteur/liturgie/${id}/transition`),
                     {
                         statut: "REFUSEE_PAR_CONDUCTEUR",
-                        commentaire: reason,
+                        commentaire: bulkRefuseReason,
                     },
                 );
             setLocalActes((prev) =>
@@ -1299,12 +1364,15 @@ export default function Index({
                               ...a,
                               statut: "REFUSEE_PAR_CONDUCTEUR",
                               updated_at: new Date().toISOString(),
-                              note_conducteur: reason,
+                              note_conducteur: bulkRefuseReason,
                           }
                         : a,
                 ),
             );
             clearSelection();
+            setBulkRefuseOpen(false);
+            setBulkRefuseIds([]);
+            setBulkRefuseReason("");
             showToast("Demandes refusées.");
         } catch (e) {
             showToast(e?.response?.data?.message || "Echec du refus groupé.");
@@ -1345,7 +1413,7 @@ export default function Index({
             );
             closeModal();
             showToast(
-                statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR" ? "✅ Demande transmise au Bureau des Conducteurs."
+                statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR" ? "Demande transmise au Bureau des Conducteurs."
                     : "Demande refusée.",
             );
         } catch (e) {
@@ -1575,7 +1643,7 @@ export default function Index({
             closeAnnonceModal();
             showToast(
                 statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR"
-                    ? "✅ Demande de prière transmise au Bureau des Conducteurs."
+                    ? "Demande de prière transmise au Bureau des Conducteurs."
                     : "Demande de prière refusée.",
             );
         } catch (e) {
@@ -1620,7 +1688,7 @@ export default function Index({
                 ),
             );
             setAnnSelectedIds(new Set());
-            showToast("✅ Demandes de prière transmises au Bureau des Conducteurs.");
+            showToast("Demandes de prière transmises au Bureau des Conducteurs.");
         } catch (_e) {
             showToast("Echec de la validation groupée.");
         } finally {
@@ -1628,17 +1696,22 @@ export default function Index({
         }
     };
 
-    const refuseAnnonces = async (overrideIds = null) => {
+    const refuseAnnonces = (overrideIds = null) => {
         const sourceIds = overrideIds ?? Array.from(annSelectedIds);
         const ids = sourceIds.filter(
             (id) =>
                 localAnnonces.find((a) => a.id === id)?.statut === "SOUMISE",
         );
         if (!ids.length) return;
-        const reason = window.prompt(
-            "Motif du refus pour toutes les annonces sélectionnées ?",
-        );
-        if (!reason?.trim()) return;
+        setBulkRefuseAnnoncesIds(ids);
+        setBulkRefuseAnnoncesReason("");
+        setBulkRefuseAnnoncesModal(true);
+    };
+
+    const confirmBulkRefuseAnnonces = async () => {
+        const reason = bulkRefuseAnnoncesReason.trim();
+        const ids = bulkRefuseAnnoncesIds;
+        if (!reason || !ids.length) return;
         try {
             setAnnonceProcessing(true);
             for (const id of ids)
@@ -1667,6 +1740,9 @@ export default function Index({
                 ),
             );
             setAnnSelectedIds(new Set());
+            setBulkRefuseAnnoncesModal(false);
+            setBulkRefuseAnnoncesIds([]);
+            setBulkRefuseAnnoncesReason("");
             showToast("Demandes de prière refusées.");
         } catch (_e) {
             showToast("Echec du refus groupé.");
@@ -1705,7 +1781,7 @@ export default function Index({
             closeAnnonceModal();
             setAnnoncesSubTab("mine");
             setAnnoncesPage(1);
-            showToast("✅ Demande de prière soumise ! Elle sera traitée par le pasteur.");
+            showToast("Demande de prière soumise ! Elle sera traitée par le pasteur.");
         } catch (e) {
             showToast(e?.response?.data?.message || "Une erreur est survenue.");
         } finally {
@@ -1780,23 +1856,8 @@ export default function Index({
                         <Link
                             href={withBasePath("", "/conducteur/liturgie/selection")}
                             className="btn-create"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                         >
-                            <svg
-                                width="15"
-                                height="15"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth="2.5"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M12 4v16m8-8H4"
-                                />
-                            </svg>
-                            Créer un acte
+                            <Plus size={14} /> Créer un acte
                         </Link>
                     </div>
 
@@ -2183,34 +2244,28 @@ export default function Index({
                                 onChange={(e) => setQuickFilter(e.target.value)}
                             >
                                 <option value="all">
-                                    🔍 Tous les contenus
+                                    Tous les contenus
                                 </option>
                                 <optgroup label="Inscriptions aux sacrements">
                                     <option value="sacrements">Toutes les inscriptions aux sacrements</option>
-                                    <option value="bapteme">💧 Baptême</option>
-                                    <option value="premiere_communion">🍞 Première communion</option>
-                                    <option value="bapteme_premiere_communion">💧🍞 Baptême + Première communion</option>
+                                    <option value="bapteme">Baptême</option>
+                                    <option value="premiere_communion">Première communion</option>
+                                    <option value="bapteme_premiere_communion">Baptême + Première communion</option>
                                 </optgroup>
                                 <optgroup label="Actes liturgiques">
-                                    <option value="deces">🕯️ Décès</option>
-                                    <option value="mariage">💍 Mariage</option>
+                                    <option value="deces">Décès</option>
+                                    <option value="mariage">Mariage</option>
                                     <option value="naissance">
-                                        👶 Présentation d’enfant
+                                        Présentation d'enfant
                                     </option>
                                 </optgroup>
                                 <optgroup label="Demandes de prière">
-                                    <option value="grace">
-                                        🙌 Action de grâce
-                                    </option>
-                                    <option value="priere">🙏 Prière d'intercession</option>
+                                    <option value="grace">Action de grâce</option>
+                                    <option value="priere">Prière d'intercession</option>
                                 </optgroup>
                                 <optgroup label="Mes contenus">
-                                    <option value="mes_annonces">
-                                        🙏 Mes demandes de prière
-                                    </option>
-                                    <option value="mes_demandes">
-                                        📋 Mes demandes
-                                    </option>
+                                    <option value="mes_annonces">Mes demandes de prière</option>
+                                    <option value="mes_demandes">Mes demandes</option>
                                 </optgroup>
                             </select>
                             <input
@@ -2246,7 +2301,7 @@ export default function Index({
                             prettyType={prettyType}
                             formatDate={formatDate}
                             tone={tone}
-                            iconEmoji={iconEmoji}
+                            IconEmoji={IconEmoji}
                             normalizePhotoUrl={normalizePhotoUrl}
                             annEnAttente={annEnAttente}
                             approveAnnonces={approveAnnonces}
@@ -2265,8 +2320,13 @@ export default function Index({
                             prettyType={prettyType}
                             formatDate={formatDate}
                             tone={tone}
-                            iconEmoji={iconEmoji}
+                            IconEmoji={IconEmoji}
                             ANNONCE_TYPES={ANNONCE_TYPES}
+                            getDossierStepIndex={getDossierStepIndex}
+                            getDossierStageLabel={getDossierStageLabel}
+                            isPendingStatus={isPendingStatus}
+                            isValidatedStatus={isValidatedStatus}
+                            isRejectedStatus={isRejectedStatus}
                         />
                     )}
 
@@ -2332,7 +2392,7 @@ export default function Index({
                             prettyStatut={prettyStatut}
                             formatDate={formatDate}
                             tone={tone}
-                            iconEmoji={iconEmoji}
+                            IconEmoji={IconEmoji}
                             normalizePhotoUrl={normalizePhotoUrl}
                             getActeStatus={getActeStatus}
                             dot={dot}
@@ -2346,7 +2406,7 @@ export default function Index({
                             localActes={localActes}
                             prettyType={prettyType}
                             tone={tone}
-                            iconEmoji={iconEmoji}
+                            IconEmoji={IconEmoji}
                         />
                     )}
 
@@ -2359,7 +2419,7 @@ export default function Index({
                             formatDate={formatDate}
                             formatDateTime={formatDateTime}
                             tone={tone}
-                            iconEmoji={iconEmoji}
+                            IconEmoji={IconEmoji}
                             normalizePhotoUrl={normalizePhotoUrl}
                             getActeBadgeClass={getActeBadgeClass}
                             getActeStatus={getActeStatus}
@@ -2373,7 +2433,7 @@ export default function Index({
                             {/* Header */}
                             <div className="fi-header">
                                 <div className="fi-header-left">
-                                    <div className="fi-icon">📢</div>
+                                    <div className="fi-icon"><Megaphone size={24} /></div>
                                     <div>
                                         <div className="fi-title">Flash Info Paroissial</div>
                                         <div className="fi-sub">Diffusé aux membres de votre classe · Validé par l'administrateur</div>
@@ -2383,18 +2443,18 @@ export default function Index({
                                     <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                                     </svg>
-                                    Faire une annonce
+                                    Nouveau Flash Info
                                 </button>
                             </div>
 
                             {/* Liste */}
                             {flashList.length === 0 ? (
                                 <div className="fi-empty">
-                                    <div className="fi-empty-icon">📢</div>
+                                    <div className="fi-empty-icon"><Megaphone size={32} /></div>
                                     <div className="fi-empty-title">Aucune annonce soumise</div>
                                     <div className="fi-empty-sub">Cliquez sur "Faire une annonce" pour commencer.</div>
                                     <button className="fi-btn-new" onClick={() => setShowFlashModal(true)}>
-                                        + Faire ma première annonce
+                                        + Créer mon premier Flash Info
                                     </button>
                                 </div>
                             ) : (
@@ -2420,16 +2480,16 @@ export default function Index({
                                                         {titre}
                                                     </div>
                                                     <span className={`fi-badge ${isPublished ? "fi-badge-ok" : isArchived ? "fi-badge-arc" : "fi-badge-wait"}`}>
-                                                        {isPublished ? "✅ Publiée" : isArchived ? "Archivée" : "⏳ En attente"}
+                                                        {isPublished ? "Publiée" : isArchived ? "Archivée" : "En attente"}
                                                     </span>
                                                 </div>
                                                 <div className="fi-item-content">{contenu}</div>
                                                 <div className="fi-item-meta">
-                                                    <span>🕐 Soumis le {dateCreation}</span>
+                                                    <span><Clock size={12} /> Soumis le {dateCreation}</span>
                                                     {isPublished && a.date_publication && (
-                                                        <span className="fi-meta-ok">✓ Publié le {new Date(a.date_publication).toLocaleDateString("fr-FR")}</span>
+                                                        <span className="fi-meta-ok"><Check size={12} /> Publié le {new Date(a.date_publication).toLocaleDateString("fr-FR")}</span>
                                                     )}
-                                                    {dateExp && <span>📅 Expire le {dateExp}</span>}
+                                                    {dateExp && <span><Calendar size={12} /> Expire le {dateExp}</span>}
                                                 </div>
                                             </div>
                                         );
@@ -2444,7 +2504,7 @@ export default function Index({
                                         {/* En-tête */}
                                         <div className="fi-modal-head">
                                             <div className="fi-modal-head-left">
-                                                <div className="fi-modal-icon">📢</div>
+                                                <div className="fi-modal-icon"><Megaphone size={24} /></div>
                                                 <div>
                                                     <div className="fi-modal-title">Nouvelle annonce Flash Info</div>
                                                     <div className="fi-modal-sub">Sera publiée après validation par l'administrateur</div>
@@ -2538,7 +2598,7 @@ export default function Index({
                                                             Envoi en cours…
                                                         </>
                                                     ) : (
-                                                        <>📢 Soumettre</>
+                                                        <>Créer Flash Info</>
                                                     )}
                                                 </button>
                                             </div>
@@ -2719,17 +2779,82 @@ export default function Index({
                                                 </span>
                                                 <span className="modal-info-val">
                                                     <span
-                                                        className={`badge ${getActeBadgeClass(getActeStatus(selected))}`}
+                                                        className={`badge ${getActeBadgeClass(selected)}`}
                                                     >
                                                         <span className="badge-dot" />
-                                                        {prettyStatut(
-                                                            getActeStatus(
-                                                                selected,
-                                                            ),
-                                                        )}
+                                                        {prettyStatut(selected)}
                                                     </span>
                                                 </span>
                                             </div>
+                                            {(() => {
+                                                const refusalInfo = getRefusalInfo(selected);
+                                const isReturnedForCorrection = selected?.suivi_sacrement?.etape === 'a_corriger' || selected?.statut === 'EN_ATTENTE_CONDUCTEUR';
+                                const isCancelled = String(selected?.statut || '') === 'ANNULEE' || selected?.suivi_sacrement?.etape === 'annule';
+
+                                if (refusalInfo.isRefused || isReturnedForCorrection || isCancelled) {
+                                    const getLastHistoryComment = () => {
+                                        if (!selected?.historiques?.length) return null;
+                                        const lastHistory = selected.historiques[0];
+                                        return lastHistory?.commentaire || null;
+                                    };
+                                    const lastComment = getLastHistoryComment();
+                                    const motif = refusalInfo.motif || lastComment;
+                                    const acteur = refusalInfo.refusePar || selected?.historiques?.[0]?.acteur;
+                                    const date = selected?.historiques?.[0]?.created_at;
+
+                                    return (
+                                        <div style={{ marginTop: 14, padding: 12, background: refusalInfo.isRefused ? "#fef2f2" : isCancelled ? "#f5f5f5" : "#fffbeb", border: refusalInfo.isRefused ? "1px solid #fecaca" : isCancelled ? "1px solid #d1d5db" : "1px solid #fde68a", borderRadius: 8 }}>
+                                            <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                                                <div style={{ flexShrink: 0, marginTop: 1 }}>
+                                                    {refusalInfo.isRefused && (
+                                                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                                        </svg>
+                                                    )}
+                                                    {isCancelled && !refusalInfo.isRefused && (
+                                                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#9ca3af" strokeWidth="2">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                                        </svg>
+                                                    )}
+                                                    {isReturnedForCorrection && !refusalInfo.isRefused && !isCancelled && (
+                                                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#f59e0b" strokeWidth="2">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                                        </svg>
+                                                    )}
+                                                </div>
+                                                <div style={{ flex: 1 }}>
+                                                    <span style={{ fontWeight: 700, color: refusalInfo.isRefused ? "#dc2626" : isCancelled ? "#9ca3af" : "#f59e0b" }}>
+                                                        {refusalInfo.isRefused ? "Refusé" : isCancelled ? "Annulé" : "Renvoyé pour correction"}
+                                                    </span>
+                                                    {motif && (
+                                                        <div style={{ marginTop: 4, color: refusalInfo.isRefused ? "#991b1b" : isCancelled ? "#6b7280" : "#92400e", whiteSpace: "pre-wrap" }}>
+                                                            <strong>Motif : </strong>{motif}
+                                                        </div>
+                                                    )}
+                                                    {(acteur || date) && (
+                                                        <div style={{ marginTop: 4, fontSize: 12, color: "#6b7280" }}>
+                                                            {acteur && (
+                                                                <span>
+                                                                    <strong>Par : </strong>
+                                                                    {typeof acteur === 'object' ? `${acteur.prenom} ${acteur.nom}` : acteur}
+                                                                </span>
+                                                            )}
+                                                            {acteur && date && <span style={{ marginLeft: 12 }}> · </span>}
+                                                            {date && (
+                                                                <span>
+                                                                    <strong>Le : </strong>
+                                                                    {formatDateTime(date)}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                                return null;
+                                            })()}
                                             {String(selected?.type_acte || "").toLowerCase() === "deces" && (
                                                 <div style={{ marginTop: 14, borderTop: "1px solid #e2e8f0", paddingTop: 14 }}>
                                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
@@ -2794,50 +2919,73 @@ export default function Index({
                                         )}
                                     {selected?.statut === "SOUMISE" && (
                                         <div className="modal-actions-inline">
-                                            <button
-                                                className="btn-modal btn-modal-gold"
-                                                onClick={() =>
-                                                    setModal("approve")
-                                                }
-                                            >
-                                                <svg
-                                                    width="13"
-                                                    height="13"
-                                                    fill="none"
-                                                    viewBox="0 0 24 24"
-                                                    stroke="currentColor"
-                                                    strokeWidth="2.5"
+                                            {sacrementTypes.includes(String(selected?.type_acte || "").toLowerCase()) ? (
+                                                <Link
+                                                    href={withBasePath("", "/sacrements")}
+                                                    className="btn-modal btn-modal-emerald"
+                                                    style={{
+                                                        width: "100%",
+                                                        display: "inline-flex",
+                                                        alignItems: "center",
+                                                        justifyContent: "center",
+                                                        gap: 8,
+                                                        textDecoration: "none",
+                                                    }}
+                                                    target="_blank"
                                                 >
-                                                    <path
-                                                        strokeLinecap="round"
-                                                        strokeLinejoin="round"
-                                                        d="M5 13l4 4L19 7"
-                                                    />
-                                                </svg>
-                                                Valider & transmettre
-                                            </button>
-                                            <button
-                                                className="btn-modal btn-modal-red"
-                                                onClick={() =>
-                                                    setModal("refuse")
-                                                }
-                                            >
-                                                <svg
-                                                    width="13"
-                                                    height="13"
-                                                    fill="none"
-                                                    viewBox="0 0 24 24"
-                                                    stroke="currentColor"
-                                                    strokeWidth="2.5"
-                                                >
-                                                    <path
-                                                        strokeLinecap="round"
-                                                        strokeLinejoin="round"
-                                                        d="M6 18L18 6M6 6l12 12"
-                                                    />
-                                                </svg>
-                                                Refuser
-                                            </button>
+                                                    <BookOpen size={14} />
+                                                    <Sparkles size={14} />
+                                                    Gérer dans Sacrements
+                                                    <ExternalLink size={14} />
+                                                </Link>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        className="btn-modal btn-modal-gold"
+                                                        onClick={() =>
+                                                            setModal("approve")
+                                                        }
+                                                    >
+                                                        <svg
+                                                            width="13"
+                                                            height="13"
+                                                            fill="none"
+                                                            viewBox="0 0 24 24"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2.5"
+                                                        >
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                d="M5 13l4 4L19 7"
+                                                            />
+                                                        </svg>
+                                                        Valider & transmettre
+                                                    </button>
+                                                    <button
+                                                        className="btn-modal btn-modal-red"
+                                                        onClick={() =>
+                                                            setModal("refuse")
+                                                        }
+                                                    >
+                                                        <svg
+                                                            width="13"
+                                                            height="13"
+                                                            fill="none"
+                                                            viewBox="0 0 24 24"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2.5"
+                                                        >
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                d="M6 18L18 6M6 6l12 12"
+                                                            />
+                                                        </svg>
+                                                        Refuser
+                                                    </button>
+                                                </>
+                                            )}
                                         </div>
                                     )}
                                     {selected?.details?.ceremonie_statut ===
@@ -3461,10 +3609,14 @@ export default function Index({
                     >
                         <div className="modal-head ann-modal-head">
                             <div>
-                                <div className="modal-title">
-                                    {annonceStep === 1 && "✦ Nouvelle demande de prière"}
-                                    {annonceStep === 2 &&
-                                        `${selectedType?.emoji || "🙏"} ${selectedType?.label || "Demande de prière"}`}
+                                <div className="modal-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                    {annonceStep === 1 && <>✦ Nouvelle demande de prière</>}
+                                    {annonceStep === 2 && selectedType && (
+                                        <>
+                                            <selectedType.icon size={18} />
+                                            {selectedType.label || "Demande de prière"}
+                                        </>
+                                    )}
                                     {annonceStep === 3 && "✓ Confirmation"}
                                 </div>
                                 <div className="modal-sub">
@@ -3529,7 +3681,7 @@ export default function Index({
                                             }
                                         >
                                             <span className="atb-emoji">
-                                                {type.emoji}
+                                                <type.icon size={18} />
                                             </span>
                                             <span className="atb-label">
                                                 {type.label}
@@ -3716,7 +3868,7 @@ export default function Index({
                                         className={`ann-recap-type atype-${selectedType?.color}`}
                                     >
                                         <span style={{ fontSize: 30 }}>
-                                            {selectedType?.emoji}
+                                            {selectedType && <selectedType.icon size={28} />}
                                         </span>
                                         <div>
                                             <div className="art-label">
@@ -3873,7 +4025,7 @@ export default function Index({
                                             Envoi...
                                         </>
                                     ) : (
-                                        <>📢 Soumettre l'annonce</>
+                                        <> <Megaphone size={14} /> Soumettre l'annonce</>
                                     )}
                                 </button>
                             )}
@@ -3895,11 +4047,14 @@ export default function Index({
                                 >
                                     {annonceModal === "detail" && (
                                         <span style={{ fontSize: 20 }}>
-                                            {ANNONCE_TYPES.find(
-                                                (t) =>
-                                                    t.value ===
-                                                    (selectedAnnonce.type_annonce || selectedAnnonce.type_acte),
-                                            )?.emoji || "📢"}
+                                            {(() => {
+                                                const t = ANNONCE_TYPES.find(
+                                                    (x) =>
+                                                        x.value ===
+                                                        (selectedAnnonce.type_annonce || selectedAnnonce.type_acte),
+                                                );
+                                                return t ? <t.icon size={20} /> : <Megaphone size={20} />;
+                                            })()}
                                         </span>
                                     )}
                                     {annonceModal === "approve" && (
@@ -3990,19 +4145,14 @@ export default function Index({
                                         Type d'annonce
                                     </span>
                                     <span className="modal-info-val">
-                                        {ANNONCE_TYPES.find(
-                                            (t) =>
-                                                t.value ===
-                                                (selectedAnnonce.type_annonce || selectedAnnonce.type_acte),
-                                        )?.emoji || "📢"}{" "}
-                                        {ANNONCE_TYPES.find(
-                                            (t) =>
-                                                t.value ===
-                                                (selectedAnnonce.type_annonce || selectedAnnonce.type_acte),
-                                        )?.label ||
-                                            selectedAnnonce.type_annonce ||
-                                            selectedAnnonce.type_acte ||
-                                            "—"}
+                                        {(() => {
+                                            const t = ANNONCE_TYPES.find(
+                                                (x) =>
+                                                    x.value ===
+                                                    (selectedAnnonce.type_annonce || selectedAnnonce.type_acte),
+                                            );
+                                            return t ? <> <t.icon size={14} /> {t.label} </> : <> <Megaphone size={14} /> Annonce </>;
+                                        })()}
                                     </span>
                                 </div>
 
@@ -4041,7 +4191,7 @@ export default function Index({
                                             Classe
                                         </span>
                                         <span className="modal-info-val">
-                                            🏠 {selectedAnnonce.classe.nom}
+                                            <Home size={14} /> {selectedAnnonce.classe.nom}
                                         </span>
                                     </div>
                                 )}
@@ -4483,6 +4633,77 @@ export default function Index({
                 </div>
             )}
 
+            {/* BULK REFUSE MODAL - Annonces */}
+            {bulkRefuseAnnoncesModal && (
+                <div className="modal-overlay open" onClick={() => setBulkRefuseAnnoncesModal(false)}>
+                    <div
+                        className="modal modal-ann"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: 480 }}
+                    >
+                        <div className="modal-head">
+                            <div className="modal-head-left">
+                                <div className="modal-head-icon red">
+                                    <svg
+                                        width="16"
+                                        height="16"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        strokeWidth="2.5"
+                                    >
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            d="M6 18L18 6M6 6l12 12"
+                                        />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div className="modal-title">Refuser les annonces sélectionnées</div>
+                                    <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                                        {bulkRefuseAnnoncesIds.length} annonce{bulkRefuseAnnoncesIds.length > 1 ? "s" : ""} à refuser
+                                    </div>
+                                </div>
+                            </div>
+                            <button className="modal-close" onClick={() => setBulkRefuseAnnoncesModal(false)}>
+                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <div className="modal-field" style={{ marginTop: 16 }}>
+                                <label className="modal-label">
+                                    Motif du refus{" "}
+                                    <span className="modal-required">*</span>
+                                </label>
+                                <textarea
+                                    className="modal-textarea"
+                                    value={bulkRefuseAnnoncesReason}
+                                    onChange={(e) => setBulkRefuseAnnoncesReason(e.target.value)}
+                                    placeholder="Expliquez pourquoi ces annonces sont refusées…"
+                                    rows={4}
+                                    autoFocus
+                                />
+                            </div>
+                        </div>
+                        <div className="modal-foot">
+                            <button className="btn-modal btn-modal-ghost" onClick={() => setBulkRefuseAnnoncesModal(false)}>
+                                Annuler
+                            </button>
+                            <button
+                                className="btn-modal btn-modal-red"
+                                disabled={annonceProcessing || !bulkRefuseAnnoncesReason.trim()}
+                                onClick={confirmBulkRefuseAnnonces}
+                            >
+                                {annonceProcessing ? "Traitement..." : "Confirmer le refus"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* TOAST */}
             {toast && <div className="toast">{toast}</div>}
         </div>
@@ -4504,21 +4725,43 @@ function prettyType(type) {
 }
 function getActeStatus(acte) {
     if (!acte) return null;
-    return acte.details?.ceremonie_statut || acte.statut;
+    // Pour les cérémonies de mariage, on garde le statut de cérémonie
+    if (acte.type_acte === 'mariage' && acte.details?.ceremonie_statut) {
+        return acte.details.ceremonie_statut;
+    }
+    // Pour les sacrements, on retourne le statut business (sera utilisé avec getDossierStageLabel)
+    return acte.statut;
 }
-function getActeBadgeClass(status) {
-    if (isPendingStatus(status))
-        return "badge-soumise"; // Using badge-soumise for pending (orange)
-    if (isValidatedStatus(status))
-        return "badge-valide";
-    if (isRejectedStatus(status))
-        return "badge-refuse";
+
+function getActeBadgeClass(acte) {
+    // Pour les cérémonies de mariage
+    if (acte.type_acte === 'mariage' && acte.details?.ceremonie_statut) {
+        const status = acte.details.ceremonie_statut;
+        if (isPendingStatus(status)) return "badge-soumise";
+        if (isValidatedStatus(status)) return "badge-valide";
+        if (isRejectedStatus(status)) return "badge-refuse";
+        return "badge-transmis";
+    }
+    // Pour les sacrements, on utilise le badge basé sur le statut business
+    const status = acte.statut;
+    if (isPendingStatus(status)) return "badge-soumise";
+    if (isValidatedStatus(status)) return "badge-valide";
+    if (isRejectedStatus(status)) return "badge-refuse";
     return "badge-transmis";
 }
-function prettyStatut(s) {
+
+function prettyStatut(acteOrStatus) {
+    // Si c'est un objet acte (pour les sacrements), utiliser getDossierStageLabel
+    if (acteOrStatus && typeof acteOrStatus === 'object' && acteOrStatus.id) {
+        // C'est un dossier sacrement
+        return getDossierStageLabel(acteOrStatus);
+    }
+    // Sinon c'est un statut string (pour les cérémonies ou annonces)
+    const s = acteOrStatus;
     const m = {
         SOUMISE: "Soumise",
-        TRANSMISE_AU_BUREAU_CONDUCTEUR: "Transmise au Bureau", TRANSMISE_AU_PASTEUR: "Transmise au pasteur",
+        TRANSMISE_AU_BUREAU_CONDUCTEUR: "Transmise au Bureau",
+        TRANSMISE_AU_PASTEUR: "Transmise au pasteur",
         EN_ATTENTE_CONDUCTEUR: "En attente du conducteur",
         CEREMONIE_SOUMISE_AU_CONDUCTEUR: "Date soumise au conducteur",
         CEREMONIE_TRANSMISE_AU_PASTEUR: "Date transmise au pasteur",
@@ -4526,7 +4769,8 @@ function prettyStatut(s) {
         VALIDEE: "Validée",
         PUBLIEE: "Publiée",
         ARCHIVEE: "Archivée",
-        REFUSEE_PAR_BUREAU_CONDUCTEUR: "Refusée par le Bureau", REFUSEE_PAR_CONDUCTEUR: "Date refusée par conducteur",
+        REFUSEE_PAR_BUREAU_CONDUCTEUR: "Refusée par le Bureau",
+        REFUSEE_PAR_CONDUCTEUR: "Date refusée par conducteur",
         CEREMONIE_REFUSEE_PAR_CONDUCTEUR: "Date refusée",
         REFUSEE_PAR_PASTEUR: "Refusée par pasteur",
         CEREMONIE_REFUSEE_PAR_PASTEUR: "Date refusée",
@@ -4555,17 +4799,18 @@ function tone(type) {
     };
     return m[type] || "blue";
 }
-function iconEmoji(type) {
-    const m = {
-        bapteme: "🕊️",
-        mariage: "💍",
-        premiere_communion: "🍞",
-        bapteme_premiere_communion: "🕊️🍞",
-        confirmation: "✝️",
-        naissance: "👶",
-        deces: "🕯️",
+function IconEmoji({ type, size = 18 }) {
+    const icons = {
+        bapteme: Droplet,
+        mariage: Heart,
+        premiere_communion: Wheat,
+        bapteme_premiere_communion: Droplet,
+        confirmation: Cross,
+        naissance: Baby,
+        deces: Flame,
     };
-    return m[type] || "📜";
+    const Icon = icons[type] || FileText;
+    return <Icon size={size} />;
 }
 function dot(status) {
     if (
@@ -4811,7 +5056,11 @@ const styles = `
 /* ── BADGES ── */
 .badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:10px;font-weight:700;letter-spacing:.04em;}
 .badge-dot{width:5px;height:5px;border-radius:50%;background:currentColor}
-.badge-soumise{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(234,88,12,.22)}.badge-transmis{background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.28)}.badge-valide{background:var(--green-dim);color:var(--green);border:1px solid rgba(22,163,74,.22)}.badge-refuse{background:var(--red-dim);color:var(--red);border:1px solid #fecaca}
+.badge-soumise{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(234,88,12,.22)}
+.badge-transmis{background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.28)}
+.badge-transmis-pasteur{background:var(--violet-dim);color:var(--violet);border:1px solid rgba(91,63,175,.28)}
+.badge-valide{background:var(--green-dim);color:var(--green);border:1px solid rgba(22,163,74,.22)}
+.badge-refuse{background:var(--red-dim);color:var(--red);border:1px solid #fecaca}
 
 /* ── BUTTONS ── */
 .item-actions{display:flex;gap:6px}
@@ -4923,7 +5172,7 @@ const styles = `
 .stat-type-pct{font-size:11px;font-weight:700;color:var(--text3);width:30px;text-align:right}.stat-type-count{font-size:15px;font-weight:800;color:var(--text);width:28px;text-align:right}
 .stats-rates{padding:24px;display:flex;flex-direction:column;gap:24px}.rate-big{display:flex;justify-content:center}.rate-circle{position:relative;width:120px;height:120px}.rate-svg{width:100%;height:100%;transform:rotate(-90deg)}.rate-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.rate-pct{font-size:26px;font-weight:800;color:var(--text);line-height:1}.rate-lbl{font-size:10px;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
 .rate-rows{display:flex;flex-direction:column;gap:8px}.rate-row{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(255,255,255,.4);border-radius:8px}.rate-row.total-row{border-top:1px solid var(--border);margin-top:4px;padding-top:12px;background:rgba(255,255,255,.6)}
-.rate-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}.rate-dot.green{background:var(--green)}.rate-dot.gold{background:var(--gold)}.rate-dot.orange{background:var(--orange)}.rate-dot.blue{background:var(--blue)}
+.rate-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}.rate-dot.green{background:var(--green)}.rate-dot.gold{background:var(--gold)}.rate-dot.orange{background:var(--orange)}.rate-dot.red{background:var(--red)}.rate-dot.blue{background:var(--blue)}
 .rate-name{flex:1;font-size:12.5px;color:var(--text2);font-weight:500}.rate-val{font-size:14px;font-weight:800;color:var(--text)}
 
 /* ── MODALS ── */
@@ -5074,4 +5323,149 @@ const styles = `
 .fi-empty-title{font-size:15px;font-weight:700;color:#1E1B16}
 .fi-empty-sub{font-size:12.5px;color:#9C9484;margin-bottom:8px}
 .fi-modal{max-width:520px}
+
+  /* ── RESPONSIVE DESIGN ── */
+  /* Tablet - 1024px and below */
+  @media(max-width:1024px){
+    .grid-3-1,.grid-2{grid-template-columns:1fr}
+    .panel-side{order:1}
+    .panel{order:2}
+    .circuit-steps{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:16px}
+    .circuit-step{flex:1;min-width:140px;text-align:center}
+    .circuit-line{display:none}
+    .kpi-row{grid-template-columns:repeat(2,1fr)}
+    .ann-stat-row{flex-wrap:wrap;gap:8px}
+    .ann-stat-bar{flex:1;min-width:120px}
+    .ann-stat-cnt{margin-left:auto}
+    .date-grid{grid-template-columns:repeat(2,1fr)}
+    .fi-header{flex-direction:column;align-items:flex-start}
+    .fi-header-left{width:100%}
+    .fi-btn-new{width:100%;justify-content:center}
+    .fi-item-top{flex-direction:column;gap:6px}
+    .fi-item-meta{flex-direction:column;gap:4px}
+    .quick-tools{flex-wrap:wrap}
+    .quick-dropdown{width:100%}
+    .quick-search{width:100%}
+  }
+
+  /* Mobile - 768px and below */
+  @media(max-width:768px){
+    .page-content{padding:14px}
+    .page-heading h1{font-size:20px}
+    .kpi-row{grid-template-columns:1fr 1fr;gap:10px}
+    .kpi-card{padding:12px}
+    .kpi-icon{font-size:20px}
+    .kpi-value{font-size:20px}
+    .kpi-label{font-size:11px}
+    .tab-bar{overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+    .tab{padding:10px 14px;font-size:12px;flex-shrink:0}
+    .panel-head{flex-direction:column;align-items:flex-start;gap:10px}
+    .panel-actions{width:100%;flex-wrap:wrap;gap:8px}
+    .panel-actions button,.panel-actions a{flex:1;min-width:120px;text-align:center}
+    .panel-count-badge{order:-1}
+    .demande-item{padding:12px;flex-direction:column;gap:8px}
+    .demande-acte-icon{width:44px;height:44px;font-size:18px;flex-shrink:0}
+    .demande-info{width:100%}
+    .demande-meta{width:100%;flex-direction:column;align-items:flex-start;gap:8px}
+    .item-actions{width:100%;flex-wrap:wrap;gap:8px}
+    .item-actions button{flex:1;min-width:80px}
+    .bulk-check{margin-right:8px;flex-shrink:0}
+    .ann-subtabs{flex-wrap:wrap;gap:6px}
+    .ann-subtab{flex:1;min-width:80px;text-align:center;padding:8px 6px;font-size:11px}
+    .ann-item{flex-direction:column;gap:10px;padding:12px}
+    .ann-type-icon{width:38px;height:38px;font-size:16px;flex-shrink:0}
+    .ann-item-body{width:100%}
+    .ann-item-header{flex-wrap:wrap;gap:6px}
+    .ann-item-right{width:100%;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+    .ann-item-right .badge{flex:1;text-align:center}
+    .ann-item-right .item-actions{width:100%}
+    .circuit-steps{flex-direction:column;gap:12px}
+    .circuit-step{min-width:100%}
+    .circuit-dot{margin:0 auto 8px}
+    .circuit-text{text-align:center}
+    .date-shell-head{flex-direction:column;align-items:flex-start;gap:8px}
+    .date-shell-tools{width:100%;justify-content:flex-start}
+    .date-history-head{flex-direction:column;align-items:flex-start;gap:8px}
+    .date-card{padding:14px}
+    .date-grid{grid-template-columns:1fr}
+    .fi-list{gap:8px}
+    .fi-item{padding:12px}
+    .fi-item-title{font-size:13px}
+    .fi-item-content{font-size:12px}
+    .fi-empty{padding:32px 16px}
+    .fi-empty-icon{font-size:32px}
+    .fi-modal-box{margin:10px;max-height:calc(100vh - 20px);border-radius:12px}
+    .fi-modal-head{padding:16px 18px}
+    .fi-modal-body{padding:16px 18px}
+    .fi-modal-foot{padding:12px 18px;flex-direction:column-reverse;gap:8px}
+    .fi-btn-cancel,.fi-btn-submit{width:100%;text-align:center}
+    .modal{margin:10px;max-height:calc(100vh - 20px);border-radius:12px}
+    .modal-body{padding:18px 16px}
+    .modal-head{padding:14px 16px}
+    .modal-foot{padding:12px 16px;flex-direction:column-reverse;gap:8px}
+    .btn-modal{width:100%;justify-content:center}
+    .ann-type-grid{grid-template-columns:1fr}
+    .pager{flex-wrap:wrap;gap:8px}
+    .pager-btn{flex:1;min-width:80px}
+    .tab-count{font-size:10px;padding:1px 5px}
+    .empty-state svg{width:24px;height:24px}
+    .empty-state span{font-size:13px}
+    .ann-stat-row{flex-direction:column;align-items:flex-start;gap:6px}
+    .ann-stat-bar{width:100%}
+    .ann-stat-cnt{margin-left:0}
+    .ann-recap-type{flex-direction:column;text-align:center;gap:10px}
+    .fi-badge{font-size:9.5px;padding:2px 8px}
+    .ann-modal-preview{padding:10px 12px}
+    .fi-modal-notice{font-size:11px;padding:8px 12px}
+  }
+
+  /* Small mobile - 480px and below */
+  @media(max-width:480px){
+    .page-content{padding:10px}
+    .kpi-row{grid-template-columns:1fr}
+    .tab{padding:8px 10px;font-size:11px}
+    .tab svg{width:12px;height:12px}
+    .panel-actions button,.panel-actions a{min-width:100%;width:100%}
+    .demande-acte-icon{width:40px;height:40px;font-size:16px}
+    .item-actions button{min-width:100%;width:100%}
+    .bulk-check{display:none}
+    .ann-subtab{min-width:70px;padding:6px 4px;font-size:10px}
+    .ann-type-icon{width:34px;height:34px;font-size:14px}
+    .ann-item-right .badge{min-width:100%;width:100%}
+    .fi-btn-new{padding:10px 14px;font-size:12px}
+    .fi-item{padding:10px}
+    .fi-modal-box{margin:5px}
+    .fi-modal-head{padding:14px 16px}
+    .fi-modal-body{padding:14px 16px}
+    .fi-modal-foot{padding:10px 16px}
+    .modal{margin:5px;max-height:calc(100vh - 10px)}
+    .modal-body{padding:14px 12px}
+    .modal-input,.modal-textarea,.modal-select{padding:10px 12px;font-size:13px}
+    .btn-modal{padding:10px 16px;font-size:12px}
+    .fi-input,.fi-textarea{height:40px;font-size:13px}
+    .fi-btn-cancel,.fi-btn-submit{padding:10px 16px;font-size:12px}
+    .circuit-step{font-size:11px}
+    .circuit-dot{width:24px;height:24px}
+    .date-card{padding:12px}
+  }
+
+  /* Ensure all cards/rows use full width on small screens */
+  @media(max-width:768px){
+    .panel,.panel-side{width:100%}
+    .demande-item,.ann-item,.fi-item,.date-card{
+      box-sizing:border-box;
+      max-width:100%;
+      overflow:hidden;
+    }
+    .demande-info,.ann-item-body,.fi-item-content{
+      word-break:break-word;
+      overflow-wrap:break-word;
+    }
+    .ann-item-msg,.demande-type,.ann-item-type{
+      white-space:normal;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      max-width:100%;
+    }
+  }
 `;

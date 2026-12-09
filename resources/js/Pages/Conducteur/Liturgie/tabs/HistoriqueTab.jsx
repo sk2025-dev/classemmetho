@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { Eye } from "lucide-react";
 
 const PER_PAGE = 10;
 
@@ -9,7 +10,7 @@ export default function HistoriqueTab({
     prettyStatut,
     formatDate,
     tone,
-    iconEmoji,
+    IconEmoji,
     normalizePhotoUrl,
     getActeStatus,
     dot,
@@ -137,7 +138,7 @@ export default function HistoriqueTab({
                                 whiteSpace: "nowrap",
                             }}
                         >
-                            ✕ Réinitialiser
+                            Réinitialiser
                         </button>
                     )}
                 </div>
@@ -152,7 +153,12 @@ export default function HistoriqueTab({
                         </div>
                     ) : (
                         paged.map((acte) => (
-                            <div key={acte.id} className="timeline-item">
+                            <div
+                                key={acte.id}
+                                className="timeline-item"
+                                onClick={() => openModal("detail", acte)}
+                                style={{ cursor: "pointer" }}
+                            >
                                 <div className={`timeline-dot ${dot(getActeStatus(acte))}`} />
                                 <div className="timeline-content">
                                     <div className="timeline-action">
@@ -168,6 +174,16 @@ export default function HistoriqueTab({
                                     <div className="timeline-time">
                                         {formatDate(acte.updated_at || acte.created_at)}
                                     </div>
+                                    <button
+                                        type="button"
+                                        className="btn-small btn-view"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            openModal("detail", acte);
+                                        }}
+                                    >
+                                        <Eye size={12} /> Voir
+                                    </button>
                                 </div>
                             </div>
                         ))
@@ -224,7 +240,7 @@ export default function HistoriqueTab({
                                             style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }}
                                         />
                                     ) : (
-                                        <span>{iconEmoji(acte.type_acte)}</span>
+                                        <IconEmoji type={acte.type_acte} size={20} />
                                     )}
                                 </div>
                                 <div className="demande-info" onClick={() => openModal("detail", acte)}>

@@ -1,5 +1,6 @@
 import React from "react";
 import { withBasePath } from "../../../../Utils/urlHelper";
+import { Award, Church, FileText } from "lucide-react";
 
 const STATUTS_APRES_PASTEUR = ["VALIDEE", "PUBLIEE", "ARCHIVEE", "CELEBRE", "TERMINE"];
 const STATUTS_APRES_CEREMONIE = ["CELEBRE", "TERMINE"];
@@ -27,7 +28,7 @@ function BoutonTelechargement({ acte }) {
                 }}
                 onClick={actif ? () => window.open(withBasePath("", `/conducteur/liturgie/${acte.id}/certificat`), "_blank") : undefined}
             >
-                🏅 Certificat de baptême
+                <Award size={12} /> Certificat de baptême
             </button>
         );
     }
@@ -52,7 +53,7 @@ function BoutonTelechargement({ acte }) {
                 }}
                 onClick={actif ? () => window.open(withBasePath("", `/conducteur/liturgie/${acte.id}/certificat`), "_blank") : undefined}
             >
-                💍 Certificat de mariage
+                <Church size={12} /> Certificat de mariage
             </button>
         );
     }
@@ -74,7 +75,7 @@ function BoutonTelechargement({ acte }) {
                 }}
                 onClick={() => window.open(withBasePath("", `/conducteur/liturgie/${acte.id}/fiche?preview=1`), "_blank")}
             >
-                📄 Télécharger la fiche
+                <FileText size={12} /> Télécharger la fiche
             </button>
         );
     }
@@ -89,7 +90,7 @@ export default function MesDemandesTab({
     formatDate,
     formatDateTime,
     tone,
-    iconEmoji,
+    IconEmoji,
     normalizePhotoUrl,
     getActeBadgeClass,
     getActeStatus,
@@ -153,7 +154,7 @@ export default function MesDemandesTab({
                                     style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }}
                                 />
                             ) : (
-                                <span>{iconEmoji(acte.type_acte)}</span>
+                                <IconEmoji type={acte.type_acte} size={20} />
                             )}
                         </div>
                         <div className="demande-info">

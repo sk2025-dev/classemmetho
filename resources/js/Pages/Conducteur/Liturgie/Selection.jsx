@@ -9,19 +9,14 @@ import {
     MessageSquare,
     Calendar,
     Clock,
+    HandHeart,
+    Heart,
 } from "lucide-react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
 
 const ACTE_OPTIONS = [
-    {
-        key: "bapteme",
-        title: "Bapteme",
-        badge: "Sacrement",
-        description: "Demande de bapteme pour enfant ou adulte.",
-        tone: "blue",
-    },
     {
         key: "mariage",
         title: "Mariage",
@@ -49,13 +44,13 @@ const ANNONCE_TYPES = [
     {
         value: "grace",
         label: "Prière d'action de grâce / remerciement",
-        emoji: "🙌",
+        icon: HandHeart,
         color: "amber",
     },
     {
         value: "priere",
         label: "Prière d'intercession",
-        emoji: "🙏",
+        icon: Heart,
         color: "violet",
     },
 ];
@@ -84,6 +79,8 @@ function getPlaceholder(type) {
 export default function Selection({
     basePath: basePathProp = "/conducteur/liturgie",
     familyMembers = [],
+    campagneSacrement = null,
+    peutInscrireSacrements = false,
 }) {
     const basePath = withBasePath("", basePathProp);
     const [showAnnonceModal, setShowAnnonceModal] = useState(false);
@@ -165,7 +162,7 @@ export default function Selection({
                 annonceForm,
             );
             closeAnnonce();
-            notify("✅ Demande de prière soumise ! Elle sera transmise au Bureau des Conducteurs.");
+            notify("Demande de prière soumise ! Elle sera transmise au Bureau des Conducteurs.");
             setTimeout(() => router.visit(basePath), 1800);
         } catch (e) {
             notify(
@@ -289,6 +286,35 @@ export default function Selection({
                             </div>
                         </div>
                     </button>
+
+                    {peutInscrireSacrements && (
+                        <Link
+                            href={withBasePath("", campagneSacrement?.inscriptions_ouvertes ? "/sacrements?inscription=1" : "/sacrements")}
+                            className="group bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all"
+                        >
+                            <div className="h-1.5 bg-blue-500" />
+                            <div className="p-5">
+                                <div className="flex items-center justify-between mb-3">
+                                    <span className="text-xs font-bold px-2.5 py-1 rounded-full border bg-blue-50 text-blue-700 border-blue-200">
+                                        Inscription
+                                    </span>
+                                </div>
+                                <h2 className="text-xl font-bold text-gray-900 mb-2">
+                                    Baptême / Première communion
+                                </h2>
+                                <p className="text-sm text-gray-600 mb-4">
+                                    {campagneSacrement?.inscriptions_ouvertes
+                                        ? "Inscrire un membre de votre classe au baptême ou à la première communion."
+                                        : "Les inscriptions sont fermées. Vous pouvez consulter les dossiers de votre classe."}
+                                </p>
+                                <div className="inline-flex items-center justify-between w-full text-sm font-semibold text-slate-500">
+                                    {campagneSacrement?.inscriptions_ouvertes ? "Cliquer pour inscrire" : "Consulter les inscriptions"}
+                                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                                </div>
+                            </div>
+                        </Link>
+                    )}
+
                 </div>
 
                 <div className="mt-6 bg-white/95 rounded-xl p-4 border border-gray-200">
@@ -314,7 +340,12 @@ export default function Selection({
                                     {annonceStep === 1 &&
                                         "Type de demande de prière"}
                                     {annonceStep === 2 &&
-                                        `${selectedType?.emoji || "🙏"} ${selectedType?.label || "Demande de prière"}`}
+                                        selectedType && (
+                                            <>
+                                                <selectedType.icon size={16} />{" "}
+                                                {selectedType.label}
+                                            </>
+                                        )}
                                     {annonceStep === 3 && "Confirmation"}
                                 </div>
                                 <div className="sel-modal-sub">
@@ -364,7 +395,7 @@ export default function Selection({
                                             }
                                         >
                                             <span style={{ fontSize: 24, flexShrink: 0 }}>
-                                                {t.emoji}
+                                                <t.icon size={24} />
                                             </span>
                                             <span style={{ fontSize: 12.5, fontWeight: 700, flex: 1, textAlign: "left", lineHeight: 1.3 }}>
                                                 {t.label}
@@ -567,7 +598,7 @@ export default function Selection({
                                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 14, padding: 16, borderRadius: 10, background: "#F5F4F0", border: "1px solid #E8E4DC" }}>
                                         <span style={{ fontSize: 30 }}>
-                                            {selectedType?.emoji}
+                                            {selectedType && <selectedType.icon size={30} />}
                                         </span>
                                         <div>
                                             <div style={{ fontSize: 16, fontWeight: 800 }}>
@@ -705,7 +736,7 @@ export default function Selection({
                                 >
                                     {annonceProcessing
                                         ? "Envoi en cours…"
-                                        : "✅ Soumettre la demande"}
+                                        : "Soumettre la demande"}
                                 </button>
                             )}
                         </div>

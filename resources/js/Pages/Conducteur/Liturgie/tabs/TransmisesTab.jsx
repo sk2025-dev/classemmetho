@@ -1,13 +1,14 @@
-﻿import React, { useState } from "react";
+﻿import { useState } from "react";
 import { withBasePath } from "../../../../Utils/urlHelper";
 import {
     formatProgrammeRow,
     programmeStatutLabel,
 } from "../../../Liturgie/forms/programmeObseques";
+import { HandHeart, Heart, FileText, Eye } from "lucide-react";
 
 const BADGE_CONFIG = {
-    grace:  { label: 'Action de grâce',       emoji: '🙌', bg: '#fef3c7', color: '#d97706' },
-    priere: { label: "Prière d'intercession", emoji: '🙏', bg: '#ede9fe', color: '#7c3aed' },
+    grace:  { label: 'Action de grâce',       icon: HandHeart, bg: '#fef3c7', color: '#d97706' },
+    priere: { label: "Prière d'intercession", icon: Heart, bg: '#ede9fe', color: '#7c3aed' },
 };
 
 const MOTIFS_GRACE = [
@@ -42,7 +43,7 @@ function Row({ label, value }) {
 
 function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
     const typeKey = item.type_annonce || item.type_acte;
-    const b = isAnn ? (BADGE_CONFIG[typeKey] || { label: typeKey, emoji:'🙏', bg:'#ede9fe', color:'#7c3aed' }) : null;
+    const b = isAnn ? (BADGE_CONFIG[typeKey] || { label: typeKey, icon: Heart, bg:'#ede9fe', color:'#7c3aed' }) : null;
     const submitter = item.createur
         ? `${item.createur.prenom} ${item.createur.nom}${item.createur.role ? ' · ' + item.createur.role : ''}`
         : item.membre
@@ -83,13 +84,13 @@ function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
                 <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20 }}>
                     <div style={{ display:'flex', alignItems:'center', gap:8 }}>
                         {isAnn && b && (
-                            <span style={{ background:b.bg, color:b.color, borderRadius:20, padding:'3px 12px', fontSize:12, fontWeight:700 }}>
-                                {b.emoji} {b.label}
+                            <span style={{ background:b.bg, color:b.color, borderRadius:20, padding:'3px 12px', fontSize:12, fontWeight:700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                {b.icon ? <b.icon size={14} /> : <Heart size={14} />} {b.label}
                             </span>
                         )}
                         {!isAnn && (
-                            <span style={{ background:'#e0e7ff', color:'#3730a3', borderRadius:20, padding:'3px 12px', fontSize:12, fontWeight:700 }}>
-                                📋 Détails de la demande
+                            <span style={{ background:'#e0e7ff', color:'#3730a3', borderRadius:20, padding:'3px 12px', fontSize:12, fontWeight:700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <FileText size={14} /> Détails de la demande
                             </span>
                         )}
                     </div>
@@ -163,7 +164,7 @@ function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
                         <Row label="Heure du culte" value={heureCulte} />
                     )}
                     {isAnn && temoignage !== undefined && temoignage !== null && (
-                        <Row label="Témoignage public" value={temoignage ? '✅ Oui' : '❌ Non'} />
+                        <Row label="Témoignage public" value={temoignage ? 'Oui' : 'Non'} />
                     )}
 
                     {isAnn && contenu && (
@@ -178,7 +179,7 @@ function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
 
                 {ficheUrl && (
                     <a href={ficheUrl} target="_blank" rel="noreferrer" style={{ display:'inline-flex', alignItems:'center', gap:8, marginTop:20, background:'linear-gradient(135deg,#7c3aed,#5b21b6)', color:'#fff', borderRadius:10, padding:'10px 20px', textDecoration:'none', fontWeight:700, fontSize:13 }}>
-                        👁 Voir la fiche
+                        <Eye size={14} /> Voir la fiche
                     </a>
                 )}
             </div>
@@ -186,7 +187,7 @@ function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
     );
 }
 
-export default function TransmisesTab({ transmises, annTransmises = [], openModal, prettyType, formatDate, tone, iconEmoji, ANNONCE_TYPES = [] }) {
+export default function TransmisesTab({ transmises, annTransmises = [], openModal, prettyType, formatDate, tone, _ANNONCE_TYPES = [] }) {
     const total = transmises.length + annTransmises.length;
     const [detail, setDetail] = useState(null); // { item, isAnn }
     return (
@@ -209,10 +210,10 @@ export default function TransmisesTab({ transmises, annTransmises = [], openModa
                                 d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
                             />
                         </svg>
-                        Transmises au Bureau des Conducteurs
+                        Transmises (Bureau / Pasteur)
                     </div>
                     <div className="panel-subtitle">
-                        Actes liturgiques transmis — en attente de validation du Bureau
+                        Actes liturgiques transmis — en attente du Bureau des Conducteurs ou du Pasteur
                     </div>
                 </div>
                 <span className="panel-count-badge panel-count-gold">
@@ -225,23 +226,30 @@ export default function TransmisesTab({ transmises, annTransmises = [], openModa
                         <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.2">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                         </svg>
-                        <span>Aucune demande transmise au Bureau des Conducteurs</span>
+                        <span>Aucune demande transmise (Bureau ou Pasteur)</span>
                     </div>
                 )}
                 {transmises.map((acte) => {
                     const b = BADGE_CONFIG[acte.type_acte] || null;
+                    // Déterminer le badge selon l'étape du suivi sacrement
+                    const suivi = acte.suivi_sacrement || {};
+                    const etape = suivi.etape || 'transmis';
+                    // Si etape=bureau, c'est "AU PASTEUR", sinon "AU BUREAU"
+                    const isAtPasteur = etape === 'bureau';
+                    const badgeText = isAtPasteur ? 'AU PASTEUR' : 'AU BUREAU';
+                    const badgeClass = isAtPasteur ? 'badge-transmis-pasteur' : 'badge-transmis';
                     return (
                     <div key={acte.id} className="demande-item" onClick={() => openModal("detail", acte)}>
                         {b && (
                             <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 8px', borderRadius:20, background: b.bg, color: b.color, fontSize:11, fontWeight:700, marginBottom:6 }}>
-                                {b.emoji} {b.label}
+                                {b.icon ? <b.icon size={12} /> : <Heart size={12} />} {b.label}
                             </span>
                         )}
                         <div className={`demande-acte-icon ${tone(acte.type_acte)}`}>
                             {acte.membre?.profile_photo_url ? (
                                 <img src={acte.membre.profile_photo_url} alt={`${acte.membre?.prenom} ${acte.membre?.nom}`} style={{ width:"100%", height:"100%", objectFit:"cover", borderRadius:"50%" }} />
                             ) : (
-                                <span>{iconEmoji(acte.type_acte)}</span>
+                                b && b.icon ? <b.icon size={20} /> : <Heart size={20} />
                             )}
                         </div>
                         <div className="demande-info">
@@ -249,7 +257,7 @@ export default function TransmisesTab({ transmises, annTransmises = [], openModa
                             <div className="demande-type">{prettyType(acte.type_acte)} · Transmis le {formatDate(acte.updated_at || acte.created_at)}</div>
                         </div>
                         <div className="demande-meta">
-                            <span className="badge badge-transmis"><span className="badge-dot" />AU BUREAU</span>
+                            <span className={`badge ${badgeClass}`}><span className="badge-dot" />{badgeText}</span>
                             <div className="item-actions">
                                 <button className="btn-small btn-view" onClick={(e) => { e.stopPropagation(); setDetail({ item: acte, isAnn: false }); }}>
                                     <svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
@@ -264,22 +272,22 @@ export default function TransmisesTab({ transmises, annTransmises = [], openModa
                 {annTransmises.length > 0 && (
                     <>
                         <div style={{ padding: '10px 20px 4px', borderTop: transmises.length > 0 ? '1px solid #ede9fe' : 'none', marginTop: transmises.length > 0 ? 8 : 0 }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                                🙏 Demandes de prière transmises
+                            <span style={{ fontSize: 12, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Heart size={14} /> Demandes de prière transmises
                             </span>
                         </div>
                         {annTransmises.map((ann) => {
                             const t = ANNONCE_TYPES.find(x => x.value === (ann.type_annonce || ann.type_acte));
-                            const b = BADGE_CONFIG[ann.type_annonce || ann.type_acte] || { label: t?.label || '—', emoji: '🙏', bg: '#ede9fe', color: '#7c3aed' };
+                            const b = BADGE_CONFIG[ann.type_annonce || ann.type_acte] || { label: t?.label || '—', icon: Heart, bg: '#ede9fe', color: '#7c3aed' };
                             const msg = ann.details?.contenu || ann.message || '';
                             const member = ann.membre ? `${ann.membre.prenom} ${ann.membre.nom}` : (ann.createur ? `${ann.createur.prenom} ${ann.createur.nom}` : '—');
                             return (
                                 <div key={`ann-t-${ann.id}`} className="demande-item">
                                     <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 8px', borderRadius:20, background: b.bg, color: b.color, fontSize:11, fontWeight:700, marginBottom:6 }}>
-                                        {b.emoji} {b.label}
+                                        {b.icon ? <b.icon size={12} /> : <Heart size={12} />} {b.label}
                                     </span>
                                     <div style={{ display:'flex', alignItems:'flex-start', gap:10, width:'100%' }}>
-                                        <div className="demande-acte-icon" style={{ background: b.bg, color: b.color, fontSize:18, flexShrink:0 }}>{b.emoji}</div>
+                                        <div className="demande-acte-icon" style={{ background: b.bg, color: b.color, fontSize:18, flexShrink:0 }}>{b.icon ? <b.icon size={16} /> : <Heart size={16} />}</div>
                                         <div className="demande-info" style={{ flex:1 }}>
                                             <div className="demande-name">{member}</div>
                                             <div className="demande-type">{msg.slice(0,100)}{msg.length > 100 ? '…' : ''}</div>

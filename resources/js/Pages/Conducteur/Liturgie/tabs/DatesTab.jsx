@@ -398,7 +398,7 @@ export default function DatesTab({
                                         whiteSpace: "nowrap",
                                     }}
                                 >
-                                    ✕ Réinitialiser
+                                    Réinitialiser
                                 </button>
                             )}
 

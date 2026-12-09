@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
-import { ArrowLeft, CheckCircle2, HeartHandshake } from "lucide-react";
+import { ArrowLeft, CheckCircle2, HeartHandshake, Info } from "lucide-react";
 import { useToastWithErrorHandling } from "../../../Hooks/useToastWithErrorHandling";
 import ToastContainer from "../../../Components/ToastContainer";
 import Select2Single from "../../../Components/Select2Single";
@@ -616,8 +616,8 @@ export default function DecesForm({
                                 {form.membre_id === "autre" && (
                                     <>
                                         <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded">
-                                            <p className="text-xs text-amber-800">
-                                                ℹ️ Complétez les informations de
+                                            <p className="text-xs text-amber-800 flex items-center gap-2">
+                                                <Info size={12} /> Complétez les informations de
                                                 la personne décédée
                                             </p>
                                         </div>

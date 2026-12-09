@@ -1,5 +1,6 @@
 import React from "react";
 import { getRefusalInfo } from "../../../Liturgie/helpers/acteTypes";
+import { Megaphone, Home } from "lucide-react";
 
 export default function AnnoncesTab({
     annoncesSubTab,
@@ -214,7 +215,7 @@ export default function AnnoncesTab({
                                         opacity: 0.3,
                                     }}
                                 >
-                                    📢
+                                    <Megaphone size={38} />
                                 </span>
                                 <span>
                                     {annoncesSubTab ===
@@ -290,8 +291,7 @@ export default function AnnoncesTab({
                                     <div
                                         className={`ann-type-icon aicon-${typeInfo?.color || "green"}`}
                                     >
-                                        {typeInfo?.emoji ||
-                                            "📢"}
+                                        {typeInfo?.icon ? <typeInfo.icon size={18} /> : <Megaphone size={18} />}
                                     </div>
                                     {/* Corps annonce */}
                                     <div
@@ -337,7 +337,7 @@ export default function AnnoncesTab({
                                             {ann.classe
                                                 ?.nom && (
                                                 <span className="ann-chip ann-chip-class">
-                                                    🏠{" "}
+                                                    <Home size={12} />{" "}
                                                     {
                                                         ann
                                                             .classe
@@ -548,121 +548,6 @@ export default function AnnoncesTab({
                         gap: 16,
                     }}
                 >
-                    {/* Circuit annonces */}
-                    <div className="panel panel-side">
-                        <div className="panel-head">
-                            <div className="panel-title">
-                                <svg
-                                    width="15"
-                                    height="15"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                                    />
-                                </svg>
-                                Circuit de l'annonce
-                            </div>
-                        </div>
-                        <div className="circuit-steps">
-                            <div className="circuit-step done">
-                                <div className="circuit-dot done">
-                                    <svg
-                                        width="10"
-                                        height="10"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="3"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M5 13l4 4L19 7"
-                                        />
-                                    </svg>
-                                </div>
-                                <div className="circuit-line done" />
-                                <div className="circuit-text">
-                                    <strong>
-                                        Famille soumet
-                                    </strong>
-                                    <span>
-                                        Annonce enregistrée
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="circuit-step active">
-                                <div
-                                    className="circuit-dot active"
-                                    style={{ fontSize: 13 }}
-                                >
-                                    📢
-                                </div>
-                                <div className="circuit-line" />
-                                <div className="circuit-text">
-                                    <strong>
-                                        Vous validez
-                                    </strong>
-                                    <span>Contenu analysé</span>
-                                </div>
-                            </div>
-                            <div className="circuit-step">
-                                <div
-                                    className="circuit-dot pending"
-                                    style={{ fontSize: 10 }}
-                                >
-                                    🏛
-                                </div>
-                                <div className="circuit-line" />
-                                <div className="circuit-text">
-                                    <strong>
-                                        Président des conducteurs
-                                    </strong>
-                                    <span>
-                                        Bureau des conducteurs
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="circuit-step">
-                                <div
-                                    className="circuit-dot pending"
-                                    style={{ fontSize: 10 }}
-                                >
-                                    ✝
-                                </div>
-                                <div className="circuit-line" />
-                                <div className="circuit-text">
-                                    <strong>
-                                        Pasteur approuve
-                                    </strong>
-                                    <span>
-                                        Validation finale
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="circuit-step">
-                                <div
-                                    className="circuit-dot pending"
-                                    style={{ fontSize: 10 }}
-                                >
-                                    🌍
-                                </div>
-                                <div className="circuit-text">
-                                    <strong>Publication</strong>
-                                    <span>
-                                        Visible à la paroisse
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
                     {/* Répartition par type */}
                     <div className="panel panel-side">
                         <div className="panel-head">
@@ -708,7 +593,7 @@ export default function AnnoncesTab({
                                         className="ann-stat-row"
                                     >
                                         <span className="ann-stat-emoji">
-                                            {t.emoji}
+                                            {t.icon ? <t.icon size={18} /> : <Megaphone size={18} />}
                                         </span>
                                         <div className="ann-stat-info">
                                             <div className="ann-stat-name">

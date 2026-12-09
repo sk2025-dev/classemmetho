@@ -27,8 +27,8 @@ class DashboardController extends Controller
         $familyName = $user->family?->nom
             ?? $user->familiesAsResponsible()->value('nom');
 
-        // Vérifier que c'est un conducteur
-        if ($user->role !== 'conducteur') {
+        // Vérifier que c'est un conducteur ou bureau_conducteur
+        if (!in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -252,7 +252,7 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -282,7 +282,7 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
             abort(403, 'Accès non autorisé');
         }
 

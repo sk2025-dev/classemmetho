@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
 import { useToastWithErrorHandling } from "../../../Hooks/useToastWithErrorHandling";
 import ToastContainer from "../../../Components/ToastContainer";
 import Select2Single from "../../../Components/Select2Single";
@@ -392,8 +392,8 @@ export default function BaptemeForm({
                                             </p>
                                         )}
                                         {currentMember && !currentMember.date_naissance && (
-                                            <p style={{ fontSize: 12, color: "#d97706", marginTop: 4 }}>
-                                                ⚠️ Non renseignée dans le profil — veuillez la saisir
+                                            <p style={{ fontSize: 12, color: "#d97706", marginTop: 4, display: "flex", alignItems: "center", gap: 4 }}>
+                                                <AlertCircle size={14} /> Non renseignée dans le profil — veuillez la saisir
                                             </p>
                                         )}
                                     </Field>
