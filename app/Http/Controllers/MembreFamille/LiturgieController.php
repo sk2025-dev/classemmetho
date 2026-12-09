@@ -174,17 +174,16 @@ class LiturgieController extends Controller
             ->orderBy('nom')
             ->get();
 
-        $allowedTypes = ['bapteme', 'premiere_communion', 'confirmation', 'mariage', 'naissance', 'deces'];
+        $allowedTypes = ['confirmation', 'mariage', 'naissance', 'deces'];
         $initialType = $request->query('type_acte');
 
         if (!in_array($initialType, $allowedTypes, true)) {
             $initialType = null;
         }
 
-        if ($initialType && $this->campagneSacrement->isGatedType($initialType) && !$this->campagneSacrement->isInscriptionOpen()) {
-            return redirect()
-                ->route('membre_famille.liturgie.index')
-                ->with('error', $this->campagneSacrement->publicStatus()['message_fermee']);
+        // Les types gated (baptême, 1ère communion) passent exclusivement par /sacrements
+        if ($initialType && $this->campagneSacrement->isGatedType($initialType)) {
+            return redirect()->route('sacrements.index', ['inscription' => 1, 'type_acte' => $initialType]);
         }
 
         return Inertia::render('ResponsableFamille/Liturgie/Form', [

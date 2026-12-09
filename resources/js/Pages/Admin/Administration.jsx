@@ -337,18 +337,6 @@ export default function AdminPage({
     };
 
     // --- LOGIQUE POUR FONCTIONS ---
-    const handleAddFonction = (newFonctionData) => {
-        router.post(withBasePath("", "/admin/fonctions"), newFonctionData, {
-            onSuccess: () => {
-                toast.success("Fonction créée avec succès");
-                router.reload({ only: ["availableFonctions"] });
-            },
-            onError: () => {
-                toast.error("Erreur lors de la création de la fonction");
-            },
-        });
-    };
-
     const handleUpdateFonction = (updatedFonction) => {
         router.put(
             withBasePath("", `/admin/fonctions/${updatedFonction.id}`),
@@ -531,12 +519,9 @@ export default function AdminPage({
 
                 {activeTab === "fonctions" && (
                     <TabFonctions
-                        rawData={dataByType}
-                        membresData={initialMembres}
-                        onAdd={handleAddFonction}
-                        onUpdate={handleUpdateFonction}
+                        _rawData={dataByType}
                         onDelete={handleDeleteFonction}
-                        onSuccess={toast.success}
+                        _onUpdate={handleUpdateFonction}
                     />
                 )}
 

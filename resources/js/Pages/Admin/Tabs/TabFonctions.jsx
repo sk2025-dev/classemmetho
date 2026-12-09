@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useForm, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
@@ -723,13 +723,18 @@ const TabFonctions = ({ _rawData, onDelete, _onUpdate }) => {
     // Pagination
     const itemsPerPage = 10;
 
-    const fonctionsData = _rawData?.fonctions || [];
-    const usersByFonction = _rawData?.usersByFonction || {};
+    const fonctionsData = useMemo(
+        () => _rawData?.fonctions || [],
+        [_rawData?.fonctions],
+    );
+    const usersByFonction = useMemo(
+        () => _rawData?.usersByFonction || {},
+        [_rawData?.usersByFonction],
+    );
 
     // ✅ Recharger les données si elles sont vides
     useEffect(() => {
         if (!fonctionsData || fonctionsData.length === 0) {
-            // eslint-disable-next-line no-console
             console.warn("Fonctions vides - rechargement des données...");
             router.reload({ only: ["dataByType"] });
         }

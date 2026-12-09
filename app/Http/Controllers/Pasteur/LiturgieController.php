@@ -328,7 +328,7 @@ class LiturgieController extends Controller
             ->latest()
             ->get()
             ->map(function ($liste) {
-                $candidats = $liste->dossiers->map(function ($acte) {
+                $candidats = $liste->dossiers->map(function ($acte) use ($liste) {
                     return [
                         'id' => $acte->id,
                         'reference' => $acte->reference,

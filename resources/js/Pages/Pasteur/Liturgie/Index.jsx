@@ -98,9 +98,6 @@ function getPlaceholder(type) {
 }
 
 const ACTE_TYPES = [
-    { value: "bapteme", label: "Baptême" },
-    { value: "premiere_communion", label: "Première Communion" },
-    { value: "bapteme_premiere_communion", label: "Baptême + Première Communion" },
     { value: "confirmation", label: "Confirmation" },
     { value: "mariage", label: "Mariage" },
     { value: "naissance", label: "Naissance" },

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, router } from "@inertiajs/react";
-import { ArrowLeft, Download, Eye, FileText, User, Calendar, Phone, Mail, Users, Info, BookOpen, Sparkles, Megaphone, Church, Heart, PartyPopper, CheckCircle, XCircle, AlertTriangle, ClipboardList, Building, Cross, Globe, Check } from "lucide-react";
+import { ArrowLeft, Download, Eye, FileText, User, Calendar, Phone, Mail, Users, Info, BookOpen, Sparkles, Megaphone, Church, Heart, PartyPopper, CheckCircle, XCircle, AlertTriangle, ClipboardList, Building, Cross, Globe, Check, Loader2 } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -18,7 +18,7 @@ import {
     isPriere,
     getRefusalInfo,
 } from "../../Liturgie/helpers/acteTypes";
-import { getStatusLabel } from "../../Liturgie/constants/workflowLabels";
+import { getStatusLabel, getDossierStepIndex, getDossierStageLabel } from "../../Liturgie/constants/workflowLabels";
 
 /* eslint-disable react-hooks/set-state-in-effect */
 
@@ -827,6 +827,8 @@ export default function Index({
             };
 
             // Construire un objet qui ressemble à un acte pour le rendu
+            // Exposer suivi_sacrement à la racine (pour getDossierStepIndex/getDossierStageLabel)
+            // ET dans details (pour compatibilité avec l'existant)
             return {
                 id: `sacrement-${dossier.id}`,
                 type_acte: typeActe,
@@ -834,6 +836,8 @@ export default function Index({
                 reference: dossier.reference || `SAC-${dossier.id}`,
                 date_souhaitee: dossier.date_souhaitee,
                 membre: dossier.membre,
+                // Exposer suivi_sacrement à la racine pour les helpers centralisés
+                suivi_sacrement: suivi,
                 details: {
                     ...dossier.details,
                     // Infos spécifiques aux sacrements
@@ -1653,27 +1657,23 @@ export default function Index({
                                             "ARCHIVEE",
                                         ].includes(statut);
 
-                                    // Pour les dossiers sacrements : mapper l'étape vers le stepper approprié
+                                    // Pour les dossiers sacrements : utiliser les helpers centralisés
                                     const sacreSteps = [
                                         { key: 'soumis', label: 'Soumis', icon: <FileText size={12} /> },
                                         { key: 'controle', label: 'Contrôle conducteur', icon: <ClipboardList size={12} /> },
-                                        { key: 'transmis', label: 'Transmis au bureau', icon: <Building size={12} /> },
+                                        { key: 'transmis', label: 'Liste transmise', icon: <Building size={12} /> },
                                         { key: 'bureau', label: 'Bureau des conducteurs', icon: <Building size={12} /> },
                                         { key: 'pasteur', label: 'Pasteur', icon: <Cross size={12} /> },
                                         { key: 'admis', label: 'Admis', icon: <CheckCircle size={12} /> },
+                                        { key: 'celebre', label: 'Célébré', icon: <Sparkles size={12} /> },
                                     ];
-
-                                    const sacreRefusedSteps = ['a_corriger', 'refuse', 'annule'];
-                                    const isSacreRefused = sacreRefusedSteps.includes(sacrementEtape);
-                                    const isSacreDone = ['admis', 'partiel', 'celebre', 'reporte', 'archive'].includes(sacrementEtape);
-
-                                    const sacreStepIndex = sacreSteps.findIndex(s => s.key === sacrementEtape) !== -1
-                                        ? sacreSteps.findIndex(s => s.key === sacrementEtape)
-                                        : (isSacreRefused ? 1 : (isSacreDone ? sacreSteps.length - 1 : 0));
-
                                     const isACorriger = sacrementEtape === 'a_corriger';
                                     const motif = sacrementNoteConducteur || acte.details?.suivi_sacrement?.observation || 'Aucun motif précisé';
                                     const correctionUrl = sacrementCorrectionUrl;
+                                    const sacreStepIndex = getDossierStepIndex(acte);
+                                    const stageLabel = getDossierStageLabel(acte);
+
+                                    const isSacreRefused = ['refuse', 'annule'].includes(sacrementEtape);
 
                                     return (
                                         <article
@@ -1736,11 +1736,11 @@ export default function Index({
                                                 {isSacrementDossier ? (
                                                     // Badge spécifique pour les dossiers sacrements
                                                     <span
-                                                        className={`badge ${isACorriger ? 'b-cond' : (isSacreRefused ? 'b-refuse' : (isSacreDone ? 'b-valid' : 'b-cond'))}`}
-                                                        style={isACorriger ? { background: '#fffbeb', color: '#b45309', borderColor: '#fde68a' } : (isSacreRefused ? { background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' } : {})}
+                                                        className={`badge ${isACorriger ? 'b-cond' : (sacrementEtape === 'refuse' || sacrementEtape === 'annule' ? 'b-refuse' : (['admis', 'partiel', 'celebre', 'reporte', 'archive'].includes(sacrementEtape) ? 'b-valid' : 'b-cond'))}`}
+                                                        style={isACorriger ? { background: '#fffbeb', color: '#b45309', borderColor: '#fde68a' } : (sacrementEtape === 'refuse' || sacrementEtape === 'annule' ? { background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' } : {})}
                                                     >
-                                                        <span className="bdot" style={isACorriger ? { background: '#f59e0b' } : (isSacreRefused ? { background: '#dc2626' } : {})} />
-                                                        {isACorriger ? 'À corriger' : isSacreRefused ? (sacrementEtape === 'annule' ? 'Annulée' : 'Refusée') : (isSacreDone ? 'Admis' : statusLabel(sacrementEtape))}
+                                                        <span className="bdot" style={isACorriger ? { background: '#f59e0b' } : (sacrementEtape === 'refuse' || sacrementEtape === 'annule' ? { background: '#dc2626' } : {})} />
+                                                        {isACorriger ? 'À corriger' : sacrementEtape === 'annule' ? 'Annulée' : sacrementEtape === 'refuse' ? 'Refusée' : ['admis', 'partiel', 'celebre', 'reporte', 'archive'].includes(sacrementEtape) ? 'Admis' : sacreSteps.find(s => s.key === sacrementEtape)?.label || sacrementEtape}
                                                     </span>
                                                 ) : (
                                                     <span
@@ -1753,11 +1753,17 @@ export default function Index({
                                             </div>
                                             <div className="st-track">
                                                 {isSacrementDossier ? (
-                                                    // Stepper spécifique pour les dossiers sacrements
+                                                    // Stepper spécifique pour les dossiers sacrements - utilise les helpers centralisés
                                                     <div style={{ background: isACorriger ? '#fffbeb' : '#fafafa', borderRadius: '8px', padding: '12px' }}>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: isACorriger ? '12px' : '0' }}>
-                                                            <span className="font-semibold text-sm" style={{ color: isACorriger ? '#b45309' : (isSacreRefused ? '#dc2626' : '#1f2937') }}>
-                                                                {isACorriger ? <><AlertTriangle size={14} className="inline" /> Dossier renvoyé pour correction</> : isSacreRefused ? <><XCircle size={14} className="inline" /> Dossier {sacrementEtape === 'annule' ? 'annulé' : 'refusé'}</> : `Étape actuelle : ${sacreSteps[Math.min(sacreStepIndex, sacreSteps.length - 1)]?.label || sacrementEtape}`}
+                                                            <span className="font-semibold text-sm" style={{ color: isACorriger ? '#b45309' : '#1f2937' }}>
+                                                                {isACorriger ? (
+                                                                    <>
+                                                                    <AlertTriangle size={14} className="inline" /> Dossier renvoyé pour correction
+                                                                    </>
+                                                                ) : (
+                                                                    stageLabel
+                                                                )}
                                                             </span>
                                                             {isACorriger && (
                                                                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
@@ -1767,13 +1773,12 @@ export default function Index({
                                                             )}
                                                         </div>
 
-                                                        {/* Visual stepper pour sacrements */}
+                                                        {/* Visual stepper pour sacrements - étapes fixes pour l'affichage visuel */}
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', paddingBottom: 8 }}>
                                                             {sacreSteps.map((step, idx) => {
-                                                                const isStepDone = idx < sacreStepIndex && !isSacreRefused;
-                                                                const isStepActive = idx === sacreStepIndex && !isSacreRefused && !isSacreDone;
-                                                                const isStepRefused = isSacreRefused && idx === 1; // a_corriger at controle step
-                                                                const isStepRefusedFinal = isSacreRefused && ['refuse', 'annule'].includes(sacrementEtape) && idx === sacreStepIndex;
+                                                                // Nouveau: étape actuelle (sacreStepIndex) = done (vert), étape suivante (sacreStepIndex + 1) = loading
+                                                                const isStepDone = idx <= sacreStepIndex && !isACorriger;
+                                                                const isStepActive = idx === sacreStepIndex + 1 && !isACorriger;
 
                                                                 return (
                                                                     <React.Fragment key={step.key}>
@@ -1781,19 +1786,24 @@ export default function Index({
                                                                             <div className={`flex items-center justify-center w-8 h-8 rounded-full border-2 text-sm font-bold transition-colors ${
                                                                                 isStepDone ? 'bg-[#4A7C5E] border-[#4A7C5E] text-white' :
                                                                                 isStepActive ? 'border-amber-500 text-amber-500 bg-amber-50' :
-                                                                                isStepRefused || isStepRefusedFinal ? 'bg-amber-100 border-amber-500 text-amber-700' :
                                                                                 'border-gray-300 text-gray-300 bg-white'
                                                                             }`}>
-                                                                                {isStepDone ? <Check size={12} /> : isStepRefused || isStepRefusedFinal ? <AlertTriangle size={12} /> : step.icon}
+                                                                                {isStepDone ? (
+                                                                                    <Check size={12} />
+                                                                                ) : isStepActive ? (
+                                                                                    // Animation de pulsation pour l'étape suivante en attente
+                                                                                    <Loader2 size={14} className="animate-spin text-amber-500" />
+                                                                                ) : (
+                                                                                    step.icon
+                                                                                )}
                                                                             </div>
-                                                                            <span className={`mt-1 text-[10px] font-medium text-center ${isStepRefused || isStepRefusedFinal ? 'text-amber-700' : isStepActive ? 'text-amber-600' : isStepDone ? 'text-[#4A7C5E]' : 'text-gray-400'}`}>
+                                                                            <span className={`mt-1 text-[10px] font-medium text-center ${isStepActive ? 'text-amber-600' : isStepDone ? 'text-[#4A7C5E]' : 'text-gray-400'}`}>
                                                                                 {step.label}
                                                                             </span>
                                                                         </div>
                                                                         {idx < sacreSteps.length - 1 && (
                                                                             <div className={`flex-1 h-1 mx-1 transition-colors ${
                                                                                 isStepDone ? 'bg-[#4A7C5E]' :
-                                                                                isStepRefused || isStepRefusedFinal ? 'bg-amber-300' :
                                                                                 'bg-gray-200'
                                                                             }`} />
                                                                         )}
@@ -3011,7 +3021,7 @@ export default function Index({
                                     <div style={{flex:1}}>
                                         <span style={{fontWeight:700,color:"#dc2626"}}>Acte refusé</span>
                                         <div style={{marginTop:4,color:"#991b1b"}}>
-                                            `Par ${refusalInfo.refusePar || "inconnu"} : ${refusalInfo.motif || "—"}`
+                                            {`Par ${refusalInfo.refusePar || "inconnu"} : ${refusalInfo.motif || "—"}`}
                                         </div>
                                     </div>
                                 </div>
