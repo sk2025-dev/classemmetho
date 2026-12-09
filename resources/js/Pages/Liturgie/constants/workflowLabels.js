@@ -173,3 +173,116 @@ export function isTerminalStatus(statut) {
     ];
     return terminal.includes(statut);
 }
+
+/**
+ * Détermine l'index d'étape pour le stepper en combinant etape (suivi_sacrement) et statut (business)
+ * Utilisé pour les dossiers sacrements (baptême, première communion)
+ *
+ * @param {Object} dossier - Le dossier sacrement avec suivi_sacrement et statut
+ * @returns {number} Index de l'étape actuelle (0-6 pour stepOrder: soumis, controle, transmis, bureau, pasteur, admis, celebre)
+ */
+export function getDossierStepIndex(dossier) {
+    // Lire suivi_sacrement à la racine OU dans details (compatibilité)
+    const suivi = dossier?.suivi_sacrement || dossier?.details?.suivi_sacrement || {};
+    const etape = suivi?.etape || 'soumis';
+    const statut = String(dossier?.statut || '').toUpperCase();
+
+    // Mapper l'etape vers l'index dans stepOrder (7 étapes)
+    const stepOrder = ['soumis', 'controle', 'transmis', 'bureau', 'pasteur', 'admis', 'celebre'];
+    let baseIndex = stepOrder.indexOf(etape);
+
+    // Si l'etape n'est pas dans stepOrder, on déduit depuis le statut business
+    if (baseIndex === -1) {
+        // Statuts business qui correspondent aux étapes
+        if (statut === 'SOUMISE') baseIndex = 0;
+        else if (statut === 'EN_ATTENTE_CONDUCTEUR') baseIndex = 1;
+        else if (statut === 'TRANSMISE_AU_BUREAU_CONDUCTEUR') baseIndex = 2; // "Liste transmise"
+        else if (statut === 'TRANSMISE_AU_PASTEUR') {
+            // TRANSMISE_AU_PASTEUR peut signifier "transmis" (bureau actif) ou "bureau" (pasteur actif)
+            // On utilise l'etape pour distinguer
+            if (etape === 'transmis') baseIndex = 2; // Liste transmise, Bureau actif
+            else if (etape === 'bureau') baseIndex = 3; // Bureau fait, Pasteur actif
+            else if (etape === 'pasteur') baseIndex = 4; // Pasteur actif
+            else baseIndex = 2; // Par défaut: Liste transmise
+        } else if (statut === 'VALIDEE' || statut === 'PUBLIEE' || statut === 'ADMIS') baseIndex = 5;
+        else if (statut === 'CELEBRE' || statut === 'TERMINE') baseIndex = 6;
+        else if (statut === 'ARCHIVEE') baseIndex = 6;
+        else baseIndex = 0;
+    }
+
+    // Gestion des cas de refus/annulation
+    const refusedEtapes = ['refuse', 'annule', 'a_corriger'];
+    if (refusedEtapes.includes(etape)) {
+        // Pour les refus, on affiche l'étape où le refus s'est produit
+        if (etape === 'a_corriger') return 1; // À corriger = étape controle
+        if (etape === 'annule') return 0; // Annulé = étape soumis
+        return 2; // Refusé par bureau = étape transmis
+    }
+
+    return Math.max(0, Math.min(baseIndex, stepOrder.length - 1));
+}
+
+/**
+ * Retourne le libellé détaillé de l'étape pour un dossier sacrement
+ * Combine etape + statut pour distinguer "Transmise au Bureau" vs "Transmise au Pasteur"
+ *
+ * @param {Object} dossier - Le dossier sacrement avec suivi_sacrement et statut
+ * @returns {string} Libellé lisible de l'étape actuelle
+ */
+export function getDossierStageLabel(dossier) {
+    // Lire suivi_sacrement à la racine OU dans details (compatibilité)
+    const suivi = dossier?.suivi_sacrement || dossier?.details?.suivi_sacrement || {};
+    const etape = suivi?.etape || 'soumis';
+    const statut = String(dossier?.statut || '').toUpperCase();
+
+    // Cas de refus/annulation
+    if (etape === 'a_corriger') return 'À corriger par la famille — en attente de correction';
+    if (etape === 'annule') return 'Annulée';
+    if (etape === 'refuse') return 'Refusée / exclue';
+
+    // Cas standards basés sur etape (7 étapes)
+    switch (etape) {
+        case 'soumis':
+            return 'Soumis — en attente de vérification par le conducteur';
+        case 'controle':
+            return 'Validé par le conducteur — en attente de transmission au Président des conducteurs';
+        case 'transmis':
+            // TRANSMISE_AU_BUREAU_CONDUCTEUR = "Liste transmise", Bureau des conducteurs actif
+            return 'Liste transmise — en attente du Bureau des conducteurs';
+        case 'bureau':
+            // Bureau fait, Pasteur actif
+            return 'Transmise au pasteur — en attente de validation pastorale';
+        case 'pasteur':
+            // Pasteur actif
+            return 'Transmise au pasteur — en attente de validation pastorale';
+        case 'admis':
+            return 'Admis par le pasteur — en attente de célébration';
+        case 'partiel':
+            return 'Célébration partielle enregistrée';
+        case 'celebre':
+            return 'Sacrement célébré — certificat disponible';
+        case 'reporte':
+            return 'Reportée';
+        case 'archive':
+            return 'Archivée';
+        default:
+            // Fallback sur le statut business si etape inconnue
+            if (statut === 'TRANSMISE_AU_BUREAU_CONDUCTEUR') {
+                return 'Liste transmise — en attente du Bureau des conducteurs';
+            }
+            if (statut === 'TRANSMISE_AU_PASTEUR') {
+                // Sans etape précise, on assume bureau (pasteur actif)
+                return 'Transmise au pasteur — en attente de validation pastorale';
+            }
+            if (statut === 'VALIDEE' || statut === 'PUBLIEE' || statut === 'ADMIS') {
+                return 'Admis par le pasteur — en attente de célébration';
+            }
+            if (statut === 'CELEBRE' || statut === 'TERMINE') {
+                return 'Sacrement célébré — certificat disponible';
+            }
+            if (statut === 'ARCHIVEE') {
+                return 'Archivée';
+            }
+            return 'État non renseigné';
+    }
+}

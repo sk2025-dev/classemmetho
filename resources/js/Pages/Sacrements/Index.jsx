@@ -1,8 +1,107 @@
 import React, { useEffect, useState } from 'react';
 import Select from 'react-select';
-import { Users, UserPlus, Check, ClipboardList } from 'lucide-react';
+import { Users, UserPlus, Check, ClipboardList, XCircle, Circle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { withBasePath } from '../../Utils/urlHelper';
+
+const stepOrder = ['soumis', 'controle', 'transmis', 'bureau', 'pasteur', 'admis', 'celebre'];
+const stepLabels = {
+    soumis: 'Soumis',
+    controle: 'Contrôle conducteur',
+    transmis: 'Liste transmise',
+    bureau: 'Bureau des conducteurs',
+    pasteur: 'Pasteur',
+    admis: 'Admis',
+    celebre: 'Célébré',
+};
+const stepIcons = {
+    soumis: Circle,
+    controle: Circle,
+    transmis: Circle,
+    bureau: Circle,
+    pasteur: Circle,
+    admis: Circle,
+    celebre: Circle,
+};
+
+function Stepper({ currentStep, isRefused, isCancelled, isACorriger, correctionMotif }) {
+    const currentIndex = stepOrder.indexOf(currentStep);
+    const isTerminal = isRefused || isCancelled;
+
+    // Nouveau: l'étape actuelle (currentIndex) = done (vert), l'étape suivante (currentIndex + 1) = loading
+    // Si currentIndex === -1 (étape inconnue), on traite comme index 0
+    const effectiveIndex = currentIndex >= 0 ? currentIndex : 0;
+    const loadingIndex = isTerminal ? -1 : effectiveIndex + 1; // étape qui affiche l'animation de chargement
+
+    return (
+        <div className="relative">
+            <div className="absolute left-[14px] top-0 bottom-0 w-0.5 bg-slate-200" aria-hidden="true" />
+            {stepOrder.map((step, index) => {
+                const isCompleted = index <= effectiveIndex && !isTerminal;
+                const isCurrent = index === loadingIndex && !isTerminal;
+                const isCorrectionStep = step === 'controle' && isACorriger;
+
+                let IconComponent;
+                let iconProps;
+
+                if (isCompleted) {
+                    IconComponent = CheckCircle2;
+                    iconProps = { size: 12, className: 'text-white' };
+                } else if (isCurrent) {
+                    IconComponent = Loader2;
+                    iconProps = { size: 14, className: 'text-white animate-spin' };
+                } else if (isCorrectionStep) {
+                    IconComponent = XCircle;
+                    iconProps = { size: 14, className: 'text-white' };
+                } else if (isTerminal && (isRefused || isCancelled)) {
+                    if (index === stepOrder.length - 1) {
+                        IconComponent = XCircle;
+                        iconProps = { size: 14, className: 'text-white' };
+                    } else {
+                        IconComponent = stepIcons[step];
+                        iconProps = { size: 10, className: 'text-slate-400' };
+                    }
+                } else {
+                    IconComponent = stepIcons[step];
+                    iconProps = { size: 10, className: 'text-slate-400' };
+                }
+
+                let dotClassName = 'relative flex h-7 w-7 items-center justify-center rounded-full border-2 z-10 transition-all ';
+                if (isCompleted) {
+                    dotClassName += 'bg-emerald-600 border-emerald-600';
+                } else if (isCurrent) {
+                    dotClassName += 'bg-blue-600 border-blue-600';
+                } else if (isCorrectionStep) {
+                    dotClassName += 'bg-amber-500 border-amber-500';
+                } else if (isTerminal && (isRefused || isCancelled)) {
+                    if (index === stepOrder.length - 1) {
+                        dotClassName += 'bg-red-500 border-red-500';
+                    } else {
+                        dotClassName += 'bg-slate-200 border-slate-300';
+                    }
+                } else {
+                    dotClassName += 'bg-white border-slate-300';
+                }
+
+                const labelClassName = `text-xs font-medium ${isCompleted ? 'text-emerald-700' : isCurrent ? 'text-blue-700' : isCorrectionStep ? 'text-amber-700' : isTerminal ? 'text-red-700' : 'text-slate-500'}`;
+
+                return (
+                    <div key={step} className="relative flex items-start gap-3 mb-4 last:mb-0">
+                        <div className={dotClassName}>
+                            <IconComponent {...iconProps} />
+                        </div>
+                        <div className="flex-1 min-w-0 pt-1">
+                            <p className={labelClassName}>{stepLabels[step]}</p>
+                            {isCorrectionStep && correctionMotif && (
+                                <p className="mt-1 text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded whitespace-pre-wrap">{correctionMotif}</p>
+                            )}
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
 
 const labels = { brouillon: 'Brouillon', soumis: 'À vérifier', a_corriger: 'À corriger par la famille', controle: 'Validé par le conducteur — en attente de transmission au Président des conducteurs', transmis: 'Liste transmise', admis: 'Admis par le pasteur', partiel: 'Célébration partielle', celebre: 'Célébré', refuse: 'Refusé / exclu', annule: 'Annulé', reporte: 'Reporté', archive: 'Archivé', bureau: 'En attente du bureau', pasteur: 'En attente du pasteur', retour_bureau: 'Retournée par le bureau', retour_pasteur: 'Retournée par le pasteur', validee: 'Validée par le pasteur', refusee: 'Refusée' };
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
@@ -58,11 +157,21 @@ function DossierDetails({ dossier }) {
     const suivi = dossier.suivi_sacrement || {};
     const fields = entries => <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">{entries.map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className={`mt-1 text-sm break-words ${value ? 'font-medium text-slate-900' : 'text-slate-400'}`}>{value || 'Non renseigné'}</dd></div>)}</dl>;
     const history = [...(dossier.historiques || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const currentStep = suivi.etape || 'soumis';
+    const isRefused = ['refuse', 'annule'].includes(currentStep) || currentStep?.startsWith('REFUSEE');
+    const isCancelled = currentStep === 'annule' || currentStep === 'ANNULEE';
+    const isACorriger = currentStep === 'a_corriger';
+    const correctionMotif = isACorriger ? suivi.observation : null;
+
     return <div className="space-y-5">
         <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{types[dossier.type_acte]}</p><h3 className="mt-2 text-xl font-bold text-slate-900">{dossier.membre?.prenom} {dossier.membre?.nom}</h3><p className="mt-1 text-sm text-slate-600">Classe : {dossier.classe?.nom || 'Non renseignée'}</p></div><span className="rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-900">{labels[suivi.etape] || 'État non renseigné'}</span></div>
             <p className="mt-4 border-t border-emerald-100 pt-3 text-xs text-slate-600 break-all">Référence du dossier · {dossier.reference}</p>
         </div>
+        <section className="rounded-xl border border-slate-200 p-4">
+            <h3 className="mb-4 text-sm font-semibold text-slate-900">Suivi du dossier</h3>
+            <Stepper currentStep={currentStep} isRefused={isRefused} isCancelled={isCancelled} isACorriger={isACorriger} correctionMotif={correctionMotif} />
+        </section>
         <section className="rounded-xl border border-slate-200 p-4"><h3 className="mb-4 text-sm font-semibold text-slate-900">Coordonnées de contact</h3>{fields([['Téléphone principal', info.telephone], ['Autre téléphone', info.telephone2], ['Adresse e-mail', info.email]])}</section>
         <section className="rounded-xl border border-slate-200 p-4"><h3 className="mb-4 text-sm font-semibold text-slate-900">Famille et accompagnement</h3>{fields([['Parents', info.parents], ['Parrain', info.parrain], ['Marraine', info.marraine]])}</section>
         {(dossier.type_acte === 'premiere_communion' || info.bapteme_date || info.bapteme_lieu) && <section className="rounded-xl border border-blue-100 bg-blue-50/40 p-4"><div className="mb-4 flex flex-wrap justify-between gap-2"><h3 className="text-sm font-semibold text-slate-900">Baptême déjà reçu</h3>{dossier.bapteme_a_verifier && <span className="text-xs font-medium text-amber-800">À vérifier par le conducteur</span>}</div>{fields([['Date du baptême', info.bapteme_date ? date(info.bapteme_date) : null], ['Lieu du baptême', info.bapteme_lieu]])}</section>}
@@ -304,10 +413,17 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
         {Object.keys(errors).length > 0 && <div role="alert" className="bg-red-50 border border-red-200 p-3 rounded-lg text-red-800">{Object.entries(errors).map(([key, error]) => <p key={key}>{error}</p>)}</div>}
         <section className="bg-white border border-slate-200 rounded-2xl p-5 md:p-6 space-y-4 shadow-sm">
             <div className="flex flex-wrap gap-3 items-center"><label className="flex-1 min-w-48">Campagne<EnhancedSelect className={input} value={campagne?.id || ''} onChange={e => filter({ campagne_id: e.target.value, page: 1 })}><option value="" disabled>Aucune campagne</option>{campagnes.map(c => <option key={c.id} value={c.id}>{c.annee} — {c.titre}{c.archivee_at ? ' (archivée)' : ''}</option>)}</EnhancedSelect></label>
-                {campagne && <div className="text-sm"><strong>{campagne.archivee_at ? 'Archivée — lecture seule' : campagne.est_ouverte ? 'Inscriptions ouvertes' : 'Inscriptions fermées ou à venir'}</strong><p>Du {date(campagne.date_ouverture)} au {date(campagne.date_fermeture)}</p></div>}
+                {campagne && (
+                    <div className={`flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl ${campagne.archivee_at ? 'bg-slate-100 border border-slate-200' : campagne.est_ouverte ? 'bg-emerald-50 border border-emerald-200' : 'bg-amber-50 border border-amber-200'}`}>
+                        <span className="font-semibold text-sm">
+                            {campagne.archivee_at ? '📁 Archivée — lecture seule' : campagne.est_ouverte ? '🟢 Inscriptions ouvertes' : '🟠 Inscriptions fermées'}
+                        </span>
+                        <span className="text-sm text-slate-600">— Du {date(campagne.date_ouverture)} au {date(campagne.date_fermeture)}</span>
+                    </div>
+                )}
             </div>
             {droits.admin && <div className="flex flex-wrap gap-2"><button className={button} onClick={() => openCampaign('ouvrir')}>Nouvelle campagne</button>{campagne && !campagne.archivee_at && <><button className={secondary} onClick={() => openCampaign(campagne.est_ouverte ? 'fermer' : 'reouvrir')}>{campagne.est_ouverte ? 'Fermer les inscriptions' : 'Réouvrir les inscriptions'}</button><button className={secondary} onClick={() => openCampaign('archiver')}>Archiver la campagne</button></>}</div>}
-            {droits.conducteur && campagne && (
+            {droits.conducteur && campagne && !campagne.archivee_at && (
                 <div className="bg-emerald-50 p-3 rounded-lg text-sm space-y-2">
                     <p>Vérifiez la FIMECO familiale et l'assiduité, puis validez les candidats individuellement ou par sélection. La décision vous appartient.</p>
                     {!closed ? (
@@ -339,15 +455,20 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
         </section>
         <section className="space-y-4 bg-white border border-slate-200 rounded-2xl p-4 md:p-6 shadow-sm">
             <div className="flex items-center gap-3"><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><ClipboardList size={22}/></span><div><h2 className="text-xl font-semibold">Dossiers d'inscription <span className="ml-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">{dossiers.total}</span></h2><p className="mt-1 text-sm text-slate-500">Recherchez un candidat et suivez l'avancement de sa demande.</p></div></div>
-            <form className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-slate-50 p-4 border border-slate-100" onSubmit={e => { e.preventDefault(); filter({ search }); }}>
+            <form className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl bg-slate-50 p-4 border border-slate-100" onSubmit={e => { e.preventDefault(); filter({ search }); }}>
                 <input aria-label="Rechercher un candidat" placeholder="Nom du candidat" value={search} onChange={e => setSearch(e.target.value)} className={`${input} !w-auto`} /><button className={secondary}>Rechercher</button>
                 <EnhancedSelect aria-label="État du dossier" className={`${input} !w-auto`} value={filters.etape || ''} onChange={e => filter({ etape: e.target.value })}><option value="">Tous les états</option>{Object.entries(labels).slice(0, 13).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</EnhancedSelect>
                 <EnhancedSelect aria-label="Sacrement" className={`${input} !w-auto`} value={filters.type_acte || ''} onChange={e => filter({ type_acte: e.target.value })}><option value="">Tous les sacrements</option>{Object.entries(types).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</EnhancedSelect>
                 {classes.length > 0 && <EnhancedSelect aria-label="Classe" className={`${input} !w-auto`} value={filters.classe_id || ''} onChange={e => filter({ classe_id: e.target.value })}><option value="">Toutes les classes</option>{classes.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}</EnhancedSelect>}
+                {(filters.search || filters.etape || filters.type_acte || filters.classe_id) && (
+                    <button type="button" className={secondary} onClick={() => filter({ search: '', etape: '', type_acte: '', classe_id: '', page: 1 })}>
+                        Réinitialiser les filtres
+                    </button>
+                )}
             </form>
             {selected.length > 0 && <div className="flex flex-wrap gap-2 p-3 bg-emerald-50 rounded-lg items-center"><span>{selected.length} sélectionné(s)</span>{droits.conducteur && <><button disabled={busy || !selectedRows.every(d => controllable(d) && d.suivi_sacrement.etape !== 'a_corriger')} className={button} onClick={() => open('valider', selectedRows)}>Valider la sélection</button><button disabled={busy || !selectedRows.every(controllable)} className={secondary} onClick={() => open('retourner', selectedRows)}>Demander des corrections</button><button disabled={busy || !selectedRows.every(controllable)} className={secondary} onClick={() => open('exclure', selectedRows)}>Exclure avec motif</button></>}{droits.admin && <button disabled={busy || !selectedRows.every(archivable)} className={button} onClick={() => open('archiver', selectedRows)}>Archiver la sélection</button>}</div>}
             <div className="overflow-x-auto bg-white border border-slate-200 rounded-xl"><table className="w-full text-sm text-left"><thead className="bg-slate-50"><tr><th className="p-3"><input aria-label="Sélectionner les dossiers disponibles de cette page" type="checkbox" checked={dossiers.data.some(selectable) && dossiers.data.filter(selectable).every(d => selected.includes(d.id))} onChange={e => setSelected(e.target.checked ? dossiers.data.filter(selectable).map(d => d.id) : [])}/></th><th className="p-3">Candidat</th><th className="p-3">Contrôle du conducteur</th><th className="p-3">État et actions</th></tr></thead><tbody>
-                {dossiers.data.map(d => <tr key={d.id} className="border-t align-top"><td className="p-3">{selectable(d) && <input aria-label={`Sélectionner ${d.membre?.prenom} ${d.membre?.nom}`} type="checkbox" checked={selected.includes(d.id)} onChange={e => setSelected(e.target.checked ? [...selected, d.id] : selected.filter(id => id !== d.id))}/>}</td><td className="p-3 min-w-48"><p className="font-semibold">{d.membre?.prenom} {d.membre?.nom}</p><p>{types[d.type_acte]}</p>{d.bapteme_a_verifier && <span className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Baptême à vérifier</span>}<p className="text-slate-600">{d.classe?.nom} · {d.reference}</p><button className="text-emerald-800 underline mt-2" onClick={() => open('consulter', [d])}>Dossier et historique</button></td><td className="p-3 min-w-64"><Indicators value={d.indicateurs || d.suivi_sacrement.controle}/>{d.indicateurs && d.suivi_sacrement.controle && <details className="mt-2"><summary className="cursor-pointer text-emerald-800">Données lors de la validation</summary><Indicators value={d.suivi_sacrement.controle}/></details>}</td><td className="p-3 min-w-56"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${['admis','celebre','controle'].includes(d.suivi_sacrement.etape) ? 'bg-emerald-100 text-emerald-900' : ['refuse','annule','ANNULEE'].includes(d.suivi_sacrement.etape) || d.suivi_sacrement.etape?.startsWith('REFUSEE') ? 'bg-rose-50 text-rose-800' : 'bg-blue-50 text-blue-900'}`}>{labels[d.suivi_sacrement.etape]}</span>
+                {dossiers.data.map(d => <tr key={d.id} className="border-t align-top"><td className="p-3">{selectable(d) && <input aria-label={`Sélectionner ${d.membre?.prenom} ${d.membre?.nom}`} type="checkbox" checked={selected.includes(d.id)} onChange={e => setSelected(e.target.checked ? [...selected, d.id] : selected.filter(id => id !== d.id))}/>}</td><td className="p-3 min-w-48"><p className="font-semibold">{d.membre?.prenom} {d.membre?.nom}</p><p>{types[d.type_acte]}</p>{d.bapteme_a_verifier && <span className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Baptême à vérifier</span>}<p className="text-slate-600">{d.classe?.nom} · {d.reference}</p><button className="text-emerald-800 underline mt-2" onClick={() => open('consulter', [d])}>Dossier et historique</button></td><td className="p-3 min-w-64"><Indicators value={d.indicateurs || d.suivi_sacrement.controle}/>{d.indicateurs && d.suivi_sacrement.controle && <details className="mt-2"><summary className="cursor-pointer text-emerald-800">Données lors de la validation</summary><Indicators value={d.suivi_sacrement.controle}/></details>}</td><td className="p-3 min-w-56"><span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${(['admis','celebre','controle'].includes(d.suivi_sacrement.etape) ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (['refuse','annule','ANNULEE'].includes(d.suivi_sacrement.etape) || d.suivi_sacrement.etape?.startsWith('REFUSEE') ? 'bg-red-50 text-red-700 border-red-200' : d.suivi_sacrement.etape === 'a_corriger' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-blue-50 text-blue-700 border-blue-200'))}`}>{labels[d.suivi_sacrement.etape]}</span>
 
                     {/* Badge pour dossiers corrigés et re-soumis */}
                     {droits.conducteur && d.suivi_sacrement.revision > 1 && d.suivi_sacrement.etape === 'soumis' && (
