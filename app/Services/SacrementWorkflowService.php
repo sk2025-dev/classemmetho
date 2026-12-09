@@ -180,7 +180,7 @@ class SacrementWorkflowService
                     case 'valider':
                     case 'retourner':
                     case 'exclure':
-                        abort_unless($actor->role === 'conducteur' && (int) $actor->classe_id === (int) $acte->classe_id, 403);
+                        abort_unless(in_array($actor->role, ['conducteur', 'bureau_conducteur'], true) && (int) $actor->classe_id === (int) $acte->classe_id, 403);
                         $this->require(in_array($stage, ['soumis', 'a_corriger', 'controle'], true), 'Ce dossier est déjà transmis ou clos.');
                         if ($action === 'valider') {
                             if ($acte->type_acte === 'premiere_communion') {
@@ -324,7 +324,7 @@ class SacrementWorkflowService
 
     public function transmit(User $actor, int $campaignId): ListeSacrement
     {
-        abort_unless($actor->role === 'conducteur' && $actor->classe_id, 403);
+        abort_unless(in_array($actor->role, ['conducteur', 'bureau_conducteur'], true) && $actor->classe_id, 403);
 
         return DB::transaction(function () use ($actor, $campaignId) {
             $campaign = CampagneSacrement::lockForUpdate()->findOrFail($campaignId);

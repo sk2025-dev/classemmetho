@@ -15,7 +15,7 @@ final class SacrementAccess
 
     public static function canRegister(User $user): bool
     {
-        return self::responsable($user) || ($user->role === 'conducteur' && (bool) $user->classe_id);
+        return self::responsable($user) || (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && (bool) $user->classe_id);
     }
 
     public static function candidates(User $user): \Illuminate\Database\Eloquent\Builder
@@ -25,7 +25,7 @@ final class SacrementAccess
             if (self::responsable($user)) {
                 $query->orWhere('family_id', $user->family_id);
             }
-            if ($user->role === 'conducteur' && $user->classe_id) {
+            if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && $user->classe_id) {
                 $query->orWhere('classe_id', $user->classe_id);
             }
         })->whereNotNull('family_id');
@@ -39,13 +39,13 @@ final class SacrementAccess
 
     public static function allowed(User $user): bool
     {
-        return self::responsable($user) || self::bureau($user) || in_array($user->role, ['admin', 'pasteur', 'conducteur'], true);
+        return self::responsable($user) || self::bureau($user) || in_array($user->role, ['admin', 'pasteur', 'conducteur', 'bureau_conducteur'], true);
     }
 
     public static function owns(User $user, ActeLiturgique $acte): bool
     {
         return (self::responsable($user) && (int) $acte->family_id === (int) $user->family_id)
-            || ($user->role === 'conducteur' && $user->classe_id && (int) $acte->classe_id === (int) $user->classe_id && (int) $acte->created_by === (int) $user->id);
+            || (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && $user->classe_id && (int) $acte->classe_id === (int) $user->classe_id && (int) $acte->created_by === (int) $user->id);
     }
 
     public static function reads(User $user, ActeLiturgique $acte): bool
@@ -59,10 +59,13 @@ final class SacrementAccess
         if (self::owns($user, $acte)) {
             return true;
         }
-        if ($user->role === 'conducteur' && $user->classe_id && (int) $user->classe_id === (int) $acte->classe_id) {
+        if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && $user->classe_id && (int) $user->classe_id === (int) $acte->classe_id) {
+            return true;
+        }
+        if (self::bureau($user) && $acte->liste_sacrement_id !== null) {
             return true;
         }
 
-        return self::bureau($user) && $acte->liste_sacrement_id !== null;
+        return false;
     }
 }

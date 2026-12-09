@@ -50,6 +50,12 @@ class TransitionActeLiturgiqueRequest extends FormRequest
             if (in_array($status, $refusStatuts, true) && $comment === '') {
                 $validator->errors()->add('commentaire', 'Le motif est obligatoire en cas de refus.');
             }
+
+            // Bureau des conducteurs : motif obligatoire pour renvoyer au conducteur
+            $retourConducteurStatuts = ['EN_ATTENTE_CONDUCTEUR', 'SOUMISE'];
+            if (in_array($status, $retourConducteurStatuts, true) && $comment === '') {
+                $validator->errors()->add('commentaire', 'Le motif est obligatoire pour renvoyer la demande au conducteur.');
+            }
         });
     }
 

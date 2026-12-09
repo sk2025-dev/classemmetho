@@ -44,8 +44,8 @@ class SacrementController extends Controller
             'piecesJointes',
         ]);
 
-        // Filtre par campagne : si une campagne est sélectionnée, filtrer par son ID
-        // Sinon, pour admin/pasteur/bureau, afficher toutes les campagnes
+        // Filtre par campagne : on ne garde que les dossiers de la campagne sélectionnée
+        // (toutes les inscriptions Baptême / Première Communion passent par /sacrements qui impose une campagne ouverte valide)
         if ($campaign) {
             $query->where('campagne_id', $campaign->id);
         } elseif (in_array($user->role, ['admin', 'pasteur'], true) || Access::bureau($user)) {
@@ -62,9 +62,19 @@ class SacrementController extends Controller
                 if (Access::responsable($user)) {
                     $q->orWhere('family_id', $user->family_id);
                 }
-                if ($user->role === 'conducteur' && $user->classe_id) {
-                    $q->orWhere('classe_id', $user->classe_id);
+                // FIX 2: Conducteur ET bureau_conducteur voient leurs classes gérées
+                if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
+                    $managedClassIds = collect($user->getManagedClasses()->pluck('id'))
+                        ->push($user->classe_id)
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all();
+                    if (! empty($managedClassIds)) {
+                        $q->orWhereIn('classe_id', $managedClassIds);
+                    }
                 }
+                // Bureau voit aussi les listes transmises (toutes classes)
                 if (Access::bureau($user)) {
                     $q->orWhereNotNull('liste_sacrement_id');
                 }
@@ -76,9 +86,22 @@ class SacrementController extends Controller
             if ($user->role === 'admin') {
                 return;
             }
-            $q->where('suivi_sacrement->etape', '!=', 'brouillon');
-            if ($user->role === 'conducteur' && $user->classe_id) {
-                $q->orWhere(fn ($draft) => $draft->where('created_by', $user->id)->where('classe_id', $user->classe_id));
+            // FIX 3: Protéger la clause d'exclusion des brouillons pour MySQL JSON
+            $q->where(function ($sq) {
+                $sq->whereNull('suivi_sacrement')
+                    ->orWhereRaw('JSON_EXTRACT(suivi_sacrement, "$.etape") IS NULL')
+                    ->orWhere('suivi_sacrement->etape', '!=', 'brouillon');
+            });
+            if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
+                $managedClassIds = collect($user->getManagedClasses()->pluck('id'))
+                    ->push($user->classe_id)
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+                if (! empty($managedClassIds)) {
+                    $q->orWhere(fn ($draft) => $draft->where('created_by', $user->id)->whereIn('classe_id', $managedClassIds));
+                }
             }
             if (Access::responsable($user)) {
                 $q->orWhere('family_id', $user->family_id);
@@ -104,7 +127,18 @@ class SacrementController extends Controller
             $row = $acte->toArray();
             $row['bapteme_a_verifier'] = $acte->type_acte === 'premiere_communion' && ! (bool) \App\Models\UserSacrement::where('user_id', $acte->membre_id)->value('baptise');
             $row['peut_corriger'] = Access::owns($user, $acte);
-            $row['peut_controler'] = $user->role === 'conducteur' && (int) $user->classe_id === (int) $acte->classe_id;
+            // FIX 2: utiliser les classes gérées pour peut_controler
+            if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
+                $managedClassIds = collect($user->getManagedClasses()->pluck('id'))
+                    ->push($user->classe_id)
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+                $row['peut_controler'] = ! empty($managedClassIds) && in_array($acte->classe_id, $managedClassIds);
+            } else {
+                $row['peut_controler'] = false;
+            }
             if ($row['peut_controler']) {
                 $row['indicateurs'] = $this->workflow->indicators($acte, $campaign);
             }
@@ -121,8 +155,19 @@ class SacrementController extends Controller
             $lists->whereRaw('1 = 0');
         }
         if (! in_array($user->role, ['admin', 'pasteur'], true) && ! Access::bureau($user)) {
-            if ($user->role === 'conducteur') {
-                $lists->where('classe_id', $user->classe_id ?? 0);
+            if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true)) {
+                // FIX 2: utiliser les classes gérées pour les listes
+                $managedClassIds = collect($user->getManagedClasses()->pluck('id'))
+                    ->push($user->classe_id)
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+                if (! empty($managedClassIds)) {
+                    $lists->whereIn('classe_id', $managedClassIds);
+                } else {
+                    $lists->whereRaw('1 = 0');
+                }
             } else {
                 $lists->whereRaw('1 = 0');
             }
@@ -156,7 +201,7 @@ class SacrementController extends Controller
             'listes' => $lists->latest('id')->get(),
             'membres' => $members,
             'classes' => in_array($user->role, ['admin', 'pasteur'], true) || Access::bureau($user) ? Classe::orderBy('nom')->get(['id', 'nom']) : [],
-            'droits' => ['inscrire' => Access::canRegister($user), 'responsable' => Access::responsable($user), 'conducteur' => $user->role === 'conducteur',
+            'droits' => ['inscrire' => Access::canRegister($user), 'responsable' => Access::responsable($user), 'conducteur' => in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && (bool) $user->classe_id,
                 'bureau' => Access::bureau($user), 'pasteur' => $user->role === 'pasteur', 'admin' => $user->role === 'admin'],
             'filters' => $request->only(['campagne_id', 'classe_id', 'type_acte', 'etape', 'search']),
         ]);
@@ -378,7 +423,7 @@ class SacrementController extends Controller
     {
         $user = $request->user();
         abort_unless(in_array($user->role, ['admin', 'pasteur'], true) || Access::bureau($user)
-            || ($user->role === 'conducteur' && (int) $user->classe_id === (int) $liste->classe_id), 403);
+            || (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && (int) $user->classe_id === (int) $liste->classe_id), 403);
         $liste->load('classe', 'campagne');
 
         return Pdf::loadView('sacrements.liste', compact('liste'))->download('liste-'.$liste->id.'-v'.$liste->version.'.pdf');

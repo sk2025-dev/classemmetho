@@ -490,7 +490,7 @@ class ActeLiturgiqueService
             'bureau_conducteur' => [
                 'SOUMISE'                        => [],
                 'EN_ATTENTE_CONDUCTEUR'          => [],
-                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR'],
+                'TRANSMISE_AU_BUREAU_CONDUCTEUR' => ['TRANSMISE_AU_PASTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'EN_ATTENTE_CONDUCTEUR', 'SOUMISE'],
                 'REFUSEE_PAR_BUREAU_CONDUCTEUR'  => [],
                 'TRANSMISE_AU_PASTEUR'           => [],
                 'VALIDEE'                        => [],

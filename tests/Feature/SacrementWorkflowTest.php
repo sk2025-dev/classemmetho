@@ -274,10 +274,18 @@ class SacrementWorkflowTest extends TestCase
     public function test_member_has_no_module_actions_and_other_roles_cannot_initiate(): void
     {
         $this->actingAs($this->member)->get('/sacrements')->assertForbidden();
-        foreach ([$this->member, $this->bureau, $this->pastor, $this->admin] as $user) {
+        // Membres sans rôle d'inscription, pasteur, admin ne peuvent pas initier
+        foreach ([$this->member, $this->pastor, $this->admin] as $user) {
             $this->actingAs($user)->post('/sacrements/dossiers', ['membre_id' => $this->member->id, 'type_acte' => 'bapteme', 'details' => ['telephone' => '01']])->assertForbidden();
         }
-        $this->assertSame(0, ActeLiturgique::count());
+        // bureau_conducteur PEUT inscrire un candidat de SA classe
+        $candidateSameClass = $this->user('membre_famille', 1, 1);
+        $this->actingAs($this->bureau)->post('/sacrements/dossiers', ['membre_id' => $candidateSameClass->id, 'type_acte' => 'bapteme', 'details' => ['telephone' => '01']])->assertRedirect();
+        $this->assertSame(1, ActeLiturgique::count());
+        // MAIS bureau_conducteur NE PEUT PAS inscrire un candidat d'une AUTRE classe (retourne 404 car non trouvé dans candidates)
+        $otherClassMember = $this->user('membre_famille', 2, 2);
+        $this->actingAs($this->bureau)->post('/sacrements/dossiers', ['membre_id' => $otherClassMember->id, 'type_acte' => 'bapteme', 'details' => ['telephone' => '01']])->assertStatus(404);
+        $this->assertSame(1, ActeLiturgique::count());
     }
 
     public function test_conductor_can_register_class_member_and_manage_own_draft(): void
@@ -777,7 +785,8 @@ class SacrementWorkflowTest extends TestCase
         foreach ([$this->family, $this->conductor, $this->bureau, $this->pastor, $this->admin] as $user) {
             $response = $this->actingAs($user)->get('/sacrements', ['X-Inertia' => 'true', 'Accept' => 'text/html, application/xhtml+xml']);
             $response->assertOk()->assertJsonPath('component', 'Sacrements/Index');
-            $response->assertJsonPath('props.dossiers.total', $user->role === 'bureau_conducteur' ? 0 : 1);
+            // bureau_conducteur a classe_id = 1, donc il voit le dossier de sa classe (total = 1)
+            $response->assertJsonPath('props.dossiers.total', 1);
         }
         $this->actingAs($this->user('responsable_famille', 2, 2))->get('/sacrements', ['X-Inertia' => 'true'])->assertJsonPath('props.dossiers.total', 0);
     }
