@@ -37,6 +37,7 @@ Route::middleware(['auth'])->group(function () {
             case 'admin':
                 return redirect()->route('admin.dashboard');
             case 'conducteur':
+            case 'bureau_conducteur':
                 return redirect()->route('conducteur.dashboard');
             case 'pasteur':
                 return redirect()->route('pasteur.dashboard');

@@ -190,6 +190,7 @@ class LoginController extends Controller
         $redirectRoute = match ($user->role) {
             'admin' => 'admin.dashboard',
             'conducteur' => 'conducteur.dashboard',
+            'bureau_conducteur' => 'conducteur.dashboard',
             'responsable_famille' => 'responsable_famille.dashboard',
             'pasteur' => 'pasteur.dashboard',
             'membre_famille' => 'membre_famille.dashboard',
