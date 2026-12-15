@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useForm, router } from "@inertiajs/react";
 import useToast from "../../../Hooks/useToast";
 import ToastContainer from "../../../Components/ToastContainer";
@@ -168,7 +169,7 @@ const AlertModal = ({
     const config = typeConfig[type];
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in-up">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in-up">
             <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border-t-4 border-yellow-500">
                 <div className="p-8">
                     <div className="flex flex-col items-center text-center space-y-4">
@@ -1357,7 +1358,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate, villes = [] })
                                             placeholder="Sélectionner une fonction..."
                                             excludedFunctions={[
                                                 "Marqueur de présence",
-                                                "Président des conducteurs",
+                                                "Bureau des conducteurs",
                                             ]}
                                         />
                                     </FormField>
@@ -1719,7 +1720,7 @@ const ClasseDetailsModal = ({
     });
 
     return (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in-up">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in-up">
             <div className="bg-white w-full max-w-7xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-gray-100">
                 {/* Header */}
                 <div className="px-8 py-5 border-b border-gray-100 bg-white/50 flex justify-between items-center shrink-0">
@@ -2393,7 +2394,7 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto p-4 sm:py-10 bg-black/60 backdrop-blur-sm animate-fade-in-up">
+        <div className="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto p-4 sm:py-10 bg-black/60 backdrop-blur-sm animate-fade-in-up">
             <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] my-auto border border-gray-100">
                 <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center shrink-0">
                     <h2 className="text-xl font-bold text-gray-800 flex items-center gap-3">
@@ -2693,12 +2694,15 @@ const Pagination = ({ currentPage, totalPages, paginate }) => {
 // --- Composant Principal TabClasses ---
 const TabClasses = ({
     _rawData,
+    rawData: rawDataProp,
     _onDelete,
     _onUpdate,
     onDeleteClasse,
     onToggleClasse,
     availableVilles = [],
 }) => {
+    // Support both _rawData and rawData for backward compatibility
+    const rawData = _rawData || rawDataProp;
     const [search, setSearch] = useState("");
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [editingClasse, setEditingClasse] = useState(null);
@@ -2724,9 +2728,9 @@ const TabClasses = ({
     const itemsPerPage = 10;
 
     // État local pour les données
-    const [classesData, setClassesData] = useState(_rawData?.classes || []);
-    const [membresData, setMembresData] = useState(_rawData?.membres || []);
-    const [famillesData, setFamillesData] = useState(_rawData?.familles || []);
+    const [classesData, setClassesData] = useState(rawData?.classes || []);
+    const [membresData, setMembresData] = useState(rawData?.membres || []);
+    const [famillesData, setFamillesData] = useState(rawData?.familles || []);
     const [villesList, setVillesList] = useState(availableVilles);
 
     // Initialiser toast hook
@@ -2742,14 +2746,13 @@ const TabClasses = ({
 
     // Mettre à jour les états locaux quand les props changent
     useEffect(() => {
-        if (_rawData?.classes) setClassesData(_rawData.classes);
-        if (_rawData?.membres) setMembresData(_rawData.membres);
-        if (_rawData?.familles) setFamillesData(_rawData.familles);
-    }, [_rawData?.classes, _rawData?.membres, _rawData?.familles]);
+        if (rawData?.classes) setClassesData(rawData.classes);
+        if (rawData?.membres) setMembresData(rawData.membres);
+        if (rawData?.familles) setFamillesData(rawData.familles);
+    }, [rawData?.classes, rawData?.membres, rawData?.familles]);
 
-    // Enrichissement des données
+    // Enrichissement des données - utilise conducteurs_count fourni par le backend
     const enrichedClassesData = classesData.map((classe) => {
-        const conducteursAssignes = classe.conducteurs_ids || [];
         const famillesInClass = famillesData.filter(
             (f) => f.classe_id === classe.id || f.classe_nom === classe.nom,
         );
@@ -2760,12 +2763,13 @@ const TabClasses = ({
             const isNotAdmin =
                 m.role !== "admin" &&
                 m.role !== "conducteur" &&
+                m.role !== "bureau_conducteur" &&
                 m.role !== "fonction";
             return isInClass && isNotAdmin;
         });
         return {
             ...classe,
-            conducteurs_count: conducteursAssignes.length,
+            conducteurs_count: classe.conducteurs_count ?? 0,
             familles_count: famillesInClass.length,
             membres_count: membresInClass.length,
             description: classe.description || "",
@@ -2808,16 +2812,17 @@ const TabClasses = ({
 
     const stats = {
         totalClasses: classesData.length,
-        // Compter seulement les vrais membres (pas admin/conducteur/fonction)
+        // Compter seulement les vrais membres (pas admin/conducteur/bureau_conducteur/fonction)
         totalMembres: membresData.filter(
             (m) =>
                 m.role !== "admin" &&
                 m.role !== "conducteur" &&
+                m.role !== "bureau_conducteur" &&
                 m.role !== "fonction",
         ).length,
         totalFamilles: famillesData.length,
         totalConducteurs: classesData.reduce(
-            (acc, c) => acc + (c.conducteurs_ids?.length || 0),
+            (acc, c) => acc + (c.conducteurs_count ?? 0),
             0,
         ),
     };
@@ -3378,38 +3383,44 @@ const TabClasses = ({
                 </div>
 
                 {/* --- Modals --- */}
-                <ClasseFormModal
-                    isOpen={isAddModalOpen || !!editingClasse}
-                    onClose={() => {
-                        setIsAddModalOpen(false);
-                        setEditingClasse(null);
-                    }}
-                    classeData={editingClasse}
-                    onSuccess={() =>
-                        router.reload({
-                            only: ["dataByType"],
-                            preserveScroll: true,
-                            preserveState: false,
-                        })
-                    }
-                    toast={toast}
-                />
+                {createPortal(
+                    <ClasseFormModal
+                        isOpen={isAddModalOpen || !!editingClasse}
+                        onClose={() => {
+                            setIsAddModalOpen(false);
+                            setEditingClasse(null);
+                        }}
+                        classeData={editingClasse}
+                        onSuccess={() =>
+                            router.reload({
+                                only: ["dataByType"],
+                                preserveScroll: true,
+                                preserveState: false,
+                            })
+                        }
+                        toast={toast}
+                    />,
+                    document.body
+                )}
 
-                <ClasseDetailsModal
-                    isOpen={!!selectedClasse}
-                    onClose={() => {
-                        setSelectedClasse(null);
-                        setClasseDetailsRoleFilter(null);
-                    }}
-                    classe={selectedClasse}
-                    familles={famillesData}
-                    membres={membresData}
-                    roleFilter={classeDetailsRoleFilter}
-                    onViewMember={setViewingMember}
-                    onEditMember={setEditingMember}
-                    onToggleMember={openMemberToggleAlert}
-                    onDeleteMember={openMemberDeleteAlert}
-                />
+                {createPortal(
+                    <ClasseDetailsModal
+                        isOpen={!!selectedClasse}
+                        onClose={() => {
+                            setSelectedClasse(null);
+                            setClasseDetailsRoleFilter(null);
+                        }}
+                        classe={selectedClasse}
+                        familles={famillesData}
+                        membres={membresData}
+                        roleFilter={classeDetailsRoleFilter}
+                        onViewMember={setViewingMember}
+                        onEditMember={setEditingMember}
+                        onToggleMember={openMemberToggleAlert}
+                        onDeleteMember={openMemberDeleteAlert}
+                    />,
+                    document.body
+                )}
 
                 <AlertModal
                     isOpen={showDeleteAlert}

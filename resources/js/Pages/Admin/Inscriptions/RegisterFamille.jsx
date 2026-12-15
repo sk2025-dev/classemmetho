@@ -14,6 +14,7 @@ import {
     relationLabelFromValue,
     buildClasseOptions,
     buildVilleOptions,
+    getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
 import { useDebounce } from "../../../Hooks/useDebounce";
 import { useFormErrors } from "../../../Hooks/useFormErrors";
@@ -283,6 +284,10 @@ export default function RegisterFamille({
         null,
     );
 
+    // Relations filtrées selon le genre (responsable + membres)
+    const [filteredRelationsResponsable, setFilteredRelationsResponsable] = useState([]);
+    const [filteredRelationsMembres, setFilteredRelationsMembres] = useState([]);
+
     // Refs
     const familyNameRef = useRef(null);
     const respNameRef = useRef(null);
@@ -464,6 +469,17 @@ export default function RegisterFamille({
             newErrors["membre.profession_detail"] = "Profession requise";
         // niveau_etude optionnel
 
+        // Validation compatibilité genre / lien de parenté (côté client)
+        if (membreTemp.genre && membreTemp.relation) {
+            const filteredRelations = getRelationsByGender(membreTemp.genre);
+            const isCompatible = filteredRelations.some(opt => opt.value === membreTemp.relation);
+            if (!isCompatible) {
+                newErrors["membre.relation"] = `Le lien de parenté « ${membreTemp.relation} » n'est pas compatible avec le genre ${membreTemp.genre === 'M' ? 'Masculin' : 'Féminin'}.`;
+            }
+        } else if (!membreTemp.genre && membreTemp.relation) {
+            newErrors["membre.relation"] = "Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.";
+        }
+
         // Vérifier conditions statut marital
         if (membreTemp.statutMarital === "marie") {
             if (!membreTemp.dateMariage)
@@ -635,6 +651,17 @@ export default function RegisterFamille({
             if (!responsable.lienParente)
                 newErrors["responsable.lienParente"] = "Requis";
 
+            // Validation compatibilité genre / lien de parenté (côté client)
+            if (responsable.genre && responsable.lienParente) {
+                const filteredRelations = getRelationsByGender(responsable.genre);
+                const isCompatible = filteredRelations.some(opt => opt.value === responsable.lienParente);
+                if (!isCompatible) {
+                    newErrors["responsable.lienParente"] = `Le lien de parenté « ${responsable.lienParente} » n'est pas compatible avec le genre ${responsable.genre === 'M' ? 'Masculin' : 'Féminin'}.`;
+                }
+            } else if (!responsable.genre && responsable.lienParente) {
+                newErrors["responsable.lienParente"] = "Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.";
+            }
+
             // Validation des champs religieux si cochés
             if (responsable.baptise) {
                 if (!responsable.dateBapteme)
@@ -751,6 +778,17 @@ export default function RegisterFamille({
                     "Lieu de la dote requis";
         }
 
+        // Validation compatibilité genre / lien de parenté (côté client)
+        if (responsable.genre && responsable.lienParente) {
+            const filteredRelations = getRelationsByGender(responsable.genre);
+            const isCompatible = filteredRelations.some(opt => opt.value === responsable.lienParente);
+            if (!isCompatible) {
+                validationErrors["responsable.lienParente"] = `Le lien de parenté « ${responsable.lienParente} » n'est pas compatible avec le genre ${responsable.genre === 'M' ? 'Masculin' : 'Féminin'}.`;
+            }
+        } else if (!responsable.genre && responsable.lienParente) {
+            validationErrors["responsable.lienParente"] = "Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.";
+        }
+
         // Valider les membres s'ils sont requis
         if (hasMembersToAdd === true) {
             if (membres.length === 0) {
@@ -782,6 +820,20 @@ export default function RegisterFamille({
                     if (!m.genre) {
                         memberErrors.push(`Membre ${idx + 1}: Genre requis`);
                         }
+                    // Validation compatibilité genre / lien de parenté pour les membres
+                    if (m.genre && m.relation) {
+                        const filteredRelations = getRelationsByGender(m.genre);
+                        const isCompatible = filteredRelations.some(opt => opt.value === m.relation);
+                        if (!isCompatible) {
+                            memberErrors.push(
+                                `Membre ${idx + 1}: Le lien de parenté « ${m.relation} » n'est pas compatible avec le genre ${m.genre === 'M' ? 'Masculin' : 'Féminin'}.`
+                            );
+                        }
+                    } else if (!m.genre && m.relation) {
+                        memberErrors.push(
+                            `Membre ${idx + 1}: Le lien de parenté ne peut pas être défini sans genre.`
+                        );
+                    }
                     if (!m.statutMarital) {
                         memberErrors.push(
                             `Membre ${idx + 1}: Statut marital requis`,
@@ -1596,12 +1648,20 @@ export default function RegisterFamille({
                                     name="responsable_genre"
                                     options={GENDER_OPTIONS}
                                     value={responsable.genre}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                        const newGenre = e.target.value;
+                                        // Filtrer les relations selon le genre
+                                        const filtered = getRelationsByGender(newGenre);
+                                        setFilteredRelationsResponsable(filtered);
+                                        // Si la relation actuelle n'est plus compatible, la réinitialiser
+                                        const currentRelation = responsable.lienParente;
+                                        const isCompatible = filtered.some(opt => opt.value === currentRelation);
                                         setResponsable({
                                             ...responsable,
-                                            genre: e.target.value,
-                                        })
-                                    }
+                                            genre: newGenre,
+                                            lienParente: isCompatible ? currentRelation : "",
+                                        });
+                                    }}
                                     placeholder="Sélectionner..."
                                     hasError={Boolean(
                                         getFieldError("responsable.genre"),
@@ -1612,12 +1672,12 @@ export default function RegisterFamille({
                                 label="Lien de parenté"
                                 icon={Users}
                                 required
-                                hint="Relation avec la famille"
+                                hint="Relation avec la famille (dépend du genre sélectionné)"
                             >
                                 <Select2Single
                                     id="responsable_relation"
                                     name="responsable_relation"
-                                    options={RELATION_OPTIONS}
+                                    options={filteredRelationsResponsable.length > 0 ? filteredRelationsResponsable : RELATION_OPTIONS}
                                     value={responsable.lienParente}
                                     onChange={(e) =>
                                         setResponsable({
@@ -1625,13 +1685,19 @@ export default function RegisterFamille({
                                             lienParente: e.target.value,
                                         })
                                     }
-                                    placeholder="Sélectionner un lien de parenté"
+                                    placeholder={responsable.genre ? "Sélectionner un lien de parenté" : "Sélectionnez d'abord le genre"}
                                     hasError={Boolean(
                                         getFieldError(
                                             "responsable.lienParente",
                                         ),
                                     )}
+                                    disabled={!responsable.genre}
                                 />
+                                {!responsable.genre && (
+                                    <p className="text-amber-600 text-xs mt-1">
+                                        ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                    </p>
+                                )}
                                 {getFieldError("responsable.lienParente") && (
                                     <p className="text-red-500 text-xs mt-1">
                                         {getFieldError("responsable.lienParente")}
@@ -1695,7 +1761,7 @@ export default function RegisterFamille({
                                     placeholder="Sélectionner des fonctions..."
                                     excludedFunctions={[
                                         "Marqueur de présence",
-                                        "Président des conducteurs",
+                                        "Bureau des conducteurs",
                                     ]}
                                 />
                             </FormField>
@@ -2289,12 +2355,20 @@ export default function RegisterFamille({
                                             name="membre_genre"
                                             options={GENDER_OPTIONS}
                                             value={membreTemp.genre}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
+                                                const newGenre = e.target.value;
+                                                // Filtrer les relations selon le genre
+                                                const filtered = getRelationsByGender(newGenre);
+                                                setFilteredRelationsMembres(filtered);
+                                                // Si la relation actuelle n'est plus compatible, la réinitialiser
+                                                const currentRelation = membreTemp.relation;
+                                                const isCompatible = filtered.some(opt => opt.value === currentRelation);
                                                 setMembreTemp({
                                                     ...membreTemp,
-                                                    genre: e.target.value,
-                                                })
-                                            }
+                                                    genre: newGenre,
+                                                    relation: isCompatible ? currentRelation : "",
+                                                });
+                                            }}
                                             placeholder="Sélectionner..."
                                             hasError={Boolean(
                                                 getFieldError("membre.genre"),
@@ -2392,7 +2466,7 @@ export default function RegisterFamille({
                                             placeholder="Sélectionner une fonction..."
                                             excludedFunctions={[
                                                 "Marqueur de présence",
-                                                "Président des conducteurs",
+                                                "Bureau des conducteurs",
                                             ]}
                                         />
                                     </FormField>
@@ -2438,11 +2512,12 @@ export default function RegisterFamille({
                                         label="Lien de parenté"
                                         icon={Users}
                                         required
+                                        hint="Relation avec le responsable (dépend du genre sélectionné)"
                                     >
                                         <Select2Single
                                             id="membre_relation"
                                             name="membre_relation"
-                                            options={RELATION_OPTIONS}
+                                            options={filteredRelationsMembres.length > 0 ? filteredRelationsMembres : RELATION_OPTIONS}
                                             value={membreTemp.relation}
                                             onChange={(e) =>
                                                 setMembreTemp({
@@ -2450,13 +2525,19 @@ export default function RegisterFamille({
                                                     relation: e.target.value,
                                                 })
                                             }
-                                            placeholder="Sélectionner..."
+                                            placeholder={membreTemp.genre ? "Sélectionner un lien de parenté" : "Sélectionnez d'abord le genre"}
                                             hasError={Boolean(
                                                 getFieldError(
                                                     "membre.relation",
                                                 ),
                                             )}
+                                            disabled={!membreTemp.genre}
                                         />
+                                        {!membreTemp.genre && (
+                                            <p className="text-amber-600 text-xs mt-1">
+                                                ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                            </p>
+                                        )}
                                         {getFieldError("membre.relation") && (
                                             <p className="text-red-500 text-xs mt-1">
                                                 {getFieldError(

@@ -86,7 +86,7 @@ class AdministrationController extends Controller
             ->keyBy('famille_id');
 
         // Classes
-        $classes = Classe::all();
+        $classes = Classe::with(['responsables'])->withCount(['membres', 'families'])->orderBy('nom')->get();
 
         // Fonctions
         $fonctions = Fonction::all();
@@ -150,16 +150,30 @@ class AdministrationController extends Controller
         // chaque classe coûtait classes × comptes itérations.
         $usersByClasseId = $allUsers->groupBy('classe_id');
 
-        $classesFormatted = $classes->map(function ($c) use ($usersByClasseId) {
+        // Conducteurs + bureau_conducteur actifs, regroupés par classe (lien : users.classe_id).
+        // users.status est un enum ['active', 'inactive'] : 'actif' est le libellé de la
+        // colonne membre `statut`, pas de `status` (l'ancien filtre renvoyait toujours 0).
+        $conducteursByClasseId = $allUsers
+            ->whereIn('role', ['conducteur', 'bureau_conducteur'])
+            ->filter(fn ($u) => ($u->status ?? 'active') === 'active')
+            ->groupBy('classe_id');
+
+        $conducteursCountByClasseId = $conducteursByClasseId->map(fn ($users) => $users->count());
+
+        $classesFormatted = $classes->map(function ($c) use ($usersByClasseId, $conducteursCountByClasseId, $conducteursByClasseId) {
             // Compter les utilisateurs de cette classe
             $usersInClasse = $usersByClasseId->get($c->id, collect());
 
-            // Récupérer les conducteurs assignés à cette classe
-            $conducteursInClasse = $usersInClasse
-                ->where('role', 'conducteur')
-                ->pluck('id')
-                ->values()
-                ->toArray();
+            // Même source que conducteurs_count : la liste du modal et le compteur restent cohérents
+            $conducteursInClasse = $conducteursByClasseId->get($c->id, collect())->map(function ($u) {
+                return [
+                    'id' => $u->id,
+                    'nom' => $u->nom,
+                    'prenom' => $u->prenom,
+                    'email' => $u->email,
+                    'telephone' => $u->telephone,
+                ];
+            })->values();
 
             return [
                 'id' => $c->id,
@@ -177,8 +191,19 @@ class AdministrationController extends Controller
                 'carte_virtuelle_active' => (bool) $c->carte_virtuelle_active,
                 'created_at' => $c->created_at ? $c->created_at->toISOString() : null,
                 'updated_at' => $c->updated_at ? $c->updated_at->toISOString() : null,
-                'membres_count' => $usersInClasse->count(),
-                'conducteurs_ids' => $conducteursInClasse,
+                'membres_count' => $c->membres_count ?? 0,
+                'families_count' => $c->families_count ?? 0,
+                'conducteurs_count' => $conducteursCountByClasseId->get($c->id, 0),
+                'conducteurs' => $conducteursInClasse,
+                'responsables' => $c->responsables->map(function ($r) {
+                    return [
+                        'id' => $r->id,
+                        'nom' => $r->nom,
+                        'prenom' => $r->prenom,
+                        'email' => $r->email,
+                        'telephone' => $r->telephone,
+                    ];
+                })->values(),
             ];
         });
 
@@ -669,33 +694,25 @@ class AdministrationController extends Controller
         $newPresidentValue = $isPresidentChanged ? (bool) $validated['is_president_conducteurs'] : null;
 
         DB::transaction(function () use ($user, $validated, $request, $isPresidentChanged, $newPresidentValue) {
-            // Gestion du changement de président des conducteurs
+            // Gestion du changement de Bureau des conducteurs
+            // Note: is_president_conducteurs doit TOUJOURS être false pour role=bureau_conducteur
+            // Le frontend ne doit plus afficher is_president_conducteurs pour ce rôle
+            // IMPORTANT: L'admin peut nommer plusieurs bureau_conducteur simultanément SANS révoquer les existants
             if ($isPresidentChanged && $newPresidentValue !== (bool) $user->is_president_conducteurs) {
                 if ($newPresidentValue === true) {
                     // Nomination : vérifier que c'est un conducteur
                     if ($user->role !== 'conducteur') {
                         throw new \Illuminate\Validation\ValidationException(
                             \Illuminate\Validation\ValidationException::withMessages([
-                                'is_president_conducteurs' => 'Seul un conducteur peut être désigné président des conducteurs.',
+                                'is_president_conducteurs' => 'Seul un conducteur peut être désigné au Bureau des conducteurs.',
                             ])
                         );
                     }
 
-                    // Destitution automatique de l'ancien président
-                    // On cible aussi bien is_president_conducteurs=true que role=bureau_conducteur par sécurité
-                    User::where('id', '!=', $user->id)
-                        ->where(function ($q) {
-                            $q->where('is_president_conducteurs', true)
-                                ->orWhere('role', 'bureau_conducteur');
-                        })
-                        ->update([
-                            'role' => 'conducteur',
-                            'is_president_conducteurs' => false,
-                        ]);
-
-                    // Nomination du nouveau président
+                    // PAS de destitution automatique : l'admin peut nommer plusieurs bureau_conducteur
+                    // Nomination du nouveau membre du Bureau
                     $user->role = 'bureau_conducteur';
-                    $user->is_president_conducteurs = true;
+                    $user->is_president_conducteurs = false; // TOUJOURS false pour bureau_conducteur
                 } else {
                     // Révocation : repasser conducteur
                     $user->role = 'conducteur';
@@ -742,37 +759,26 @@ class AdministrationController extends Controller
         $user = User::findOrFail($id);
 
         if ($user->role !== 'conducteur') {
-            return back()->with('error', 'Seul un conducteur peut être désigné président des conducteurs.');
+            return back()->with('error', 'Seul un conducteur peut être désigné au Bureau des conducteurs.');
         }
 
-        // Transaction pour garantir la cohérence : destitution ancien + nomination nouveau
+        // Transaction : nomination SANS destitution automatique
+        // L'admin peut nommer plusieurs bureau_conducteur simultanément
         DB::transaction(function () use ($user) {
-            // 1. Destitution automatique de l'ancien président (s'il existe)
-            // On cible aussi bien is_president_conducteurs=true que role=bureau_conducteur par sécurité
-            User::where('id', '!=', $user->id)
-                ->where(function ($q) {
-                    $q->where('is_president_conducteurs', true)
-                        ->orWhere('role', 'bureau_conducteur');
-                })
-                ->update([
-                    'role' => 'conducteur',
-                    'is_president_conducteurs' => false,
-                ]);
-
-            // 2. Nomination du nouveau président
+            // Nomination du nouveau membre du Bureau (SANS révoquer les existants)
             $user->role = 'bureau_conducteur';
-            $user->is_president_conducteurs = true;
+            $user->is_president_conducteurs = false; // TOUJOURS false pour bureau_conducteur
             $user->save();
         });
 
-        return back()->with('success', 'Président des conducteurs désigné avec succès.');
+        return back()->with('success', 'Membre du Bureau des conducteurs désigné avec succès.');
     }
 
     public function unassignPresidentConducteurs($id)
     {
         $user = User::findOrFail($id);
 
-        if ($user->is_president_conducteurs) {
+        if ($user->role === 'bureau_conducteur') {
             DB::transaction(function () use ($user) {
                 $user->role = 'conducteur';
                 $user->is_president_conducteurs = false;
@@ -780,7 +786,7 @@ class AdministrationController extends Controller
             });
         }
 
-        return back()->with('success', 'Président des conducteurs retiré avec succès.');
+        return back()->with('success', 'Membre du Bureau des conducteurs retiré avec succès.');
     }
 
     /**

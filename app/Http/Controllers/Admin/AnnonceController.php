@@ -14,7 +14,9 @@ class AnnonceController extends Controller
     public function index()
     {
         $publiees = ActeLiturgique::with([
-                'createur:id,prenom,nom,role',
+                'createur:id,prenom,nom,role,family_id,classe_id',
+                'createur.family:id,nom',
+                'createur.classe:id,nom',
                 'publieePar:id,prenom,nom,role',
                 'membre:id,prenom,nom,family_id,classe_id',
                 'membre.family:id,nom',
@@ -29,7 +31,9 @@ class AnnonceController extends Controller
             ->get();
 
         $archivees = ActeLiturgique::with([
-                'createur:id,prenom,nom,role',
+                'createur:id,prenom,nom,role,family_id,classe_id',
+                'createur.family:id,nom',
+                'createur.classe:id,nom',
                 'publieePar:id,prenom,nom,role',
                 'membre:id,prenom,nom,family_id,classe_id',
                 'membre.family:id,nom',
@@ -47,12 +51,15 @@ class AnnonceController extends Controller
         // Soumissions en attente de validation admin (conducteurs + responsables de famille)
         // Inclure TOUTES les annonces en attente (flash info + annonces familiales)
         $enAttente = ActeLiturgique::with([
-                'createur:id,prenom,nom,role',
+                'createur:id,prenom,nom,role,family_id,classe_id',
+                'createur.family:id,nom',
+                'createur.classe:id,nom',
                 'family:id,nom',
                 'membre:id,prenom,nom,family_id,classe_id',
                 'membre.family:id,nom',
                 'membre.classe:id,nom',
                 'classe:id,nom',
+                'publieePar:id,prenom,nom,role',
             ])
             ->annonces()
             ->where('statut', ActeLiturgique::STATUT_Soumise)
@@ -111,8 +118,8 @@ class AnnonceController extends Controller
 
     public function valider(int $id)
     {
+        // Accepter n'importe quelle annonce (flash info ou familiale) en statut SOUMISE
         $acte = ActeLiturgique::annonces()
-            ->whereNull('family_id')
             ->where('statut', ActeLiturgique::STATUT_Soumise)
             ->findOrFail($id);
 

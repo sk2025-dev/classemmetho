@@ -626,6 +626,55 @@ class PresencesController extends Controller
             })
             ->values();
 
+        // Construire la liste des activités pour l'onglet "Par activité"
+        // Inclut toutes les activités (y compris completed) avec status, attendanceCount, totalMembers, participants
+        $allActivities = PermanentActivity::query()
+            ->where('is_parish', false)
+            ->orderBy('title')
+            ->get(['id', 'title', 'type'])
+            ->map(function (PermanentActivity $activity) use ($activityMap, $membresParClasse) {
+                $stats = $activityMap->get($activity->id);
+                $present = (int) ($stats->presents ?? 0);
+                $absent = (int) ($stats->absents ?? 0);
+                $totalMembres = $present + $absent;
+
+                // Déterminer le statut de l'activité côté PHP (pas de colonne 'status' en BDD)
+                // Logique : si l'activité a des présences enregistrées, elle est 'active', sinon 'inactive'
+                $activityStatus = $totalMembres > 0 ? 'active' : 'inactive';
+
+                // Récupérer les participants pour cette activité
+                $participants = Presence::query()
+                    ->from('presences as p')
+                    ->join('users as u', 'u.id', '=', 'p.membre_famille_id')
+                    ->leftJoin('classes as c', 'c.id', '=', 'u.classe_id')
+                    ->where('p.activite_id', $activity->id)
+                    ->selectRaw('u.id, u.prenom, u.nom, u.classe_id, c.nom as classe_nom, p.statut, p.marquee_le, p.created_at')
+                    ->orderByDesc('p.marquee_le')
+                    ->orderByDesc('p.created_at')
+                    ->get()
+                    ->map(function ($row) {
+                        return [
+                            'id' => $row->id,
+                            'participant' => trim(($row->prenom ?? '') . ' ' . ($row->nom ?? '')),
+                            'classe' => $row->classe_nom ?? 'Sans classe',
+                            'statut' => $row->statut ?? 'absent',
+                            'date' => $row->marquee_le ?? $row->created_at,
+                        ];
+                    })
+                    ->values();
+
+                return [
+                    'id' => $activity->id,
+                    'name' => $activity->title,
+                    'type' => $activity->type,
+                    'status' => $activityStatus,
+                    'attendanceCount' => $present,
+                    'totalMembers' => $totalMembres,
+                    'participants' => $participants,
+                ];
+            })
+            ->values();
+
         return [
             'stats' => [
                 'total_classes' => $totalClasses,
@@ -635,6 +684,7 @@ class PresencesController extends Controller
             ],
             'classesData' => $classesData,
             'activitesData' => $activitesData,
+            'activities' => $allActivities, // Nouveau: pour l'onglet "Par activité"
             'periodesData' => $periodesData,
             'alertesData' => $alertesData,
             'tendancesData' => $tendancesData,

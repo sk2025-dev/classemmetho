@@ -12,6 +12,7 @@ import {
     RELATION_OPTIONS,
     buildClasseOptions,
     buildVilleOptions,
+    getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
 import { useDebounce } from "../../../Hooks/useDebounce";
@@ -293,6 +294,11 @@ export default function RegisterConducteur({
         null,
     );
     const [churchRoles, setChurchRoles] = useState([]);
+
+    // Relations filtrées selon le genre (responsable + membres)
+    const [filteredRelationsResponsable, setFilteredRelationsResponsable] = useState([]);
+    const [filteredRelationsMembres, setFilteredRelationsMembres] = useState([]);
+
     const [selectedRolesResponsable, setSelectedRolesResponsable] =
         usePersistentState("registerConducteur_selectedRolesResponsable", []);
     const [selectedMembresRoles, setSelectedMembresRoles] = usePersistentState(
@@ -494,6 +500,17 @@ export default function RegisterConducteur({
         if (membreTemp.employment_status === "TRAVAILLEUR" && !membreTemp.profession)
             newErrors["membre.profession"] = "Profession requise";
         // niveau_etude optionnel
+
+        // Validation compatibilité genre / lien de parenté (côté client)
+        if (membreTemp.genre && membreTemp.relation) {
+            const filteredRelations = getRelationsByGender(membreTemp.genre);
+            const isCompatible = filteredRelations.some(opt => opt.value === membreTemp.relation);
+            if (!isCompatible) {
+                newErrors["membre.relation"] = `Le lien de parenté « ${membreTemp.relation} » n'est pas compatible avec le genre ${membreTemp.genre === 'M' ? 'Masculin' : 'Féminin'}.`;
+            }
+        } else if (!membreTemp.genre && membreTemp.relation) {
+            newErrors["membre.relation"] = "Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.";
+        }
 
         // Vérifier conditions statut marital
         if (membreTemp.statutMarital === "marie") {
@@ -708,6 +725,17 @@ export default function RegisterConducteur({
             if (!responsable.statutMarital)
                 newErrors["responsable.statutMarital"] = "Requis";
 
+            // Validation compatibilité genre / lien de parenté (côté client)
+            if (responsable.genre && responsable.relation) {
+                const filteredRelations = getRelationsByGender(responsable.genre);
+                const isCompatible = filteredRelations.some(opt => opt.value === responsable.relation);
+                if (!isCompatible) {
+                    newErrors["responsable.relation"] = `Le lien de parenté « ${responsable.relation} » n'est pas compatible avec le genre ${responsable.genre === 'M' ? 'Masculin' : 'Féminin'}.`;
+                }
+            } else if (!responsable.genre && responsable.relation) {
+                newErrors["responsable.relation"] = "Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.";
+            }
+
             // Validation des champs religieux si cochés
             if (responsable.baptise) {
                 if (!responsable.dateBapteme)
@@ -751,6 +779,16 @@ export default function RegisterConducteur({
                                 "La date ne doit pas être dans le futur";
                         if (!m.nom) {
                             newErrors[`membres[${idx}].nom`] = "Nom requis";
+                        }
+                        // Validation compatibilité genre / lien de parenté pour chaque membre
+                        if (m.genre && m.relation) {
+                            const filteredRelations = getRelationsByGender(m.genre);
+                            const isCompatible = filteredRelations.some(opt => opt.value === m.relation);
+                            if (!isCompatible) {
+                                newErrors[`membres[${idx}].relation`] = `Le lien de parenté « ${m.relation} » n'est pas compatible avec le genre ${m.genre === 'M' ? 'Masculin' : 'Féminin'}.`;
+                            }
+                        } else if (!m.genre && m.relation) {
+                            newErrors[`membres[${idx}].relation`] = "Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.";
                         }
                     });
                 }
@@ -1537,12 +1575,20 @@ export default function RegisterConducteur({
                                     name="responsable_genre"
                                     options={GENDER_OPTIONS}
                                     value={responsable.genre}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                        const newGenre = e.target.value;
+                                        // Filtrer les relations selon le genre
+                                        const filtered = getRelationsByGender(newGenre);
+                                        setFilteredRelationsResponsable(filtered);
+                                        // Si la relation actuelle n'est plus compatible, la réinitialiser
+                                        const currentRelation = responsable.relation;
+                                        const isCompatible = filtered.some(opt => opt.value === currentRelation);
                                         setResponsable({
                                             ...responsable,
-                                            genre: e.target.value,
-                                        })
-                                    }
+                                            genre: newGenre,
+                                            relation: isCompatible ? currentRelation : "",
+                                        });
+                                    }}
                                     placeholder="Sélectionner..."
                                     hasError={Boolean(
                                         getFieldError("responsable.genre"),
@@ -1553,12 +1599,12 @@ export default function RegisterConducteur({
                                 label="Lien de parenté"
                                 icon={Users}
                                 required
-                                hint="Relation avec la famille"
+                                hint="Relation avec la famille (dépend du genre sélectionné)"
                             >
                                 <Select2Single
                                     id="responsable_relation"
                                     name="responsable_relation"
-                                    options={RELATION_OPTIONS}
+                                    options={filteredRelationsResponsable.length > 0 ? filteredRelationsResponsable : RELATION_OPTIONS}
                                     value={responsable.relation}
                                     onChange={(e) =>
                                         setResponsable({
@@ -1566,11 +1612,22 @@ export default function RegisterConducteur({
                                             relation: e.target.value,
                                         })
                                     }
-                                    placeholder="Sélectionner un lien de parenté"
+                                    placeholder={responsable.genre ? "Sélectionner un lien de parenté" : "Sélectionnez d'abord le genre"}
                                     hasError={Boolean(
                                         getFieldError("responsable.relation"),
                                     )}
+                                    disabled={!responsable.genre}
                                 />
+                                {!responsable.genre && (
+                                    <p className="text-amber-600 text-xs mt-1">
+                                        ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                    </p>
+                                )}
+                                {getFieldError("responsable.relation") && (
+                                    <p className="text-red-500 text-xs mt-1">
+                                        {getFieldError("responsable.relation")}
+                                    </p>
+                                )}
                             </FormField>
                         </div>
 
@@ -1626,7 +1683,7 @@ export default function RegisterConducteur({
                                     placeholder="Sélectionner des fonctions..."
                                     excludedFunctions={[
                                         "Marqueur de présence",
-                                        "Président des conducteurs",
+                                        "Bureau des conducteurs",
                                     ]}
                                 />
                             </FormField>
@@ -2184,12 +2241,20 @@ export default function RegisterConducteur({
                                         name="membre_genre"
                                         options={GENDER_OPTIONS}
                                         value={membreTemp.genre}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            const newGenre = e.target.value;
+                                            // Filtrer les relations selon le genre
+                                            const filtered = getRelationsByGender(newGenre);
+                                            setFilteredRelationsMembres(filtered);
+                                            // Si la relation actuelle n'est plus compatible, la réinitialiser
+                                            const currentRelation = membreTemp.relation;
+                                            const isCompatible = filtered.some(opt => opt.value === currentRelation);
                                             setMembreTemp({
                                                 ...membreTemp,
-                                                genre: e.target.value,
-                                            })
-                                        }
+                                                genre: newGenre,
+                                                relation: isCompatible ? currentRelation : "",
+                                            });
+                                        }}
                                         placeholder="Sélectionner..."
                                         hasError={Boolean(
                                             getFieldError("membre.genre"),
@@ -2303,7 +2368,7 @@ export default function RegisterConducteur({
                                         placeholder="Sélectionner des fonctions..."
                                         excludedFunctions={[
                                             "Marqueur de présence",
-                                            "Président des conducteurs",
+                                            "Bureau des conducteurs",
                                         ]}
                                     />
                                 </FormField>
@@ -2401,12 +2466,12 @@ export default function RegisterConducteur({
                                     label="Lien de parenté"
                                     icon={Users}
                                     required
-                                    hint="Relation avec le responsable"
+                                    hint="Relation avec le responsable (dépend du genre sélectionné)"
                                 >
                                     <Select2Single
                                         id="membre_relation"
                                         name="membre_relation"
-                                        options={RELATION_OPTIONS}
+                                        options={filteredRelationsMembres.length > 0 ? filteredRelationsMembres : RELATION_OPTIONS}
                                         value={membreTemp.relation}
                                         onChange={(e) =>
                                             setMembreTemp({
@@ -2414,11 +2479,17 @@ export default function RegisterConducteur({
                                                 relation: e.target.value,
                                             })
                                         }
-                                        placeholder="Sélectionner un lien de parenté"
+                                        placeholder={membreTemp.genre ? "Sélectionner un lien de parenté" : "Sélectionnez d'abord le genre"}
                                         hasError={Boolean(
                                             getFieldError("membre.relation"),
                                         )}
+                                        disabled={!membreTemp.genre}
                                     />
+                                    {!membreTemp.genre && (
+                                        <p className="text-amber-600 text-xs mt-1">
+                                            ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                        </p>
+                                    )}
                                     {getFieldError("membre.relation") && (
                                         <p className="text-red-500 text-xs mt-1">
                                             {getFieldError("membre.relation")}

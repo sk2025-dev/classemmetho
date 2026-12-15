@@ -953,13 +953,22 @@ const Toast = ({ message, type = 'success', onClose }) => {
 
 // --- COMPOSANT MODAL AVEC TABLEAU FUSIONNÉ (CORRIGÉ) ---
 const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
+  // Calculer les années disponibles à partir des programmes
+  const availableYears = useMemo(() =>
+    [...new Set(programmes.map(p => new Date(p.start_date).getFullYear()))].sort((a, b) => b - a),
+    [programmes]
+  );
+
+  // Année par défaut : la plus récente disponible dans les programmes, sinon l'année courante
+  const defaultYear = availableYears.length > 0 ? availableYears[0].toString() : new Date().getFullYear().toString();
+
   const [filters, setFilters] = useState({
     search: '',
     status: 'all',
     month: 'all',
-    year: new Date().getFullYear().toString()
+    year: defaultYear
   });
-  
+
   const [currentPage, setCurrentPage] = useState(1);
   const [toast, setToast] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -992,8 +1001,6 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
     }
     return start;
   };
-
-  const availableYears = [...new Set(programmes.map(p => new Date(p.start_date).getFullYear()))].sort((a, b) => b - a);
 
   const totalCount = programmes.length;
   const upcomingCount = programmes.filter(p => new Date(p.start_date) >= today).length;
@@ -1051,7 +1058,7 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
       search: '',
       status: 'all',
       month: 'all',
-      year: new Date().getFullYear().toString()
+      year: defaultYear
     });
   };
 

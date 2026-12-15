@@ -77,6 +77,25 @@ function formatDateTime(val) {
     }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
+// Famille affichée pour une annonce : famille de l'acte (annonce familiale)
+// > famille du membre concerné > famille de l'auteur.
+// Une flash info soumise par un conducteur ou un membre a family_id = null :
+// sa famille n'est connue qu'à travers le membre ou l'auteur.
+function resolveFamilleNom(annonce) {
+    return annonce?.family?.nom
+        || annonce?.membre?.family?.nom
+        || annonce?.createur?.family?.nom
+        || null;
+}
+
+// Classe affichée : classe de l'acte > classe du membre > classe de l'auteur.
+function resolveClasseNom(annonce) {
+    return annonce?.classe?.nom
+        || annonce?.membre?.classe?.nom
+        || annonce?.createur?.classe?.nom
+        || null;
+}
+
 function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
     const titre = annonce.details?.titre || "(Sans titre)";
     const contenu = annonce.details?.contenu || "";
@@ -100,17 +119,8 @@ function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
         ? membreNom
         : (createurNom ? `${createurNom} (${createurRole})` : "—");
 
-    // Résolution de la famille : family > membre.family > createur.family
-    const familyNom = annonce.family?.nom
-        || membre?.family?.nom
-        || createur?.family?.nom
-        || "—";
-
-    // Résolution de la classe : classe > membre.classe > createur.classe
-    const classeNom = annonce.classe?.nom
-        || membre?.classe?.nom
-        || createur?.classe?.nom
-        || "—";
+    const familyNom = resolveFamilleNom(annonce) || "—";
+    const classeNom = resolveClasseNom(annonce) || "—";
 
     const publieePar = annonce.publieePar;
     const publisherNom = publieePar ? `${publieePar.prenom || ""} ${publieePar.nom || ""}`.trim() : null;
@@ -296,15 +306,31 @@ function Pagination({ page, total, perPage, onChange }) {
     );
 }
 
-export default function Annonces({ publiees = [], archivees = [], enAttente = [], auth }) {
+// Props serveur à recharger après chaque action, pour éviter un rafraîchissement manuel.
+// flashAnnouncements (prop partagée) alimente le bandeau Flash Info du layout.
+const RELOAD_PROPS = ["publiees", "archivees", "enAttente", "flashAnnouncements"];
+
+// Pas de valeur par défaut `= []` dans la signature : un nouveau tableau à chaque rendu
+// relancerait en boucle les useEffect de synchronisation ci-dessous.
+export default function Annonces({ publiees, archivees, enAttente, auth }) {
     const [showModal, setShowModal] = useState(false);
     const [form, setForm] = useState({ titre: "", contenu: "", date_expiration: "", cible: "all" });
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
     const [toastList, setToastList] = useState([]);
-    const [publishedList, setPublishedList] = useState(publiees);
-    const [archivedList, setArchivedList] = useState(archivees);
-    const [pendingList, setPendingList] = useState(enAttente);
+    const [publishedList, setPublishedList] = useState(publiees ?? []);
+    const [archivedList, setArchivedList] = useState(archivees ?? []);
+    const [pendingList, setPendingList] = useState(enAttente ?? []);
+
+    // useState n'utilise sa valeur initiale qu'au premier rendu : sans ces effets,
+    // les listes resteraient figées malgré le rechargement des props par Inertia.
+    useEffect(() => { setPublishedList(publiees ?? []); }, [publiees]);
+    useEffect(() => { setArchivedList(archivees ?? []); }, [archivees]);
+    useEffect(() => { setPendingList(enAttente ?? []); }, [enAttente]);
+
+    // Recharge uniquement les listes de la page (pas de rechargement complet),
+    // en conservant la position de défilement.
+    const refreshLists = () => router.reload({ only: RELOAD_PROPS, preserveScroll: true });
     const [showArchived, setShowArchived] = useState(false);
     const [search, setSearch] = useState("");
     const [pubPage, setPubPage] = useState(1);
@@ -312,6 +338,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
     const [confirm, setConfirm] = useState(null); // { message, onConfirm }
     // Rejection modal state
     const [rejectModal, setRejectModal] = useState(null); // { id, motif: "", error: "" }
+    const [validateModal, setValidateModal] = useState(null); // { annonce }
     const toastIdRef = useRef(0);
 
     const CIBLE_OPTIONS = [
@@ -369,8 +396,8 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
             setErrors({});
             setShowModal(false);
             addToast("✅ Information publiée dans le flash info !", "success");
-            // Rafraîchir les flashAnnouncements Inertia pour mettre à jour le ticker
-            router.reload({ only: ["flashAnnouncements"] });
+            // Listes de la page + bandeau Flash Info
+            refreshLists();
         } catch (err) {
             const msg = err.response?.data?.message || "Une erreur est survenue.";
             addToast("❌ " + msg, "error");
@@ -379,16 +406,27 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
         }
     };
 
-    const handleValider = async (id) => {
+    const handleValider = (id) => {
+        const annonce = pendingList.find((a) => a.id === id);
+        if (annonce) {
+            setValidateModal(annonce);
+        }
+    };
+
+    const handleValidateConfirm = async () => {
+        if (!validateModal) return;
+        const { id } = validateModal;
         try {
-            const res = await axios.post(withBasePath("", `/admin/annonces/${id}/valider`));
-            const validated = res.data.annonce;
+            await axios.post(withBasePath("", `/admin/annonces/${id}/valider`));
+            // Retrait immédiat de la file d'attente ; la liste publiée (avec famille,
+            // classe et auteur complets) est fournie par le rechargement serveur.
             setPendingList((prev) => prev.filter((a) => a.id !== id));
-            setPublishedList((prev) => [validated, ...prev]);
             addToast("✅ Annonce validée et publiée dans le flash info !", "success");
-            router.reload({ only: ["flashAnnouncements"] });
+            refreshLists();
         } catch {
             addToast("Erreur lors de la validation.", "error");
+        } finally {
+            setValidateModal(null);
         }
     };
 
@@ -419,6 +457,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
             console.warn("Réponse rejet:", response.data);
             setPendingList((prev) => prev.filter((a) => a.id !== id));
             addToast("Annonce refusée avec motif enregistré.", "success");
+            refreshLists();
         } catch (err) {
             console.warn("Erreur rejet complète:", err.response?.data, err.response?.status, err.message);
             const status = err.response?.status;
@@ -445,6 +484,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                 setPublishedList((prev) => prev.filter((a) => a.id !== id));
                 if (item) setArchivedList((prev) => [{ ...item, statut: "ARCHIVEE" }, ...prev]);
                 addToast("Information archivée.", "success");
+                refreshLists();
             } catch {
                 addToast("Erreur lors de l'archivage.", "error");
             }
@@ -458,6 +498,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                 setPublishedList((prev) => prev.filter((a) => a.id !== id));
                 setArchivedList((prev) => prev.filter((a) => a.id !== id));
                 addToast("Information supprimée.", "success");
+                refreshLists();
             } catch {
                 addToast("Erreur lors de la suppression.", "error");
             }
@@ -545,7 +586,8 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                                     : a.createur?.role === "conducteur"
                                       ? "Conducteur"
                                       : (a.createur?.role || "Membre");
-                                const familyNom = a.family?.nom;
+                                const familyNom = resolveFamilleNom(a);
+                                // Annonce familiale (family_id sur l'acte) ≠ flash info soumise par un membre
                                 const isFamilyAnnonce = !!a.family_id;
                                 const dateCreation = a.created_at
                                     ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
@@ -558,7 +600,7 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                                                 <span className="font-semibold text-gray-900 truncate">{titre}</span>
                                                 <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 flex-shrink-0">
                                                     {createurRole} : {createurNom}
-                                                    {isFamilyAnnonce && familyNom && (
+                                                    {familyNom && (
                                                         <span className="ml-1.5 px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-medium">
                                                             👨‍👩‍👧 {familyNom}
                                                         </span>
@@ -911,6 +953,110 @@ export default function Annonces({ publiees = [], archivees = [], enAttente = []
                             className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-all shadow-md"
                         >
                             <X className="w-4 h-4" /> Rejeter avec ce motif
+                        </button>
+                    </div>
+                </Modal>
+            )}
+
+            {/* Modal de validation avec détails complets */}
+            {validateModal && (
+                <Modal open={true} onClose={() => setValidateModal(null)}>
+                    <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+                                <CheckCircle className="w-5 h-5 text-green-600" />
+                            </div>
+                            <div>
+                                <h2 className="text-lg font-bold text-gray-900">Valider et publier l'annonce</h2>
+                                <p className="text-xs text-gray-500">Vérifiez les informations avant de confirmer</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setValidateModal(null)}
+                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+                    <div className="px-6 py-5 space-y-4 max-h-[60vh] overflow-y-auto">
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                            <h3 className="font-semibold text-blue-800 mb-3 flex items-center gap-2">
+                                <Zap className="w-4 h-4" />
+                                {validateModal.details?.titre || "(Sans titre)"}
+                            </h3>
+                            <p className="text-sm text-gray-700 mb-4">{validateModal.details?.contenu || ""}</p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                <div>
+                                    <span className="text-blue-600 font-semibold">Auteur :</span>
+                                    <span className="text-gray-700 ml-1">
+                                        {validateModal.createur
+                                            ? `${validateModal.createur.prenom || ""} ${validateModal.createur.nom || ""}`.trim()
+                                            : "—"}
+                                        {validateModal.createur?.role && (
+                                            <span className="ml-2 px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded text-[10px] font-medium">
+                                                {roleLabel(validateModal.createur.role)}
+                                            </span>
+                                        )}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-blue-600 font-semibold">Famille :</span>
+                                    <span className="text-gray-700 ml-1">
+                                        {resolveFamilleNom(validateModal) || "Paroisse / Administration"}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-blue-600 font-semibold">Classe :</span>
+                                    <span className="text-gray-700 ml-1">
+                                        {resolveClasseNom(validateModal) || "—"}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-blue-600 font-semibold">Type :</span>
+                                    <span className="text-gray-700 ml-1 capitalize">
+                                        {validateModal.type_acte === 'annonce' ? 'Flash info' : validateModal.type_acte}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-blue-600 font-semibold">Soumis le :</span>
+                                    <span className="text-gray-700 ml-1">
+                                        {validateModal.created_at
+                                            ? new Date(validateModal.created_at).toLocaleString("fr-FR", {
+                                                day: "numeric", month: "short", year: "numeric",
+                                                hour: "2-digit", minute: "2-digit"
+                                            })
+                                            : "—"}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-blue-600 font-semibold">Expire le :</span>
+                                    <span className="text-gray-700 ml-1">
+                                        {validateModal.date_expiration
+                                            ? new Date(validateModal.date_expiration).toLocaleString("fr-FR", {
+                                                day: "numeric", month: "short", year: "numeric",
+                                                hour: "2-digit", minute: "2-digit"
+                                            })
+                                            : "Pas d'expiration"}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-3 px-6 pb-6">
+                        <button
+                            type="button"
+                            onClick={() => setValidateModal(null)}
+                            className="px-5 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                        >
+                            Annuler
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleValidateConfirm}
+                            className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold bg-green-600 hover:bg-green-700 text-white rounded-lg transition-all shadow-md"
+                        >
+                            <CheckCircle className="w-4 h-4" /> Valider et publier
                         </button>
                     </div>
                 </Modal>

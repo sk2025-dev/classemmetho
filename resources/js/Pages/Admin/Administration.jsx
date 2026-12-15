@@ -21,6 +21,7 @@ export default function AdminPage({
     availableClasses: initialAvailableClasses = [], // ✅ Classes disponibles
     availableFonctions: initialAvailableFonctions = [], // ✅ Fonctions disponibles
     availableVilles: initialAvailableVilles = [], // ✅ Villes disponibles
+    classes: initialClasses = [], // ✅ Classes avec stats pour l'onglet Classes
     // total_users_count = 0, // ✅ Total global des personnes (unused)
     carteVirtuelleTheme = "",
     pasteurPrincipalNom = "",
@@ -105,8 +106,9 @@ export default function AdminPage({
             ...initialDataByType,
             membres: initialMembres || [],
             usersByFonction,
+            classes: initialClasses || [],
         }),
-        [initialDataByType, initialMembres, usersByFonction],
+        [initialDataByType, initialMembres, initialClasses, usersByFonction],
     );
 
     // --- LOGIQUE D'APPEL API ---

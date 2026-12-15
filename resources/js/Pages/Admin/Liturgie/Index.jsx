@@ -6,7 +6,17 @@ import { withBasePath } from "../../../Utils/urlHelper";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import useToast from "../../../Hooks/useToast";
-import { getStatusLabel, getBadgeClass, isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
+import {
+    getStatusLabel,
+    getBadgeClass,
+    getKpiCategorie,
+    KPI_CATEGORIES,
+    KPI_LABELS,
+    STATUS_LABELS,
+    isPendingStatus,
+    isValidatedStatus,
+    isRejectedStatus
+} from "../../Liturgie/constants/workflowLabels";
 
 const GLOBAL_STYLES = `
     :root {
@@ -143,9 +153,12 @@ const GLOBAL_STYLES = `
     }
 `;
 
-const isValidated = (s) => isValidatedStatus(s);
-const isPending = (s) => isPendingStatus(s);
-const isRejected = (s) => isRejectedStatus(s);
+// KPIs calculés sur le DERNIER statut de l'acte brut (statut + suivi_sacrement).
+// `a.status` est une chaîne d'affichage normalisée : elle ne doit pas servir aux calculs.
+const kpiCategorie = (a) => getKpiCategorie(a?.raw || a);
+const isValidated = (a) => kpiCategorie(a) === KPI_CATEGORIES.SUCCES;
+const isPending = (a) => kpiCategorie(a) === KPI_CATEGORIES.EN_COURS;
+const isRejected = (a) => kpiCategorie(a) === KPI_CATEGORIES.ECHEC;
 
 function normalizeActeType(typeRaw) {
     const typeMap = {
@@ -246,10 +259,21 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
     useEffect(() => setLocalPage(currentPage), [currentPage]);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => setLocalItemsPerPage(itemsPerPage), [itemsPerPage]);
-    const _totalPages = Math.max(1, Math.ceil(acts.length / localItemsPerPage));
+    const totalPages = Math.max(1, Math.ceil(acts.length / localItemsPerPage));
     const paginatedActs = acts.slice((localPage - 1) * localItemsPerPage, localPage * localItemsPerPage);
     const _handlePageChange = (newPage, newPerPage) => { setLocalPage(newPage); if (newPerPage !== localItemsPerPage) setLocalItemsPerPage(newPerPage); onPageChange(newPage, newPerPage); };
     if (acts.length === 0) return null;
+
+    // Helper pour générer les numéros de page à afficher
+    const getPageNumbers = () => {
+        if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+        const pages = [1];
+        if (localPage > 3) pages.push('...');
+        for (let i = Math.max(2, localPage - 1); i <= Math.min(totalPages - 1, localPage + 1); i++) pages.push(i);
+        if (localPage < totalPages - 2) pages.push('...');
+        pages.push(totalPages);
+        return pages;
+    };
     if (viewMode === "table") {
         return (
             <div className="table-scroll">
@@ -319,6 +343,34 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
                         ))}
                     </tbody>
                 </table>
+                {totalPages > 1 && (
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 16 }}>
+                        <p style={{ fontSize: 13, color: "#888" }}>
+                            Affichage <strong>{(localPage - 1) * localItemsPerPage + 1}–{Math.min(localPage * localItemsPerPage, acts.length)}</strong> sur <strong>{acts.length}</strong> actes
+                        </p>
+                        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                            <button
+                                onClick={() => setLocalPage(p => Math.max(1, p - 1))}
+                                disabled={localPage === 1}
+                                style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", cursor: localPage === 1 ? "not-allowed" : "pointer", opacity: localPage === 1 ? 0.4 : 1, fontWeight: 700, fontSize: 16 }}
+                            >‹</button>
+                            {getPageNumbers().map((page, idx) =>
+                                page === '...'
+                                    ? <span key={`e-${idx}`} style={{ padding: "0 6px", color: "#aaa", fontWeight: 700 }}>…</span>
+                                    : <button
+                                        key={page}
+                                        onClick={() => setLocalPage(page)}
+                                        style={{ width: 34, height: 34, borderRadius: 8, border: localPage === page ? "2px solid #2d2f8f" : "1px solid #e5e7eb", background: localPage === page ? "#2d2f8f" : "#fff", color: localPage === page ? "#fff" : "#374151", cursor: "pointer", fontWeight: 700, fontSize: 14 }}
+                                    >{page}</button>
+                            )}
+                            <button
+                                onClick={() => setLocalPage(p => Math.min(totalPages, p + 1))}
+                                disabled={localPage === totalPages}
+                                style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", cursor: localPage === totalPages ? "not-allowed" : "pointer", opacity: localPage === totalPages ? 0.4 : 1, fontWeight: 700, fontSize: 16 }}
+                            >›</button>
+                        </div>
+                    </div>
+                )}
             </div>
         );
     }
@@ -333,9 +385,9 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
                 const documentDispo = documentMeta.available;
                 const documentUrl = documentMeta.url;
                 let sealColor = "var(--primary)";
-                if (isValidated(acte.status)) sealColor = "var(--success)";
-                if (isRejected(acte.status)) sealColor = "var(--danger)";
-                if (isPending(acte.status)) sealColor = "var(--warning)";
+                if (isValidated(acte)) sealColor = "var(--success)";
+                if (isRejected(acte)) sealColor = "var(--danger)";
+                if (isPending(acte)) sealColor = "var(--warning)";
                 const handleEnvelopeClick = () => { if (documentUrl && documentDispo) window.open(documentUrl, "_blank"); else openModal(acte); };
                 const grise = (isFicheType || isCertificatType || isAnnonce) && !documentDispo;
                 return (
@@ -436,7 +488,7 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
             else if (typeFilter === "annonce") filtered = filtered.filter((a)=>getCategory(a.raw?.type_acte)==="annonce");
             else if (typeFilter === "priere") filtered = filtered.filter((a)=>getCategory(a.raw?.type_acte)==="priere");
         }
-        if (statusFilter) { filtered = filtered.filter((a)=>{if(statusFilter==="pending")return isPending(a.status);if(statusFilter==="validated")return isValidated(a.status);if(statusFilter==="rejected")return isRejected(a.status);return true;}); }
+        if (statusFilter) { filtered = filtered.filter((a)=>{if(statusFilter==="pending")return isPending(a);if(statusFilter==="validated")return isValidated(a);if(statusFilter==="rejected")return isRejected(a);return true;}); }
         if (pastorFilter) filtered = filtered.filter((a)=>a.pastor===pastorFilter||a.conductor===pastorFilter);
         if (classeFilter) filtered = filtered.filter((a)=>a.class===classeFilter);
          
@@ -467,7 +519,7 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
     const exportToExcel = ()=>{if(filteredActs.length===0)return error("Aucune donnée");const columns=["Type","Membre","Famille","Classe","Conducteur","Pasteur","Date","Description","Pièce","Statut"];const rows=filteredActs.map(a=>[a.type,a.member,a.family,a.class,a.conductor,a.pastor,a.date,a.description,a.attachment,a.status]);const csv=["﻿"+columns.join(";"),...rows.map(r=>r.map(c=>`"${c}"`).join(";"))].join("\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.setAttribute("download",`actes_liturgiques_${new Date().toISOString().slice(0,10)}.csv`);document.body.appendChild(link);link.click();document.body.removeChild(link);};
     const exportToPDF = ()=>{if(filteredActs.length===0)return error("Aucune donnée");const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});doc.setFontSize(16);doc.setTextColor(37,99,235);doc.text("Actes Liturgiques",14,16);doc.setFontSize(9);doc.setTextColor(100);doc.text(`Exporté le ${new Date().toLocaleDateString("fr-FR")} — ${filteredActs.length} acte(s)`,14,23);autoTable(doc,{startY:28,head:[["Référence","Type","Membre","Famille","Classe","Conducteur","Pasteur","Date","Statut"]],body:filteredActs.map(a=>[a.reference||"—",a.type||"—",a.member||"—",a.family||"—",a.class||"—",a.conductor||"—",a.pastor||"—",a.date?new Date(a.date).toLocaleDateString("fr-FR"):"—",a.status||"—"]),styles:{fontSize:8,cellPadding:3},headStyles:{fillColor:[37,99,235],textColor:255,fontStyle:"bold"},alternateRowStyles:{fillColor:[240,245,255]},columnStyles:{0:{cellWidth:22},7:{cellWidth:22},8:{cellWidth:24}}});doc.save(`actes_liturgiques_${new Date().toISOString().slice(0,10)}.pdf`);};
 
-    const stats = {total:filteredActs.length,pending:filteredActs.filter(a=>isPending(a.status)).length,validated:filteredActs.filter(a=>isValidated(a.status)).length,rejected:filteredActs.filter(a=>isRejected(a.status)).length};
+    const stats = {total:filteredActs.length,pending:filteredActs.filter(a=>isPending(a)).length,validated:filteredActs.filter(a=>isValidated(a)).length,rejected:filteredActs.filter(a=>isRejected(a)).length};
     const statsTitle = typeFilter ? typeFilter : "Global";
 
     // Pour "Tous" : un seul tableau unifié avec pagination unique
@@ -484,12 +536,12 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
                 <div className="flex flex-col md:flex-row items-center justify-between mb-6 gap-4 w-full"><div className="w-full md:w-auto flex-shrink-0"><Link href={withBasePath("","/dashboard")} className="btn btn-secondary gap-2 w-full md:w-auto justify-center"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>Retour</Link></div><h1 className="text-xl md:text-2xl font-bold text-white text-center flex-1 order-first md:order-none">Gestion des Actes Liturgiques</h1><div className="w-full md:w-auto flex-shrink-0"><Link href={withBasePath("","/admin/annonces")} className="btn btn-primary gap-2 w-full md:w-auto justify-center" style={{background:"#7c3aed",borderColor:"#7c3aed"}}><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>Faire une annonce</Link></div></div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
                     <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Total {statsTitle}</p><p className="text-3xl font-bold text-slate-800 mt-1">{stats.total}</p></div><div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></div></div>
-                    <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">En attente</p><p className="text-3xl font-bold text-yellow-600 mt-1">{stats.pending}</p></div><div className="w-12 h-12 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
-                    <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Validés</p><p className="text-3xl font-bold text-green-600 mt-1">{stats.validated}</p></div><div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
-                    <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Rejetés</p><p className="text-3xl font-bold text-red-600 mt-1">{stats.rejected}</p></div><div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
+                    <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{KPI_LABELS.en_cours}</p><p className="text-3xl font-bold text-yellow-600 mt-1">{stats.pending}</p></div><div className="w-12 h-12 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
+                    <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{KPI_LABELS.succes}</p><p className="text-3xl font-bold text-green-600 mt-1">{stats.validated}</p></div><div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
+                    <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{KPI_LABELS.echec}</p><p className="text-3xl font-bold text-red-600 mt-1">{stats.rejected}</p></div><div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
                 </div>
                 <div className="glass-panel filters-bar">
-                    <div className="filter-group"><div className="input-search-wrapper"><svg className="input-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input type="text" placeholder="Rechercher (type, membre, famille...)" className="input-control input-search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/></div><select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Toutes catégories</option><option value="classique">📜 Actes liturgiques</option><option value="annonce">📢 Annonces</option><option value="priere">🙏 Demandes de prière</option></select><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Tous statuts</option><option value="pending">En attente</option><option value="validated">Validé</option><option value="rejected">Rejeté</option></select><select value={classeFilter} onChange={e=>setClasseFilter(e.target.value)} className="input-control" style={{minWidth:"160px"}}><option value="">Toutes les classes</option>{uniqueClasses.map(c=>(<option key={c} value={c}>{c}</option>))}</select><button onClick={()=>{setSearchTerm("");setTypeFilter("");setStatusFilter("");setPastorFilter("");setClasseFilter("");}} className="btn btn-success"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>Réinitialiser</button></div>
+                    <div className="filter-group"><div className="input-search-wrapper"><svg className="input-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input type="text" placeholder="Rechercher (type, membre, famille...)" className="input-control input-search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/></div><select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Toutes catégories</option><option value="classique">📜 Actes liturgiques</option><option value="annonce">📢 Annonces</option><option value="priere">🙏 Demandes de prière</option></select><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Tous statuts</option><option value="pending">En cours</option><option value="validated">Succès</option><option value="rejected">Échec</option><option value="SOUMISE">Soumise</option><option value="EN_ATTENTE_CONDUCTEUR">En attente du conducteur</option><option value="TRANSMISE_AU_BUREAU_CONDUCTEUR">Transmise au Bureau des Conducteurs</option><option value="TRANSMISE_AU_PASTEUR">Transmise au pasteur</option><option value="VALIDEE">Validée</option><option value="PUBLIEE">Publiée</option><option value="CELEBRE">Célébré</option><option value="TERMINE">Terminé</option><option value="ARCHIVEE">Archivée</option><option value="REFUSEE_PAR_CONDUCTEUR">Refusée par le conducteur</option><option value="REFUSEE_PAR_BUREAU_CONDUCTEUR">Refusée par le Bureau des Conducteurs</option><option value="REFUSEE_PAR_PASTEUR">Refusée par le pasteur</option><option value="REFUSEE_PAR_ADMIN">Refusée par l'admin</option><option value="ANNULEE">Annulée</option></select><select value={classeFilter} onChange={e=>setClasseFilter(e.target.value)} className="input-control" style={{minWidth:"160px"}}><option value="">Toutes les classes</option>{uniqueClasses.map(c=>(<option key={c} value={c}>{c}</option>))}</select><button onClick={()=>{setSearchTerm("");setTypeFilter("");setStatusFilter("");setPastorFilter("");setClasseFilter("");}} className="btn btn-success"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>Réinitialiser</button></div>
                     <div className="filter-second-row"><div className="filter-nav"><button onClick={()=>setTypeFilter("")} className={`filter-nav-btn ${typeFilter===""?"active":""}`}>Tous</button><button onClick={()=>setTypeFilter("classique")} className={`filter-nav-btn ${typeFilter==="classique"?"active":""}`}>📜 Actes liturgiques</button><button onClick={()=>setTypeFilter("annonce")} className={`filter-nav-btn ${typeFilter==="annonce"?"active":""}`}>📢 Annonces</button><button onClick={()=>setTypeFilter("priere")} className={`filter-nav-btn ${typeFilter==="priere"?"active":""}`}>🙏 Demandes de prière</button></div><div className="filter-actions"><button onClick={()=>setViewMode(viewMode==="table"?"grid":"table")} className={`btn ${viewMode==="grid"?"btn-primary":"btn-secondary"}`}>{viewMode==="table"?"Vue Fichier":"Vue Table"}</button><button onClick={exportToExcel} className="btn btn-excel">Excel</button><button onClick={exportToPDF} className="btn btn-pdf">PDF</button></div></div>
                 </div>
                 <div className="space-y-8">

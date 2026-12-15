@@ -224,7 +224,7 @@ class PresenceController extends Controller
     public function programmeSummary(Request $request, SpecialEvent $event): JsonResponse
     {
         $user = Auth::user();
-        $isConducteur = $user && $user->role === 'conducteur';
+        $isConducteur = $user && $user->hasConducteurAccess();
         $isPresenceMarker = $user && $this->isPresenceMarker($user);
 
         if (! $user || (int) $user->classe_id !== (int) $event->class_id || (! $isConducteur && ! $isPresenceMarker)) {
@@ -470,7 +470,7 @@ class PresenceController extends Controller
         ]);
 
         $user = Auth::user();
-        if (! $user || $user->role !== 'conducteur') {
+        if (! $user || !$user->hasConducteurAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Seul le conducteur peut corriger une présence.',

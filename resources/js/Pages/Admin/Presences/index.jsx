@@ -208,6 +208,7 @@ export default function AdminPresenceDashboard({
     stats = {},
     classesData = [],
     activitesData = [],
+    activities = [], // Nouveau: données complètes pour l'onglet "Par activité"
     periodesData = [],
     participantsData = [],
     activitesParMois2026 = {},
@@ -232,6 +233,7 @@ export default function AdminPresenceDashboard({
     const [alertesSearch, setAlertesSearch] = useState("");
     const [alertesLevelFilter, setAlertesLevelFilter] = useState("all");
     const [alertesSortBy, setAlertesSortBy] = useState("absences_desc");
+    const [activiteStatusFilter, setActiviteStatusFilter] = useState("all"); // Filtre par statut d'activité
     const [modalAbsencesParticipant, setModalAbsencesParticipant] = useState(null);
     const [participantsPage, setParticipantsPage] = useState(1);
     const PARTICIPANTS_PER_PAGE = 15;
@@ -393,13 +395,41 @@ export default function AdminPresenceDashboard({
         [activitesRowsFiltres],
     );
 
-    const activiteSelectionnee = useMemo(() => {
+    // Nouveau: données complètes pour l'onglet "Par activité" (toutes activités, y compris completed)
+    const allActivitiesData = useMemo(() => {
+        return activities.map((activity, index) => ({
+            ...activity,
+            uiKey: `${activity.name}-${activity.type ?? "x"}-${activity.id ?? index}`,
+        }));
+    }, [activities]);
+
+    const allActivitiesGlobalStats = useMemo(() => {
+        const present = allActivitiesData.reduce(
+            (acc, row) => acc + Number(row.attendanceCount ?? 0),
+            0,
+        );
+        const total = allActivitiesData.reduce(
+            (acc, row) => acc + Number(row.totalMembers ?? 0),
+            0,
+        );
+        const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+
+        return { present, total, pct };
+    }, [allActivitiesData]);
+
+    const allActiviteSelectionnee = useMemo(() => {
         if (!selectedActiviteKey) return null;
         return (
-            activitesRowsCartes.find((a) => a.uiKey === selectedActiviteKey) ??
+            allActivitiesData.find((a) => a.uiKey === selectedActiviteKey) ??
             null
         );
-    }, [activitesRowsCartes, selectedActiviteKey]);
+    }, [allActivitiesData, selectedActiviteKey]);
+
+    // Filtrer les activités par statut
+    const filteredActivitiesData = useMemo(() => {
+        if (activiteStatusFilter === "all") return allActivitiesData;
+        return allActivitiesData.filter((a) => a.status === activiteStatusFilter);
+    }, [allActivitiesData, activiteStatusFilter]);
 
     const activitesGlobalStats = useMemo(() => {
         const present = activitesRowsCartes.reduce(
@@ -421,7 +451,7 @@ export default function AdminPresenceDashboard({
     }, [participantsData, selectedClass, selectedInsights]);
 
     const participantsActiviteSelectionnee = useMemo(() => {
-        if (!activiteSelectionnee?.name) {
+        if (!allActiviteSelectionnee?.name) {
             return [...participantsRows].sort((a, b) => {
                 const dateA = new Date(a?.date || 0).getTime();
                 const dateB = new Date(b?.date || 0).getTime();
@@ -429,7 +459,7 @@ export default function AdminPresenceDashboard({
             });
         }
 
-        const selectedName = normalizeActivityLabel(activiteSelectionnee.name);
+        const selectedName = normalizeActivityLabel(allActiviteSelectionnee.name);
 
         return participantsRows
             .filter((row) => {
@@ -447,7 +477,7 @@ export default function AdminPresenceDashboard({
                 const dateB = new Date(b?.date || 0).getTime();
                 return dateB - dateA;
             });
-    }, [participantsRows, activiteSelectionnee]);
+    }, [participantsRows, allActiviteSelectionnee]);
 
     const participantsActiviteStats = useMemo(() => {
         const total = participantsActiviteSelectionnee.length;
@@ -1142,13 +1172,13 @@ export default function AdminPresenceDashboard({
                         Activités (cartes cliquables)
                     </div>
 
-                    {activitesRowsFiltres.length === 0 && (
+                    {allActivitiesData.length === 0 && (
                         <div style={{ fontSize: 13, color: "#888" }}>
                             Aucune donnée d'activité pour cette classe.
                         </div>
                     )}
 
-                    {activitesRowsFiltres.length > 0 && (
+                    {filteredActivitiesData.length > 0 && (
                         <>
                             <div
                                 style={{
@@ -1168,13 +1198,13 @@ export default function AdminPresenceDashboard({
                                     style={{
                                         border:
                                             selectedActiviteKey === null ||
-                                            !activiteSelectionnee
+                                            !allActiviteSelectionnee
                                                 ? "2px solid #2d2f8f"
                                                 : "1px solid #e6e7f7",
                                         borderRadius: 14,
                                         background:
                                             selectedActiviteKey === null ||
-                                            !activiteSelectionnee
+                                            !allActiviteSelectionnee
                                                 ? "#f3f4ff"
                                                 : "#fff",
                                         padding: "14px",
@@ -1227,7 +1257,7 @@ export default function AdminPresenceDashboard({
                                     </div>
                                 </button>
 
-                                {activitesRowsCartes.map((a) => {
+                                {allActivitiesData.map((a) => {
                                     const isActive =
                                         selectedActiviteKey !== null &&
                                         a.uiKey === selectedActiviteKey;
@@ -1315,7 +1345,7 @@ export default function AdminPresenceDashboard({
                                     marginBottom: 8,
                                 }}
                             >
-                                {activiteSelectionnee ? (
+                                {allActiviteSelectionnee ? (
                                     <>
                                         <span
                                             style={{
@@ -1331,7 +1361,7 @@ export default function AdminPresenceDashboard({
                                                 color: "#1e2070",
                                             }}
                                         >
-                                            {activiteSelectionnee.name}
+                                            {allActiviteSelectionnee.name}
                                         </span>
                                         <span
                                             style={{
@@ -1344,9 +1374,9 @@ export default function AdminPresenceDashboard({
                                                 padding: "2px 10px",
                                             }}
                                         >
-                                            Taux: {activiteSelectionnee.pct}% (
-                                            {activiteSelectionnee.present}/
-                                            {activiteSelectionnee.total})
+                                            Taux: {allActiviteSelectionnee.pct}% (
+                                            {allActiviteSelectionnee.present}/
+                                            {allActiviteSelectionnee.total})
                                         </span>
                                     </>
                                 ) : (
@@ -1400,8 +1430,8 @@ export default function AdminPresenceDashboard({
                                             color: "#1e2070",
                                         }}
                                     >
-                                        {activiteSelectionnee
-                                            ? `Participants de l'activité: ${activiteSelectionnee.name}`
+                                        {allActiviteSelectionnee
+                                            ? `Participants de l'activité: ${allActiviteSelectionnee.name}`
                                             : "Participants de toutes les activités"}
                                         <span
                                             style={{
