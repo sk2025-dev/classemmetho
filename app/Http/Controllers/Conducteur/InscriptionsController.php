@@ -88,7 +88,7 @@ class InscriptionsController extends Controller
         $user = Auth::user();
 
         // Vérifier que c'est un conducteur
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -573,7 +573,8 @@ class InscriptionsController extends Controller
             $flashInfoAnnonces = ActeLiturgique::annonces()
                 ->whereNull('family_id')
                 ->where('conducteur_id', $user->id)
-                ->whereIn('type_acte', ['generale', 'flash_info'])
+                // 'annonce' : type créé par AnnonceController@storeFlashInfo.
+                ->whereIn('type_acte', ['annonce', 'generale', 'flash_info'])
                 ->latest()
                 ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at']);
 
@@ -602,7 +603,7 @@ class InscriptionsController extends Controller
     public function approveInscription(Request $request, $inscriptionId)
     {
         $user = Auth::user();
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['error' => 'Accès non autorisé'], 403);
         }
 
@@ -753,7 +754,7 @@ class InscriptionsController extends Controller
     public function rejectInscription(Request $request, $inscriptionId)
     {
         $user = Auth::user();
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['error' => 'Accès non autorisé'], 403);
         }
 
@@ -827,7 +828,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -978,7 +979,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -996,7 +997,7 @@ class InscriptionsController extends Controller
                 $requestedValue = (bool) $request->input('is_president_conducteurs');
                 $currentValue = (bool) $member->is_president_conducteurs;
                 if ($requestedValue !== $currentValue) {
-                    return response()->json(['success' => false, 'message' => 'Seul un administrateur peut nommer ou révoquer le Président des conducteurs.'], 403);
+                    return response()->json(['success' => false, 'message' => 'Seul un administrateur peut nommer ou révoquer un membre du Bureau des conducteurs.'], 403);
                 }
             }
             // Vérifier role
@@ -1186,7 +1187,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -1211,7 +1212,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['error' => 'Accès non autorisé'], 403);
         }
 
@@ -1264,7 +1265,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['error' => 'Accès non autorisé'], 403);
         }
 
@@ -1299,7 +1300,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['error' => 'Accès non autorisé'], 403);
         }
 
@@ -1335,7 +1336,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['error' => 'Accès non autorisé'], 403);
         }
 
@@ -1418,7 +1419,7 @@ class InscriptionsController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             abort(403, 'Accès non autorisé');
         }
 

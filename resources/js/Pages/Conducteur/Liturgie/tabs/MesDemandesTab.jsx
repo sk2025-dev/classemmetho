@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { withBasePath } from "../../../../Utils/urlHelper";
 import { Award, Church, FileText } from "lucide-react";
 
@@ -83,6 +83,8 @@ function BoutonTelechargement({ acte }) {
     return null;
 }
 
+const MES_DEMANDES_PER_PAGE = 10;
+
 export default function MesDemandesTab({
     localActes,
     openModal,
@@ -96,7 +98,17 @@ export default function MesDemandesTab({
     getActeStatus,
     prettyStatut,
 }) {
-    const myActes = localActes.filter((a) => a.demandeur_is_conducteur);
+    const [page, setPage] = useState(1);
+    // Mes demandes : de la plus récente à la plus ancienne, 10 par page
+    const myActes = localActes
+        .filter((a) => a.demandeur_is_conducteur)
+        .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    const totalPages = Math.max(1, Math.ceil(myActes.length / MES_DEMANDES_PER_PAGE));
+    const pageCourante = Math.min(page, totalPages);
+    const pagedActes = myActes.slice(
+        (pageCourante - 1) * MES_DEMANDES_PER_PAGE,
+        pageCourante * MES_DEMANDES_PER_PAGE,
+    );
 
     return (
         <div className="panel">
@@ -144,7 +156,7 @@ export default function MesDemandesTab({
                         <span>Aucune demande d'acte trouvée.</span>
                     </div>
                 )}
-                {myActes.map((acte) => (
+                {pagedActes.map((acte) => (
                     <div key={acte.id} className="demande-item">
                         <div className={`demande-acte-icon ${tone(acte.type_acte)}`}>
                             {normalizePhotoUrl(acte.membre?.profile_photo_url) ? (
@@ -207,6 +219,17 @@ export default function MesDemandesTab({
                         </div>
                     </div>
                 ))}
+                {totalPages > 1 && (
+                    <div className="pager">
+                        <button type="button" className="pager-btn" onClick={() => setPage(Math.max(1, pageCourante - 1))} disabled={pageCourante === 1}>
+                            Précédent
+                        </button>
+                        <div className="pager-info">Page {pageCourante}/{totalPages}</div>
+                        <button type="button" className="pager-btn" onClick={() => setPage(Math.min(totalPages, pageCourante + 1))} disabled={pageCourante === totalPages}>
+                            Suivant
+                        </button>
+                    </div>
+                )}
             </div>
         </div>
     );

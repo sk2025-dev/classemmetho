@@ -154,7 +154,8 @@ class LiturgieController extends Controller
         $flashInfoPropres = ActeLiturgique::annonces()
             ->whereNull('family_id')
             ->where('created_by', $user->id)
-            ->where('type_acte', 'generale')
+            // 'annonce' : type créé par AnnonceController@storeFlashInfo.
+            ->whereIn('type_acte', ['annonce', 'generale', 'flash_info'])
             ->whereNotNull('details->titre')
             ->latest()
             ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'classe_id'])

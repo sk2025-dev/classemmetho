@@ -31,7 +31,7 @@ class RegisterMemberController extends Controller
     public function create()
     {
         $user = auth()->user();
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             abort(403, 'Accès non autorisé');
         }
 
@@ -146,7 +146,7 @@ class RegisterMemberController extends Controller
 
             // 2. VÉRIFIER QUE LE CONDUCTEUR EXISTE
             $conducteur = auth()->user();
-            if (!$conducteur || $conducteur->role !== 'conducteur') {
+            if (!$conducteur || !$conducteur->hasConducteurAccess()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Accès non autorisé. Seuls les conducteurs peuvent enregistrer des membres.'

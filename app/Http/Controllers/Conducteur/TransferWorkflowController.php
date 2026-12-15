@@ -242,7 +242,7 @@ class TransferWorkflowController extends Controller
                     return redirect()->back()->with('error', 'Le responsable de famille ne peut pas etre transfere seul. Utilisez un transfert de famille.');
                 }
 
-                if (in_array($member->role, ['admin', 'pasteur', 'conducteur'], true)) {
+                if (in_array($member->role, ['admin', 'pasteur', 'conducteur', 'bureau_conducteur'], true)) {
                     DB::rollBack();
                     return redirect()->back()->with('error', 'Ce profil ne peut pas etre transfere depuis cet ecran.');
                 }

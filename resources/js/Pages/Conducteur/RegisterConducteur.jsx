@@ -1637,7 +1637,7 @@ export default function RegisterConducteur({
                   placeholder="Sélectionner des fonctions..."
                   excludedFunctions={[
                       "Marqueur de présence",
-                      "Président des conducteurs",
+                      "Bureau des conducteurs",
                   ]}
                 />
               </FormField>
@@ -2251,7 +2251,7 @@ export default function RegisterConducteur({
                         placeholder="Sélectionner des fonctions..."
                         excludedFunctions={[
                             "Marqueur de présence",
-                            "Président des conducteurs",
+                            "Bureau des conducteurs",
                         ]}
                       />
                     </FormField>

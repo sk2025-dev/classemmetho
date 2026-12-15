@@ -129,7 +129,7 @@ class NouveauxController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['message' => 'Seul le conducteur peut assigner un gestionnaire des nouveaux.'], 403);
         }
         if (!$user->classe_id) {
@@ -178,7 +178,7 @@ class NouveauxController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['message' => 'Seul le conducteur peut retirer le gestionnaire des nouveaux.'], 403);
         }
         if (!$user->classe_id) {
@@ -274,7 +274,7 @@ class NouveauxController extends Controller
             return false;
         }
 
-        if ($user->role === 'conducteur') {
+        if ($user->hasConducteurAccess()) {
             return true;
         }
 

@@ -233,7 +233,7 @@ class AnnonceController extends Controller
                 'message' => 'Cette demande ne peut pas être transmise au Bureau (statut actuel : ' . $acte->statut . ').',
             ], 403);
         }
-        if (!in_array($user->role, ['conducteur', 'admin'], true)) {
+        if (!in_array($user->role, ['conducteur', 'bureau_conducteur', 'admin'], true)) {
             return response()->json(['success' => false, 'message' => 'Accès non autorisé.'], 403);
         }
 
@@ -337,7 +337,7 @@ class AnnonceController extends Controller
         $acte = ActeLiturgique::annonces()->findOrFail($id);
         $user = Auth::user();
 
-        if (!in_array($user->role, ['conducteur', 'pasteur', 'admin'])) {
+        if (!in_array($user->role, ['conducteur', 'bureau_conducteur', 'pasteur', 'admin'], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Vous ne pouvez pas archiver cette annonce.',

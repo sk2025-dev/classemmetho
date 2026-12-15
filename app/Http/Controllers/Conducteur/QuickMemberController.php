@@ -119,7 +119,7 @@ class QuickMemberController extends Controller
 
             // Vérifier que le conducteur est connecté
             $conducteur = auth()->user();
-            if (!$conducteur || $conducteur->role !== 'conducteur') {
+            if (!$conducteur || !$conducteur->hasConducteurAccess()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Accès non autorisé. Seuls les conducteurs peuvent ajouter des membres.'

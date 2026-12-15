@@ -5,6 +5,11 @@ import {
     programmeStatutLabel,
 } from "../../../Liturgie/forms/programmeObseques";
 import { HandHeart, Heart, FileText, Eye } from "lucide-react";
+import {
+    ANNONCE_TYPES,
+    getStatusLabel,
+    getDossierStageLabel,
+} from "../../../Liturgie/constants/workflowLabels";
 
 const BADGE_CONFIG = {
     grace:  { label: 'Action de grâce',       icon: HandHeart, bg: '#fef3c7', color: '#d97706' },
@@ -187,38 +192,80 @@ function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
     );
 }
 
-export default function TransmisesTab({ transmises, annTransmises = [], openModal, prettyType, formatDate, tone, _ANNONCE_TYPES = [] }) {
-    const total = transmises.length + annTransmises.length;
+// ── Flux unique : actes liturgiques + demandes de prière transmis ──
+const PER_PAGE = 10;
+const ETAPES = ["Soumise", "Conducteur", "Bureau des conducteurs", "Pasteur", "Validée"];
+const STATUTS_TERMINES = ["VALIDEE", "PUBLIEE", "CELEBRE", "TERMINE", "ARCHIVEE", "ADMIS"];
+
+// Index de l'étape en cours, déduit du statut (et du suivi sacrement si présent)
+function etapeCourante(item) {
+    const statut = String(item?.statut || "").toUpperCase();
+    const suivi = item?.suivi_sacrement || item?.details?.suivi_sacrement || {};
+    if (STATUTS_TERMINES.includes(statut)) return 4;
+    if (statut === "TRANSMISE_AU_PASTEUR") return suivi.etape === "transmis" ? 2 : 3;
+    if (statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR" || statut === "REFUSEE_PAR_BUREAU_CONDUCTEUR") return 2;
+    if (statut === "REFUSEE_PAR_PASTEUR") return 3;
+    return 1;
+}
+
+function libelleStatut(item) {
+    const suivi = item?.suivi_sacrement || item?.details?.suivi_sacrement;
+    return suivi?.etape ? getDossierStageLabel(item) : getStatusLabel(item?.statut);
+}
+
+function Etapes({ courante, refusee }) {
+    return (
+        <ol style={{ display: "flex", gap: 6, listStyle: "none", margin: "10px 0 0", padding: 0, flexWrap: "wrap" }}>
+            {ETAPES.map((label, i) => {
+                const faite = i < courante || (i === courante && courante === ETAPES.length - 1);
+                const active = i === courante && !faite;
+                const bg = refusee && i === courante ? "#fee2e2" : faite ? "#dcfce7" : active ? "#e0e7ff" : "#f1f5f9";
+                const color = refusee && i === courante ? "#b91c1c" : faite ? "#15803d" : active ? "#3730a3" : "#94a3b8";
+                return (
+                    <li key={label} aria-current={active ? "step" : undefined}
+                        style={{ background: bg, color, borderRadius: 999, padding: "3px 10px", fontSize: 11, fontWeight: 700 }}>
+                        {i + 1}. {label}
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+export default function TransmisesTab({ transmises = [], annTransmises = [], openModal, prettyType }) {
     const [detail, setDetail] = useState(null); // { item, isAnn }
+    const [page, setPage] = useState(1);
+
+    const flux = [
+        ...transmises.map((item) => ({ item, isAnn: false })),
+        ...annTransmises.map((item) => ({ item, isAnn: true })),
+    ].sort((a, b) =>
+        String(b.item.updated_at || b.item.created_at || "").localeCompare(
+            String(a.item.updated_at || a.item.created_at || ""),
+        ),
+    );
+
+    const total = flux.length;
+    const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
+    const pageCourante = Math.min(page, totalPages);
+    const visibles = flux.slice((pageCourante - 1) * PER_PAGE, pageCourante * PER_PAGE);
+
     return (
         <>
-        <div className="panel">
+        <div className="panel" style={{ width: "100%" }}>
             <div className="panel-head">
                 <div>
                     <div className="panel-title">
-                        <svg
-                            width="16"
-                            height="16"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-                            />
+                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                         </svg>
                         Transmises (Bureau / Pasteur)
                     </div>
                     <div className="panel-subtitle">
-                        Actes liturgiques transmis — en attente du Bureau des Conducteurs ou du Pasteur
+                        Actes liturgiques et demandes de prière transmis, du plus récent au plus ancien
                     </div>
                 </div>
-                <span className="panel-count-badge panel-count-gold">
-                    {total}
-                </span>
+                <span className="panel-count-badge panel-count-gold">{total}</span>
             </div>
             <div className="panel-body">
                 {total === 0 && (
@@ -229,84 +276,82 @@ export default function TransmisesTab({ transmises, annTransmises = [], openModa
                         <span>Aucune demande transmise (Bureau ou Pasteur)</span>
                     </div>
                 )}
-                {transmises.map((acte) => {
-                    const b = BADGE_CONFIG[acte.type_acte] || null;
-                    // Déterminer le badge selon l'étape du suivi sacrement
-                    const suivi = acte.suivi_sacrement || {};
-                    const etape = suivi.etape || 'transmis';
-                    // Si etape=bureau, c'est "AU PASTEUR", sinon "AU BUREAU"
-                    const isAtPasteur = etape === 'bureau';
-                    const badgeText = isAtPasteur ? 'AU PASTEUR' : 'AU BUREAU';
-                    const badgeClass = isAtPasteur ? 'badge-transmis-pasteur' : 'badge-transmis';
+
+                {visibles.map(({ item, isAnn }) => {
+                    const typeKey = isAnn ? (item.type_annonce || item.type_acte) : item.type_acte;
+                    const typeAnnonce = ANNONCE_TYPES.find((x) => x.value === typeKey);
+                    const b = BADGE_CONFIG[typeKey] || {
+                        label: isAnn ? (typeAnnonce?.label || "Demande de prière") : prettyType(item.type_acte),
+                        icon: isAnn ? Heart : FileText,
+                        bg: isAnn ? "#ede9fe" : "#e0e7ff",
+                        color: isAnn ? "#7c3aed" : "#3730a3",
+                    };
+                    const Icon = b.icon || FileText;
+                    const personne = item.membre || item.createur;
+                    const nom = personne ? `${personne.prenom || ""} ${personne.nom || ""}`.trim() : "—";
+                    const statut = String(item.statut || "").toUpperCase();
+                    const refusee = statut.startsWith("REFUSEE");
+                    const message = isAnn ? (item.details?.contenu || item.message || "") : "";
+
                     return (
-                    <div key={acte.id} className="demande-item" onClick={() => openModal("detail", acte)}>
-                        {b && (
-                            <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 8px', borderRadius:20, background: b.bg, color: b.color, fontSize:11, fontWeight:700, marginBottom:6 }}>
-                                {b.icon ? <b.icon size={12} /> : <Heart size={12} />} {b.label}
-                            </span>
-                        )}
-                        <div className={`demande-acte-icon ${tone(acte.type_acte)}`}>
-                            {acte.membre?.profile_photo_url ? (
-                                <img src={acte.membre.profile_photo_url} alt={`${acte.membre?.prenom} ${acte.membre?.nom}`} style={{ width:"100%", height:"100%", objectFit:"cover", borderRadius:"50%" }} />
-                            ) : (
-                                b && b.icon ? <b.icon size={20} /> : <Heart size={20} />
-                            )}
-                        </div>
-                        <div className="demande-info">
-                            <div className="demande-name">{acte.membre?.prenom} {acte.membre?.nom}</div>
-                            <div className="demande-type">{prettyType(acte.type_acte)} · Transmis le {formatDate(acte.updated_at || acte.created_at)}</div>
-                        </div>
-                        <div className="demande-meta">
-                            <span className={`badge ${badgeClass}`}><span className="badge-dot" />{badgeText}</span>
-                            <div className="item-actions">
-                                <button className="btn-small btn-view" onClick={(e) => { e.stopPropagation(); setDetail({ item: acte, isAnn: false }); }}>
-                                    <svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                                    Voir détails
-                                </button>
+                        <div key={`${isAnn ? "ann" : "acte"}-${item.id}`}
+                            style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 4, padding: "14px 20px", borderBottom: "1px solid var(--border, #e5e7eb)" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 12, width: "100%" }}>
+                                <div className="demande-acte-icon" style={{ background: b.bg, color: b.color, flexShrink: 0 }}>
+                                    {item.membre?.profile_photo_url ? (
+                                        <img src={item.membre.profile_photo_url} alt={nom} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} />
+                                    ) : (
+                                        <Icon size={18} />
+                                    )}
+                                </div>
+                                <div className="demande-info" style={{ flex: 1, minWidth: 0 }}>
+                                    <div className="demande-name">{nom}</div>
+                                    <div className="demande-type">
+                                        {b.label}
+                                        {item.reference ? ` · Réf. ${item.reference}` : ""}
+                                    </div>
+                                    {message && (
+                                        <div className="demande-type" style={{ marginTop: 2 }}>
+                                            {message.slice(0, 120)}{message.length > 120 ? "…" : ""}
+                                        </div>
+                                    )}
+                                </div>
+                                <span className={`badge ${refusee ? "badge-refuse" : statut === "VALIDEE" ? "badge-valide" : "badge-transmis"}`}>
+                                    <span className="badge-dot" />{libelleStatut(item)}
+                                </span>
+                            </div>
+
+                            <Etapes courante={etapeCourante(item)} refusee={refusee} />
+
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                                <div className="demande-type">
+                                    Soumise le {formatDT(item.created_at)} · Mise à jour le {formatDT(item.updated_at || item.created_at)}
+                                </div>
+                                <div className="item-actions">
+                                    <button type="button" className="btn-small btn-view" onClick={() => setDetail({ item, isAnn })}>
+                                        <Eye size={11} /> Voir détails
+                                    </button>
+                                    {!isAnn && openModal && (
+                                        <button type="button" className="btn-small btn-view" onClick={() => openModal("detail", item)}>
+                                            <FileText size={11} /> Ouvrir le dossier
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </div>
-                    </div>
                     );
                 })}
 
-                {annTransmises.length > 0 && (
-                    <>
-                        <div style={{ padding: '10px 20px 4px', borderTop: transmises.length > 0 ? '1px solid #ede9fe' : 'none', marginTop: transmises.length > 0 ? 8 : 0 }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <Heart size={14} /> Demandes de prière transmises
-                            </span>
-                        </div>
-                        {annTransmises.map((ann) => {
-                            const t = ANNONCE_TYPES.find(x => x.value === (ann.type_annonce || ann.type_acte));
-                            const b = BADGE_CONFIG[ann.type_annonce || ann.type_acte] || { label: t?.label || '—', icon: Heart, bg: '#ede9fe', color: '#7c3aed' };
-                            const msg = ann.details?.contenu || ann.message || '';
-                            const member = ann.membre ? `${ann.membre.prenom} ${ann.membre.nom}` : (ann.createur ? `${ann.createur.prenom} ${ann.createur.nom}` : '—');
-                            return (
-                                <div key={`ann-t-${ann.id}`} className="demande-item">
-                                    <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 8px', borderRadius:20, background: b.bg, color: b.color, fontSize:11, fontWeight:700, marginBottom:6 }}>
-                                        {b.icon ? <b.icon size={12} /> : <Heart size={12} />} {b.label}
-                                    </span>
-                                    <div style={{ display:'flex', alignItems:'flex-start', gap:10, width:'100%' }}>
-                                        <div className="demande-acte-icon" style={{ background: b.bg, color: b.color, fontSize:18, flexShrink:0 }}>{b.icon ? <b.icon size={16} /> : <Heart size={16} />}</div>
-                                        <div className="demande-info" style={{ flex:1 }}>
-                                            <div className="demande-name">{member}</div>
-                                            <div className="demande-type">{msg.slice(0,100)}{msg.length > 100 ? '…' : ''}</div>
-                                            <div className="demande-type" style={{ marginTop:2 }}>Transmis le {formatDate(ann.updated_at || ann.created_at)}</div>
-                                        </div>
-                                        <div className="demande-meta">
-                                            <span className="badge badge-transmis"><span className="badge-dot" />AU BUREAU</span>
-                                            <div className="item-actions">
-                                                <button className="btn-small btn-view" onClick={(e) => { e.stopPropagation(); setDetail({ item: ann, isAnn: true }); }}>
-                                                    <svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                                                    Voir détails
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </>
+                {totalPages > 1 && (
+                    <div className="pager">
+                        <button type="button" className="pager-btn" onClick={() => setPage(Math.max(1, pageCourante - 1))} disabled={pageCourante === 1}>
+                            Précédent
+                        </button>
+                        <div className="pager-info">Page {pageCourante}/{totalPages}</div>
+                        <button type="button" className="pager-btn" onClick={() => setPage(Math.min(totalPages, pageCourante + 1))} disabled={pageCourante === totalPages}>
+                            Suivant
+                        </button>
+                    </div>
                 )}
             </div>
         </div>

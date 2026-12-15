@@ -9,6 +9,7 @@ import Select2Single from "../../Components/Select2Single";
 import {
     RELATION_OPTIONS,
     EMPLOYMENT_STATUS_OPTIONS,
+    getRelationsByGender,
 } from "../../Helpers/select2SingleOptions";
 import { sanitizeUppercasePrenom } from "../../Helpers/nameSanitizers";
 import {
@@ -68,6 +69,37 @@ const lucideIcons = {
     trash: Trash2,
     "toggle-on": Power,
     "user-check": UserCheck,
+};
+
+// --- KpiCard Component ---
+const KpiCard = ({ icon: Icon, label, value, color }) => {
+    const colorClasses = {
+        blue: "bg-blue-500 text-white",
+        green: "bg-green-500 text-white",
+        red: "bg-red-500 text-white",
+        yellow: "bg-yellow-500 text-white",
+        purple: "bg-purple-500 text-white",
+    };
+    const bgClass = colorClasses[color] || colorClasses.blue;
+
+    return (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 transition-all hover:shadow-md hover:-translate-y-0.5">
+            <div className="flex items-center justify-between mb-3">
+                <div className={`p-3 rounded-xl ${bgClass}`}>
+                    {/* `icon` peut être un élément JSX (<Users />) ou un composant (Users) */}
+                    {React.isValidElement(Icon)
+                        ? Icon
+                        : Icon
+                          ? <Icon className="w-5 h-5" />
+                          : null}
+                </div>
+            </div>
+            <div className="text-right">
+                <p className="text-2xl font-bold text-slate-900">{value}</p>
+                <p className="text-xs text-slate-500 mt-1">{label}</p>
+            </div>
+        </div>
+    );
 };
 
 const MEMBER_ROLE_FILTER_OPTIONS = [
@@ -298,6 +330,10 @@ export default function Inscriptions({
     );
     const notificationTimeoutRef = useRef(null);
 
+    // Relations filtrées selon le genre (responsable + membres)
+    const [filteredRelationsResponsable, setFilteredRelationsResponsable] = useState([]);
+    const [filteredRelationsMembres, setFilteredRelationsMembres] = useState([]);
+
     const triggerSuccessNotification = (
         title = "Inscription validée !",
         subtitle = "Connectez-vous pour commencer.",
@@ -366,6 +402,12 @@ export default function Inscriptions({
         }
     };
 
+    // KPI de l'onglet Flash Info, calculés sur les annonces du conducteur (flashInfoList)
+    const flashStatut = (a) => a.statut || "SOUMISE";
+    const annEnAttente = flashInfoList.filter((a) => flashStatut(a) === "SOUMISE");
+    const annPubliees = flashInfoList.filter((a) => flashStatut(a) === "PUBLIEE");
+    const annRefusees = flashInfoList.filter((a) => flashStatut(a).startsWith("REFUSEE"));
+
     const filteredFlash = flashInfoList.filter((a) => {
         if (!flashSearch.trim()) return true;
         const q = flashSearch.toLowerCase();
@@ -376,7 +418,7 @@ export default function Inscriptions({
     });
 
     // --- ÉTAT ---
-    const [activeTab, setActiveTab] = useState("families"); // Onglet actif : families, members, flash-info
+    const [activeTab, setActiveTab] = useState("members"); // Onglet actif : families, members, flash-info
 
     // --- AJOUT DES FILTRES ---
     const [filters, setFilters] = useState({
@@ -654,6 +696,13 @@ export default function Inscriptions({
         transfer_label: family.transfer_label || null,
         transfer_locked: Boolean(family.transfer_locked),
     }));
+
+    // Onglet « Ma famille » : les KPI portent uniquement sur la famille du conducteur
+    // (même règle que le tableau filteredFamiliesList), pas sur toute la classe.
+    const maFamille = userFamilyId
+        ? familiesList.find((f) => Number(f.familyId) === Number(userFamilyId)) || null
+        : null;
+    const membresMaFamille = maFamille?.members || [];
 
     const familyFilterOptions = [
         { value: "", label: "Toutes les familles" },
@@ -1959,48 +2008,6 @@ setSelectedMember(normalized);
                         </div>
                     </div>
 
-                    {/* STATS MEMBRES */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                        <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 text-white flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-white text-xl">
-                                <Users />
-                            </div>
-                            <div>
-                                <div className="text-sm opacity-70 uppercase tracking-wider font-medium">Total membres</div>
-                                <div className="text-2xl font-bold">{memberStats.total}</div>
-                            </div>
-                        </div>
-                        <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 text-white flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-full bg-blue-400/30 flex items-center justify-center text-white text-xl">
-                                <User />
-                            </div>
-                            <div>
-                                <div className="text-sm opacity-70 uppercase tracking-wider font-medium">Hommes</div>
-                                <div className="text-2xl font-bold">{memberStats.hommes}</div>
-                                <div className="text-xs opacity-60 mt-0.5">{memberStats.pctHommes}%</div>
-                            </div>
-                        </div>
-                        <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 text-white flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-full bg-pink-400/30 flex items-center justify-center text-white text-xl">
-                                <User />
-                            </div>
-                            <div>
-                                <div className="text-sm opacity-70 uppercase tracking-wider font-medium">Femmes</div>
-                                <div className="text-2xl font-bold">{memberStats.femmes}</div>
-                                <div className="text-xs opacity-60 mt-0.5">{memberStats.pctFemmes}%</div>
-                            </div>
-                        </div>
-                        <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 text-white flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-full bg-green-400/30 flex items-center justify-center text-white text-xl">
-                                <UserCheck />
-                            </div>
-                            <div>
-                                <div className="text-sm opacity-70 uppercase tracking-wider font-medium">Membres actifs</div>
-                                <div className="text-2xl font-bold">{memberStats.actifs}</div>
-                            </div>
-                        </div>
-                    </div>
-
                     {/* ONGLETS */}
                     <div className="flex gap-3 mb-8 overflow-x-auto">
                         <button
@@ -2027,8 +2034,94 @@ setSelectedMember(normalized);
                             <Megaphone className="w-5 h-5" /> Flash Info
                         </button>
                     </div>
+                    {/* KPI CARDS - Adaptent selon l'onglet actif (unifié depuis l'ancien "STATS MEMBRES") */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                        {activeTab === "families" && (
+                            <>
+                                <KpiCard
+                                    icon={<Users className="w-5 h-5" />}
+                                    label="Ma famille"
+                                    value={maFamille ? maFamille.code_famille || maFamille.nom : "—"}
+                                    color="blue"
+                                />
+                                <KpiCard
+                                    icon={<Users className="w-5 h-5" />}
+                                    label="Membres de ma famille"
+                                    value={membresMaFamille.length}
+                                    color="blue"
+                                />
+                                <KpiCard
+                                    icon={<UserCheck className="w-5 h-5" />}
+                                    label="Actifs"
+                                    value={membresMaFamille.filter(m => m.status === 'actif').length}
+                                    color="green"
+                                />
+                                <KpiCard
+                                    icon={<AlertCircle className="w-5 h-5" />}
+                                    label="Inactifs"
+                                    value={membresMaFamille.filter(m => m.status === 'inactif').length}
+                                    color="red"
+                                />
+                            </>
+                        )}
+                        {activeTab === "members" && (
+                            <>
+                                <KpiCard
+                                    icon={<Users className="w-5 h-5" />}
+                                    label="Total Membres"
+                                    value={membersOnly.length}
+                                    color="purple"
+                                />
+                                <KpiCard
+                                    icon={<UserCheck className="w-5 h-5" />}
+                                    label="Actifs"
+                                    value={membersOnly.filter(m => m.status === 'actif').length}
+                                    color="green"
+                                />
+                                <KpiCard
+                                    icon={<AlertCircle className="w-5 h-5" />}
+                                    label="Inactifs"
+                                    value={membersOnly.filter(m => m.status === 'inactif').length}
+                                    color="red"
+                                />
+                                <KpiCard
+                                    icon={<Users className="w-5 h-5" />}
+                                    label="Responsables"
+                                    value={membersOnly.filter(m => m.is_responsable || m.is_family_responsible || m.responsable_famille).length}
+                                    color="blue"
+                                />
+                            </>
+                        )}
+                        {activeTab === "flash-info" && (
+                            <>
+                                <KpiCard
+                                    icon={<Megaphone className="w-5 h-5" />}
+                                    label="Annonces en attente"
+                                    value={annEnAttente.length}
+                                    color="yellow"
+                                />
+                                <KpiCard
+                                    icon={<Megaphone className="w-5 h-5" />}
+                                    label="Annonces publiées"
+                                    value={annPubliees.length}
+                                    color="green"
+                                />
+                                <KpiCard
+                                    icon={<AlertCircle className="w-5 h-5" />}
+                                    label="Annonces refusées"
+                                    value={annRefusees.length}
+                                    color="red"
+                                />
+                                <KpiCard
+                                    icon={<Users className="w-5 h-5" />}
+                                    label="Vos annonces"
+                                    value={flashInfoList.length}
+                                    color="blue"
+                                />
+                            </>
+                        )}
+                    </div>
                     {/* SECTION RECHERCHE ET FILTRES */}
-                    <div className={`border-slate-100 mb-8 ${activeTab === "flash-info" ? "hidden" : ""}`}>
                         <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
                             <div className="relative w-full sm:max-w-md">
                                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
@@ -3749,7 +3842,7 @@ setSelectedMember(normalized);
                                                                             .files[0];
                                                                     if (file) {
                                                                         if (!allowedTypes.includes(file.type)) {
-                                                                            showToast('Formats acceptés : JPEG, PNG, JPG', 'error');
+                                                                            showError('Formats acceptés : JPEG, PNG, JPG');
                                                                             return;
                                                                         }
                                                                         const preview =
@@ -3853,14 +3946,20 @@ setSelectedMember(normalized);
                                                                 value={
                                                                     data.genre
                                                                 }
-                                                                onChange={(e) =>
+                                                                onChange={(e) => {
+                                                                    const newGenre = e.target.value;
+                                                                    // Filtrer les relations selon le genre
+                                                                    const filtered = getRelationsByGender(newGenre);
+                                                                    setFilteredRelationsResponsable(filtered);
+                                                                    // Si la relation actuelle n'est plus compatible, la réinitialiser
+                                                                    const currentRelation = data.relation;
+                                                                    const isCompatible = filtered.some(opt => opt.value === currentRelation);
                                                                     setData({
                                                                         ...data,
-                                                                        genre: e
-                                                                            .target
-                                                                            .value,
-                                                                    })
-                                                                }
+                                                                        genre: newGenre,
+                                                                        relation: isCompatible ? currentRelation : "",
+                                                                    });
+                                                                }}
                                                                 options={
                                                                     GENDER_OPTIONS
                                                                 }
@@ -4174,7 +4273,7 @@ setSelectedMember(normalized);
                                                                 placeholder="Selectionner 1 ou 2 fonctions"
                                                                 excludedFunctions={[
                                                                     "Marqueur de présence",
-                                                                    "Président des conducteurs",
+                                                                    "Bureau des conducteurs",
                                                                 ]}
                                                             />
                                                             {(fieldErrors.fonction_ids ||
@@ -5753,7 +5852,6 @@ setSelectedMember(normalized);
                         </div>
                     </div>
                 )}
-            </div>
 
             {/* Modale de confirmation de suppression */}
             {deleteTarget && (

@@ -1579,7 +1579,7 @@ export default function RegisterFamille({
                                     excludedFunctionIds={forbiddenFonctionIds}
                                     excludedFunctions={[
                                         "Marqueur de présence",
-                                        "Président des conducteurs",
+                                        "Bureau des conducteurs",
                                     ]}
                                 />
                             </FormField>
@@ -2220,7 +2220,7 @@ export default function RegisterFamille({
                                             placeholder="Sélectionner des fonctions..."
                                             excludedFunctions={[
                                                 "Marqueur de présence",
-                                                "Président des conducteurs",
+                                                "Bureau des conducteurs",
                                             ]}
                                         />
                                     </FormField>

@@ -17,7 +17,7 @@ class CarteVirtuelleController extends Controller
     {
         $conducteur = Auth::user();
 
-        if ($conducteur->role !== 'conducteur' || !$conducteur->classe_id) {
+        if (!$conducteur->hasConducteurAccess() || !$conducteur->classe_id) {
             return response()->json(['message' => 'Accès non autorisé.'], 403);
         }
 

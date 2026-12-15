@@ -3,6 +3,7 @@ import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
 import useToast from "../../../Hooks/useToast";
+import ToastContainer from "../../../Components/ToastContainer";
 import {
     ArrowLeft,
     Download,
@@ -748,7 +749,7 @@ export default function ConducteurTresorerie({
     const [modalEditCotisation, setModalEditCotisation] = useState(false);
     const [modalDeleteCotisation, setModalDeleteCotisation] = useState(null);
     const [modalDon, setModalDon] = useState(false);
-    const { success, error, warning } = useToast();
+    const { success, error, warning, toasts, removeToast } = useToast();
     const [selectedMemberTresorier, setSelectedMemberTresorier] = useState("");
     const [motifRetraitTresorier, setMotifRetraitTresorier] = useState("");
     const [modalFimecoSouscription, setModalFimecoSouscription] = useState(null);
@@ -1284,8 +1285,8 @@ export default function ConducteurTresorerie({
             );
             setModalTresorier(false);
             setSelectedMemberTresorier("");
-        } catch (error) {
-            error("Erreur lors de l'assignation du tresorier: " + error.message);
+        } catch (err) {
+            error("Erreur lors de l'assignation du trésorier : " + err.message);
         } finally {
             setLoading(false);
         }
@@ -1318,10 +1319,8 @@ export default function ConducteurTresorerie({
             setModalTresorier(false);
             setSelectedMemberTresorier("");
             setMotifRetraitTresorier("");
-        } catch (error) {
-            error("Erreur lors du retrait du tresorier: " + error.message,
-                "error",
-            );
+        } catch (err) {
+            error("Erreur lors du retrait du trésorier : " + err.message);
         } finally {
             setLoading(false);
         }
@@ -1371,8 +1370,8 @@ export default function ConducteurTresorerie({
                 response?.message || "Souscription FIMECO enregistrée avec succès.",
             );
             setModalFimecoSouscription(null);
-        } catch (error) {
-            error("Erreur lors de l'enregistrement de la souscription: " + error.message);
+        } catch (err) {
+            error("Erreur lors de l'enregistrement de la souscription : " + err.message);
         } finally {
             setFimecoSaving(false);
         }
@@ -1529,29 +1528,8 @@ export default function ConducteurTresorerie({
                 fontFamily: "'Outfit',system-ui,sans-serif",
             }}
         >
-            {toast && (
-                <div
-                    style={{
-                        position: "fixed",
-                        top: 18,
-                        right: 18,
-                        zIndex: 2000,
-                        background:
-                            toast.type === "success"
-                                ? "linear-gradient(135deg,#14532D,#15803D)"
-                                : "linear-gradient(135deg,#7F1D1D,#B91C1C)",
-                        color: "#fff",
-                        padding: "10px 14px",
-                        borderRadius: 10,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
-                    }}
-                >
-                    {toast.message}
-                </div>
-            )}
             <Head title="Trésorerie Conducteur" />
+            <ToastContainer toasts={toasts} removeToast={removeToast} />
 
             {/* HEADER */}
             <div

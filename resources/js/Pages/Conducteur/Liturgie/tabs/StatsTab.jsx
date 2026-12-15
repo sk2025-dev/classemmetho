@@ -7,21 +7,11 @@ export default function StatsTab({ stats, localActes, prettyType, tone, IconEmoj
         return Array.from(types).sort();
     }, [localActes]);
 
-    // Calculer les compteurs pour refusées et annulées si pas dans stats
-    const refuseesCount = useMemo(() =>
-        localActes.filter((a) => String(a.statut || "").startsWith("REFUSEE")).length,
-    [localActes]);
-
-    const annuleesCount = useMemo(() =>
-        localActes.filter((a) => String(a.statut || "") === "ANNULEE" || String(a.suivi_sacrement?.etape || "") === "annule").length,
-    [localActes]);
-
+    // Répartition sur le DERNIER statut de chaque acte (mêmes règles que les KPIs).
     const statusRows = [
-        { key: "valides", label: "Validées", color: "green", count: stats.valides || 0 },
-        { key: "transmises", label: "Transmises au Bureau / Pasteur", color: "gold", count: stats.transmises || 0 },
-        { key: "soumises", label: "En attente", color: "orange", count: stats.soumises || 0 },
-        { key: "refusees", label: "Refusées", color: "red", count: refuseesCount },
-        { key: "annulees", label: "Annulées", color: "red", count: annuleesCount },
+        { key: "en_cours", label: "En cours", color: "orange", count: stats.en_cours || 0 },
+        { key: "succes", label: "Succès", color: "green", count: stats.succes || 0 },
+        { key: "echec", label: "Échec", color: "red", count: stats.echec || 0 },
     ];
 
     const totalStatusCount = statusRows.reduce((sum, row) => sum + row.count, 0);
@@ -137,7 +127,7 @@ export default function StatsTab({ stats, localActes, prettyType, tone, IconEmoj
                                     fill="none"
                                     stroke="#B6C01A"
                                     strokeWidth="3"
-                                    strokeDasharray={`${stats.total ? Math.round((stats.valides / stats.total) * 100) : 0}, 100`}
+                                    strokeDasharray={`${stats.total ? Math.round((stats.succes / stats.total) * 100) : 0}, 100`}
                                     strokeLinecap="round"
                                 />
                             </svg>
@@ -145,7 +135,7 @@ export default function StatsTab({ stats, localActes, prettyType, tone, IconEmoj
                                 <div className="rate-pct">
                                     {stats.total
                                         ? Math.round(
-                                              (stats.valides /
+                                              (stats.succes /
                                                   stats.total) *
                                                   100,
                                           )
@@ -153,14 +143,14 @@ export default function StatsTab({ stats, localActes, prettyType, tone, IconEmoj
                                     %
                                 </div>
                                 <div className="rate-lbl">
-                                    Validés
+                                    Succès
                                 </div>
                             </div>
                         </div>
                     </div>
                     <div className="rate-rows">
                         {statusRows.map((row) => (
-                            <div key={row.key} className={`rate-row ${row.key === "annulees" ? "total-row" : ""}`}>
+                            <div key={row.key} className="rate-row">
                                 <span className={`rate-dot ${row.color}`} />
                                 <span className="rate-name">
                                     {row.label}
@@ -173,7 +163,7 @@ export default function StatsTab({ stats, localActes, prettyType, tone, IconEmoj
                         <div className="rate-row total-row">
                             <span className="rate-dot blue" />
                             <span className="rate-name">
-                                Total des statuts traités / suivis
+                                Total classé (en cours + succès + échec)
                             </span>
                             <span className="rate-val">
                                 {totalStatusCount}

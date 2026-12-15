@@ -9,6 +9,9 @@ import {
     isRejectedStatus,
     getDossierStepIndex,
     getDossierStageLabel,
+    getStatusLabel,
+    countActesParCategorie,
+    ANNONCE_TYPES,
 } from "../../Liturgie/constants/workflowLabels";
 import {
     BookOpen,
@@ -37,6 +40,8 @@ import {
     Home,
     Eye,
     Plus,
+    CheckCircle2,
+    XCircle,
 } from "lucide-react";
 
 const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -590,21 +595,6 @@ const ACTE_DETAIL_INPUT_TYPES = {
     date_deces: "date",
 };
 
-const ANNONCE_TYPES = [
-    {
-        value: "grace",
-        label: "Prière d'action de grâce / remerciement",
-        icon: HandHeart,
-        color: "gold",
-    },
-    {
-        value: "priere",
-        label: "Prière d'intercession",
-        icon: Heart,
-        color: "violet",
-    },
-];
-
 const MOTIFS_GRACE = [
     { value: "guerison", label: "Guérison" },
     { value: "deuil", label: "Deuil" },
@@ -686,6 +676,23 @@ export default function Index({
     );
     const [quickFilter, setQuickFilter] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
+    // Filtres complémentaires propres à l'onglet actif : statut lisible + période de soumission.
+    // Ils sont remis à zéro à chaque changement d'onglet.
+    const FILTRES_ONGLET_VIDES = { statut: "all", du: "", au: "" };
+    const [filtresParOnglet, setFiltresParOnglet] = useState({});
+    const filtresOnglet = filtresParOnglet[tab] || FILTRES_ONGLET_VIDES;
+    const statutFilter = filtresOnglet.statut;
+    const dateFrom = filtresOnglet.du;
+    const dateTo = filtresOnglet.au;
+    const majFiltresOnglet = (changements) => {
+        setFiltresParOnglet((prev) => ({
+            ...prev,
+            [tab]: { ...(prev[tab] || FILTRES_ONGLET_VIDES), ...changements },
+        }));
+        setSoumisesPage(1);
+        setHistoriquePage(1);
+        setAnnoncesPage(1);
+    };
     const defaultCreateForm = () => ({
         type_acte: "",
         membre_id: familyMembers[0]?.id || "",
@@ -779,15 +786,37 @@ export default function Index({
             (a) => a.statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR",
         ).length;
         const transmises = actesTransmises + annoncesTransmises;
-        const valides = localActes.filter((a) =>
-            ["VALIDEE", "PUBLIEE", "ARCHIVEE"].includes(a.statut),
-        ).length;
-        return { soumises, transmises, valides, total: localActes.length };
+        // KPIs « En cours / Succès / Échec » sur le dernier statut de chaque acte.
+        const kpis = countActesParCategorie(localActes);
+        return {
+            soumises,
+            transmises,
+            en_cours: kpis.en_cours,
+            succes: kpis.succes,
+            // Conservé pour l'onglet Statistiques (anneau de progression).
+            valides: kpis.succes,
+            echec: kpis.echec,
+            total: localActes.length,
+        };
     }, [localActes, localAnnonces]);
+    const kpiPct = (n) => (stats.total ? Math.round((n / stats.total) * 100) : 0);
 
     const searchNeedle = normalizeSearch(searchTerm.trim());
+    // Statut + période (date de soumission, format AAAA-MM-JJ comparable en chaîne)
+    const matchesExtraFilters = (item) => {
+        if (statutFilter !== "all" && String(item?.statut || "") !== statutFilter) return false;
+        if (dateFrom || dateTo) {
+            const jour = String(item?.created_at || "").slice(0, 10);
+            if (!jour) return false;
+            if (dateFrom && jour < dateFrom) return false;
+            if (dateTo && jour > dateTo) return false;
+        }
+        return true;
+    };
+
     const filteredActes = useMemo(() => {
         return localActes.filter((a) => {
+            if (!matchesExtraFilters(a)) return false;
             if (quickFilter === "mes_annonces") return false;
             if (quickFilter === "sacrements" && !sacrementTypes.includes(a.type_acte)) return false;
             if (
@@ -813,7 +842,7 @@ export default function Index({
                 normalizeSearch(field).includes(searchNeedle),
             );
         });
-    }, [localActes, quickFilter, searchNeedle]);
+    }, [localActes, quickFilter, searchNeedle, statutFilter, dateFrom, dateTo]);
 
     // Types d'annonces à exclure de l'onglet soumises (deces est un acte liturgique, pas une annonce)
     const ANNONCE_TYPE_VALUES = ["priere", "grace", "generale"];
@@ -1047,8 +1076,19 @@ export default function Index({
     }, [localActes, conducteurClasseId]);
 
     /* ── COMPUTED annonces ── */
+    // Options du filtre statut : statuts réellement présents, affichés en clair
+    const statutOptions = useMemo(() => {
+        const statuts = new Set(
+            [...localActes, ...localAnnonces].map((x) => x?.statut).filter(Boolean),
+        );
+        return [...statuts].sort((a, b) =>
+            getStatusLabel(a).localeCompare(getStatusLabel(b), "fr"),
+        );
+    }, [localActes, localAnnonces]);
+
     const filteredAnnonces = useMemo(() => {
         return localAnnonces.filter((a) => {
+            if (!matchesExtraFilters(a)) return false;
             if (quickFilter === "mes_demandes") return false;
             if (
                 quickFilter !== "all" &&
@@ -1073,7 +1113,7 @@ export default function Index({
                 normalizeSearch(field).includes(searchNeedle),
             );
         });
-    }, [localAnnonces, quickFilter, searchNeedle]);
+    }, [localAnnonces, quickFilter, searchNeedle, statutFilter, dateFrom, dateTo]);
 
     // Helper pour identifier les annonces créées par le conducteur connecté
     const isMyAnnonce = (ann) => {
@@ -1773,7 +1813,8 @@ export default function Index({
             );
             const newA = res.data?.annonce || {
                 ...annonceForm,
-                id: crypto.randomUUID(),
+                // randomUUID n'existe qu'en contexte sécurisé (HTTPS/localhost)
+                id: globalThis.crypto?.randomUUID?.() ?? `tmp-${Date.now()}`,
                 statut: "SOUMISE",
                 created_at: new Date().toISOString(),
             };
@@ -1919,106 +1960,59 @@ export default function Index({
                         </div>
                     )}
 
-                    {/* KPI CARDS */}
+                    {/* KPI CARDS — En cours / Succès / Échec (dernier statut de chaque acte) */}
                     <div className="kpi-row">
                         <div className="kpi-card kpi-orange">
                             <div className="kpi-top">
                                 <div className="kpi-icon-wrap kpi-icon-orange">
-                                    <svg
-                                        width="20"
-                                        height="20"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-                                        />
-                                    </svg>
+                                    <Clock size={20} strokeWidth={1.8} aria-hidden="true" />
                                 </div>
                                 <span className="kpi-badge kpi-badge-orange">
-                                    +{stats.soumises} nouvelles
+                                    {stats.soumises} à traiter
                                 </span>
                             </div>
-                            <div className="kpi-number">{stats.soumises}</div>
-                            <div className="kpi-label">Demandes soumises</div>
+                            <div className="kpi-number">{stats.en_cours}</div>
+                            <div className="kpi-label">En cours</div>
                             <div className="kpi-bar">
                                 <div
                                     className="kpi-bar-fill kpi-bar-orange"
-                                    style={{
-                                        width: `${Math.min(100, stats.soumises * 20)}%`,
-                                    }}
-                                />
-                            </div>
-                        </div>
-                        <div className="kpi-card kpi-gold">
-                            <div className="kpi-top">
-                                <div className="kpi-icon-wrap kpi-icon-gold">
-                                    <svg
-                                        width="20"
-                                        height="20"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-                                        />
-                                    </svg>
-                                </div>
-                                <span className="kpi-badge kpi-badge-gold">
-                                    En transit
-                                </span>
-                            </div>
-                            <div className="kpi-number">{stats.transmises}</div>
-                            <div className="kpi-label">
-                                Transmises au Bureau des conducteurs
-                            </div>
-                            <div className="kpi-bar">
-                                <div
-                                    className="kpi-bar-fill kpi-bar-gold"
-                                    style={{
-                                        width: `${Math.min(100, stats.transmises * 25)}%`,
-                                    }}
+                                    style={{ width: `${kpiPct(stats.en_cours)}%` }}
                                 />
                             </div>
                         </div>
                         <div className="kpi-card kpi-green">
                             <div className="kpi-top">
                                 <div className="kpi-icon-wrap kpi-icon-green">
-                                    <svg
-                                        width="20"
-                                        height="20"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                                        />
-                                    </svg>
+                                    <CheckCircle2 size={20} strokeWidth={1.8} aria-hidden="true" />
                                 </div>
                                 <span className="kpi-badge kpi-badge-green">
-                                    ↑ Validées
+                                    sur {stats.total} actes
                                 </span>
                             </div>
-                            <div className="kpi-number">{stats.valides}</div>
-                            <div className="kpi-label">Validées</div>
+                            <div className="kpi-number">{stats.succes}</div>
+                            <div className="kpi-label">Succès</div>
                             <div className="kpi-bar">
                                 <div
                                     className="kpi-bar-fill kpi-bar-green"
-                                    style={{
-                                        width: `${stats.total ? Math.round((stats.valides / stats.total) * 100) : 0}%`,
-                                    }}
+                                    style={{ width: `${kpiPct(stats.succes)}%` }}
+                                />
+                            </div>
+                        </div>
+                        <div className="kpi-card kpi-red">
+                            <div className="kpi-top">
+                                <div className="kpi-icon-wrap kpi-icon-red">
+                                    <XCircle size={20} strokeWidth={1.8} aria-hidden="true" />
+                                </div>
+                                <span className="kpi-badge kpi-badge-red">
+                                    sur {stats.total} actes
+                                </span>
+                            </div>
+                            <div className="kpi-number">{stats.echec}</div>
+                            <div className="kpi-label">Échec</div>
+                            <div className="kpi-bar">
+                                <div
+                                    className="kpi-bar-fill kpi-bar-red"
+                                    style={{ width: `${kpiPct(stats.echec)}%` }}
                                 />
                             </div>
                         </div>
@@ -2276,7 +2270,27 @@ export default function Index({
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
-                            {(quickFilter !== "all" || searchTerm) && <button type="button" className="btn" onClick={() => { setQuickFilter("all"); setSearchTerm(""); }}>Réinitialiser</button>}
+                            <select
+                                aria-label="Filtrer par statut"
+                                className="quick-search"
+                                style={{ minWidth: 200 }}
+                                value={statutFilter}
+                                onChange={(e) => majFiltresOnglet({ statut: e.target.value })}
+                            >
+                                <option value="all">Tous les statuts</option>
+                                {statutOptions.map((s) => (
+                                    <option key={s} value={s}>{getStatusLabel(s)}</option>
+                                ))}
+                            </select>
+                            <label className="quick-date" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#475569" }}>
+                                Du
+                                <input type="date" className="quick-search" style={{ minWidth: 0 }} value={dateFrom} max={dateTo || undefined} onChange={(e) => majFiltresOnglet({ du: e.target.value })} aria-label="Soumise à partir du" />
+                            </label>
+                            <label className="quick-date" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#475569" }}>
+                                au
+                                <input type="date" className="quick-search" style={{ minWidth: 0 }} value={dateTo} min={dateFrom || undefined} onChange={(e) => majFiltresOnglet({ au: e.target.value })} aria-label="Soumise jusqu'au" />
+                            </label>
+                            {(quickFilter !== "all" || searchTerm || statutFilter !== "all" || dateFrom || dateTo) && <button type="button" className="btn" onClick={() => { setQuickFilter("all"); setSearchTerm(""); majFiltresOnglet(FILTRES_ONGLET_VIDES); }}>Réinitialiser</button>}
                         </div>
                     </div>
 
@@ -2413,7 +2427,7 @@ export default function Index({
                     {/* ══════════ ONGLET MES DEMANDES D'ACTE ══════════ */}
                     {tab === "mes-demandes" && (
                         <MesDemandesTab
-                            localActes={localActes}
+                            localActes={filteredActes}
                             openModal={openModal}
                             prettyType={prettyType}
                             formatDate={formatDate}
@@ -4946,7 +4960,7 @@ const styles = `
 .kpi-badge-orange{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(234,88,12,.2)}.kpi-badge-gold{background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.3)}.kpi-badge-green{background:var(--green-dim);color:var(--green);border:1px solid rgba(22,163,74,.2)}.kpi-badge-blue{background:var(--blue-dim);color:var(--blue);border:1px solid rgba(30,64,175,.2)}.kpi-badge-violet{background:var(--violet-dim);color:var(--violet);border:1px solid rgba(91,63,175,.25)}
 .kpi-number{font-size:38px;font-weight:700;line-height:1;color:var(--text);margin-bottom:4px}.kpi-label{font-size:12px;color:var(--text3);font-weight:500;margin-bottom:14px}
 .kpi-bar{height:3px;background:rgba(30,41,59,.08);border-radius:10px;overflow:hidden}.kpi-bar-fill{height:100%;border-radius:10px;transition:width .6s ease}
-.kpi-bar-orange{background:var(--orange)}.kpi-bar-gold{background:var(--gold)}.kpi-bar-green{background:var(--green)}.kpi-bar-blue{background:var(--blue)}.kpi-bar-violet{background:var(--violet)}
+.kpi-bar-orange{background:var(--orange)}.kpi-bar-gold{background:var(--gold)}.kpi-bar-green{background:var(--green)}.kpi-bar-red{background:var(--red)}.kpi-icon-red{background:var(--red-dim);color:var(--red)}.kpi-badge-red{background:var(--red-dim);color:var(--red);border:1px solid rgba(185,28,28,.2)}.kpi-bar-blue{background:var(--blue)}.kpi-bar-violet{background:var(--violet)}
 
 /* ── TABS ── */
 .tab-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:22px}

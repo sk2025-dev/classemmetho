@@ -32,6 +32,17 @@ const BADGE_CONFIG = {
 const SACREMENT_TYPES = ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'];
 const isSacrement = (type) => SACREMENT_TYPES.includes(type);
 
+// Demandes de prière : même pagination que les actes (10 par page)
+const ANN_PER_PAGE = 10;
+
+function formatDateHeure(val) {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (isNaN(d)) return String(val);
+    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
 export default function SoumisesTab({
     soumises,
     pagedSoumises,
@@ -60,6 +71,13 @@ export default function SoumisesTab({
     ANNONCE_TYPES = [],
 }) {
     const [selectedAnnIds, setSelectedAnnIds] = useState(new Set());
+    const [annPage, setAnnPage] = useState(1);
+    const annTotalPages = Math.max(1, Math.ceil(annEnAttente.length / ANN_PER_PAGE));
+    const annPageCourante = Math.min(annPage, annTotalPages);
+    const pagedAnnEnAttente = annEnAttente.slice(
+        (annPageCourante - 1) * ANN_PER_PAGE,
+        annPageCourante * ANN_PER_PAGE,
+    );
 
     const toggleAnn = (id) => setSelectedAnnIds(prev => {
         const n = new Set(prev);
@@ -94,8 +112,8 @@ export default function SoumisesTab({
     const nothingSelected = selectedIds.size === 0 && selectedAnnIds.size === 0;
 
     return (
-        <div className="grid-3-1">
-            <div className="panel">
+        <div className="soumises-full" style={{ width: '100%' }}>
+            <div className="panel" style={{ width: '100%' }}>
                 <div className="panel-head">
                     <div>
                         <div className="panel-title">
@@ -440,7 +458,7 @@ export default function SoumisesTab({
                                     <Heart size={14} /> Demandes de prière à traiter
                                 </span>
                             </div>
-                            {annEnAttente.map((ann) => {
+                            {pagedAnnEnAttente.map((ann) => {
                                 const t = ANNONCE_TYPES.find(x => x.value === (ann.type_annonce || ann.type_acte));
                                 const b = BADGE_CONFIG[ann.type_annonce || ann.type_acte] || { label: t?.label || ann.type_annonce, icon: Heart, bg: '#ede9fe', color: '#7c3aed' };
                                 const Icon = b.icon || Heart;
@@ -459,7 +477,7 @@ export default function SoumisesTab({
                                             <div className="demande-info" style={{ flex:1 }}>
                                                 <div className="demande-name">{member}</div>
                                                 <div className="demande-type">{msg.slice(0, 100)}{msg.length > 100 ? '…' : ''}</div>
-                                                <div className="demande-type" style={{ marginTop:2 }}>Soumis le {ann.created_at ? ann.created_at.slice(0,10) : '—'}</div>
+                                                <div className="demande-type" style={{ marginTop:2 }}>Soumise le {formatDateHeure(ann.created_at)}</div>
                                             </div>
                                             <div className="demande-meta">
                                                 <span className="badge badge-soumise"><span className="badge-dot" />SOUMISE</span>
@@ -478,6 +496,17 @@ export default function SoumisesTab({
                                     </div>
                                 );
                             })}
+                            {annTotalPages > 1 && (
+                                <div className="pager">
+                                    <button type="button" className="pager-btn" onClick={() => setAnnPage(Math.max(1, annPageCourante - 1))} disabled={annPageCourante === 1}>
+                                        Précédent
+                                    </button>
+                                    <div className="pager-info">Page {annPageCourante}/{annTotalPages}</div>
+                                    <button type="button" className="pager-btn" onClick={() => setAnnPage(Math.min(annTotalPages, annPageCourante + 1))} disabled={annPageCourante === annTotalPages}>
+                                        Suivant
+                                    </button>
+                                </div>
+                            )}
                         </>
                     )}
                 </div>
