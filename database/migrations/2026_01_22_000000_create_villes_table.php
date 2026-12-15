@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('nom')->unique();
             $table->string('code')->nullable()->unique();
             $table->string('region')->nullable();
+            $table->string('code_postal')->nullable();
             $table->text('description')->nullable();
             $table->timestamps();
         });

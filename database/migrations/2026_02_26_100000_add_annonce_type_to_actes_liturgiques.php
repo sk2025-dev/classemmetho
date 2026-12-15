@@ -51,7 +51,6 @@ return new class extends Migration
             $table->dateTime('date_publication')->nullable()->after('date_souhaitee');
             $table->dateTime('date_expiration')->nullable()->after('date_publication');
             $table->boolean('est_principale')->default(false)->after('date_expiration');
-            $table->foreignId('family_id')->nullable()->constrained()->nullOnDelete()->after('conducteur_id');
             $table->foreignId('publiee_par')->nullable()->constrained('users')->nullOnDelete()->after('pasteur_id');
         });
     }
@@ -83,9 +82,8 @@ return new class extends Migration
             ->delete();
 
         Schema::table('actes_liturgiques', function (Blueprint $table) {
-            $table->dropForeign(['family_id']);
             $table->dropForeign(['publiee_par']);
-            $table->dropColumn(['date_publication', 'date_expiration', 'est_principale', 'family_id', 'publiee_par']);
+            $table->dropColumn(['date_publication', 'date_expiration', 'est_principale', 'publiee_par']);
 
             // Restaurer l'enum originale
             $table->enum('statut', [

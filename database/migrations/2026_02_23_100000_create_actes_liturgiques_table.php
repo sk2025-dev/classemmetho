@@ -42,6 +42,7 @@ return new class extends Migration
 
             $table->foreignId('membre_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
+            $table->foreignId('family_id')->nullable()->constrained('families')->nullOnDelete();
             $table->foreignId('conducteur_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('pasteur_id')->nullable()->constrained('users')->nullOnDelete();
 
@@ -52,7 +53,7 @@ return new class extends Migration
             $table->text('note_pastorale')->nullable();
             $table->text('note_admin')->nullable();
 
-            $table->foreignId('created_by')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('created_by')->nullable()->constrained('users')->cascadeOnDelete();
 
             $table->timestamps();
             $table->softDeletes();
