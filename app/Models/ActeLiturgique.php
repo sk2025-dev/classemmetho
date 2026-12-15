@@ -135,6 +135,98 @@ class ActeLiturgique extends Model
         self::STATUT_REFUSEE_PAR_ADMIN,
     ];
 
+    /*
+     * Catégories des KPIs « En cours / Succès / Échec ».
+     * Elles se calculent uniquement sur le DERNIER statut de l'acte
+     * (voir dernierStatut()). Miroir JS : resources/js/Pages/Liturgie/constants/workflowLabels.js
+     */
+    public const CATEGORIE_EN_COURS = 'en_cours';
+    public const CATEGORIE_SUCCES = 'succes';
+    public const CATEGORIE_ECHEC = 'echec';
+
+    /** Statuts / étapes transitoires : le dossier est encore en traitement. */
+    public const STATUTS_EN_COURS = [
+        'SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_BUREAU_CONDUCTEUR', 'VALIDEE_CONDUCTEUR',
+        'TRANSMISE_A_ADMIN', 'TRANSMISE_AU_PASTEUR',
+        'CEREMONIE_SOUMISE_AU_CONDUCTEUR', 'CEREMONIE_TRANSMISE_AU_PASTEUR',
+        // Étapes du circuit sacrements (suivi_sacrement.etape)
+        'brouillon', 'soumis', 'controle', 'transmis', 'bureau', 'pasteur', 'a_corriger', 'partiel', 'reporte',
+    ];
+
+    /** Statuts / étapes finaux positifs. */
+    public const STATUTS_SUCCES = [
+        'VALIDEE', 'PUBLIEE', 'CELEBRE', 'TERMINE', 'ARCHIVEE', 'CEREMONIE_VALIDEE_PAR_PASTEUR',
+        'admis', 'celebre', 'archive',
+    ];
+
+    /** Statuts / étapes finaux négatifs. */
+    public const STATUTS_ECHEC = [
+        'ANNULEE', 'REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'REFUSEE_PAR_PASTEUR',
+        'REFUSEE_PAR_ADMIN', 'CEREMONIE_REFUSEE_PAR_CONDUCTEUR', 'CEREMONIE_REFUSEE_PAR_PASTEUR',
+        'refuse', 'annule',
+    ];
+
+    /**
+     * Dernier statut significatif d'un acte.
+     * - Sacrement : l'étape du circuit (suivi_sacrement.etape). Pour un dossier
+     *   archivé, on remonte à son issue réelle (celebre, refuse, annule, reporte).
+     * - Autres actes : la colonne `statut`.
+     */
+    public static function dernierStatut(?string $statut, $suivi = null): ?string
+    {
+        $suivi = is_array($suivi) ? $suivi : [];
+        $etape = $suivi['etape'] ?? null;
+
+        if ($etape === 'archive') {
+            $issue = $suivi['issue'] ?? null;
+            // Un dossier archivé « reporté » est clos sans célébration : c'est un échec.
+            return $issue === 'reporte' ? 'annule' : ($issue ?: 'archive');
+        }
+
+        return $etape ?: $statut;
+    }
+
+    /** Catégorie KPI (en_cours | succes | echec) d'un statut, ou null si inconnu. */
+    public static function categorieStatut(?string $statut, $suivi = null): ?string
+    {
+        $dernier = self::dernierStatut($statut, $suivi);
+
+        return match (true) {
+            $dernier === null => null,
+            in_array($dernier, self::STATUTS_ECHEC, true) => self::CATEGORIE_ECHEC,
+            in_array($dernier, self::STATUTS_SUCCES, true) => self::CATEGORIE_SUCCES,
+            in_array($dernier, self::STATUTS_EN_COURS, true) => self::CATEGORIE_EN_COURS,
+            default => null,
+        };
+    }
+
+    /** Catégorie KPI de cet acte, calculée sur son dernier statut. */
+    public function categorieKpi(): ?string
+    {
+        return self::categorieStatut($this->statut, $this->suivi_sacrement);
+    }
+
+    /**
+     * Compte une collection d'actes par catégorie KPI.
+     *
+     * @param  iterable<self>  $actes
+     * @return array{en_cours:int, succes:int, echec:int, total:int}
+     */
+    public static function compterParCategorie(iterable $actes): array
+    {
+        $compteurs = [self::CATEGORIE_EN_COURS => 0, self::CATEGORIE_SUCCES => 0, self::CATEGORIE_ECHEC => 0, 'total' => 0];
+
+        foreach ($actes as $acte) {
+            $compteurs['total']++;
+            $categorie = $acte->categorieKpi();
+            if ($categorie !== null) {
+                $compteurs[$categorie]++;
+            }
+        }
+
+        return $compteurs;
+    }
+
     // Méthodes pour vérifier le type
     public function isAnnonce(): bool
     {
@@ -378,7 +470,7 @@ class ActeLiturgique extends Model
             self::TYPE_MARIAGE => 'Mariage',
             self::TYPE_NAISSANCE => 'Naissance',
             self::TYPE_DECES => 'Décès',
-            self::TYPE_ANNOUNCE => 'Annonce générale',
+            self::TYPE_ANNOUNCE => 'Flash annonce',
             self::TYPE_ANNOUNCE_LITURGIQUE => 'Annonce liturgique',
             self::TYPE_PRIERE => 'Demande de prière',
             self::TYPE_GRACE => 'Action de grâce',

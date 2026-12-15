@@ -170,23 +170,28 @@ class ActeLiturgiqueService
             $actingAsBureau = $actor->hasFonction('président des conducteurs');
         }
 
-        $effectiveRole = $actingAsBureau ? 'bureau_conducteur' : $role;
+        // Un membre du Bureau des conducteurs reste conducteur de sa classe :
+        // sur une demande pas encore transmise, il agit comme conducteur.
+        $actingAsConducteur = $role === 'bureau_conducteur'
+            && in_array($currentStatus, ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR'], true);
+
+        $effectiveRole = $actingAsBureau ? 'bureau_conducteur' : ($actingAsConducteur ? 'conducteur' : $role);
 
         if (!$this->canTransition($currentStatus, $newStatus, $effectiveRole)) {
             throw new InvalidArgumentException("Transition interdite: {$currentStatus} -> {$newStatus} ({$role})");
         }
 
-        $acte = DB::transaction(function () use ($acte, $newStatus, $actor, $commentaire, $currentStatus, $extraDetails, $actingAsBureau) {
+        $acte = DB::transaction(function () use ($acte, $newStatus, $actor, $commentaire, $currentStatus, $extraDetails, $actingAsBureau, $actingAsConducteur) {
             $update = ['statut' => $newStatus];
 
-            if ($actor->role === 'conducteur' && !$actingAsBureau) {
+            if (($actor->role === 'conducteur' && !$actingAsBureau) || $actingAsConducteur) {
                 $update['conducteur_id'] = $actor->id;
                 if ($commentaire !== null && trim((string) $commentaire) !== '') {
                     $update['note_conducteur'] = $commentaire;
                 }
             }
 
-            if ($actor->role === 'bureau_conducteur' || $actingAsBureau || $actor->role === 'admin') {
+            if (($actor->role === 'bureau_conducteur' && !$actingAsConducteur) || $actingAsBureau || $actor->role === 'admin') {
                 $update['bureau_conducteur_id'] = $actor->id;
                 if ($commentaire !== null && trim((string) $commentaire) !== '') {
                     $update['note_admin'] = $commentaire;
@@ -273,7 +278,7 @@ class ActeLiturgiqueService
         // notifications outside transaction
 
         // bureau_conducteur notifié quand conducteur transmet (actes liturgiques)
-        if ($actor->role === 'conducteur' && $newStatus === 'TRANSMISE_AU_BUREAU_CONDUCTEUR') {
+        if ($effectiveRole === 'conducteur' && $newStatus === 'TRANSMISE_AU_BUREAU_CONDUCTEUR') {
             $bureauUsers = User::query()
                 ->where('role', 'bureau_conducteur')
                 ->whereNotNull('email')
@@ -320,7 +325,7 @@ class ActeLiturgiqueService
         }
 
         // pasteur notifié quand conducteur transmet une ANNONCE directement
-        if ($actor->role === 'conducteur' && $newStatus === 'TRANSMISE_AU_PASTEUR') {
+        if ($effectiveRole === 'conducteur' && $newStatus === 'TRANSMISE_AU_PASTEUR') {
             $pasteurs = User::query()
                 ->where('role', 'pasteur')
                 ->whereNotNull('email')
@@ -594,9 +599,15 @@ class ActeLiturgiqueService
         $statut = $acte->statut;
         $role = $user->role;
 
-        // Seuls naissance et décès ont des fiches
-        if (!in_array($typeActe, ['naissance', 'deces'], true)) {
-            return ['allowed' => false, 'reason' => 'Une fiche PDF est disponible uniquement pour les actes de naissance et décès.'];
+        // Types disposant d'une fiche PDF. Les règles par rôle ci-dessous restent
+        // seules juges du statut requis (ex. conducteur/pasteur : naissance et décès).
+        $typesAvecFiche = [
+            'naissance', 'deces', 'mariage',
+            'bapteme', 'premiere_communion', 'bapteme_premiere_communion',
+            'priere', 'grace', 'annonce', 'generale', 'flash_info',
+        ];
+        if (!in_array($typeActe, $typesAvecFiche, true)) {
+            return ['allowed' => false, 'reason' => "Aucune fiche PDF n'est prévue pour ce type d'acte."];
         }
 
         // Le président des conducteurs (rôle president_conducteurs avec fonction "Président des conducteurs")

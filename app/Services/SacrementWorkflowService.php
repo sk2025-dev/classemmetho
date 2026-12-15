@@ -563,7 +563,7 @@ class SacrementWorkflowService
 
     private function notifyConducteurs(ActeLiturgique $acte, string $message, string $type = 'sacrement_update'): void
     {
-        foreach (User::where('role', 'conducteur')->where('classe_id', $acte->classe_id)->get() as $user) {
+        foreach (User::whereIn('role', ['conducteur', 'bureau_conducteur'])->where('classe_id', $acte->classe_id)->get() as $user) {
             $this->notify($user, $message, $type, $acte->id);
         }
     }

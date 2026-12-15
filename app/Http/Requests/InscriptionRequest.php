@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\CompatibleGenreLienParente;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -27,6 +28,7 @@ class InscriptionRequest extends FormRequest
             'genre' => ['required_if:type,famille', 'in:M,F'],
             'profession' => ['required_if:type,famille', 'string', 'max:255'],
             'statutMarital' => ['required_if:type,famille', 'string', 'max:50'],
+            'relation' => ['nullable', 'string', 'max:100', new CompatibleGenreLienParente()],
 
             // Optional / meta
             'role' => ['nullable', 'string', 'max:50'],
@@ -44,7 +46,7 @@ class InscriptionRequest extends FormRequest
             'membres.*.nom' => ['required_with:membres', 'string', 'max:255'],
             'membres.*.prenom' => ['required_with:membres', 'string', 'max:255'],
             'membres.*.genre' => ['required_with:membres', 'in:M,F'],
-            'membres.*.relation' => ['required_with:membres', 'string', 'max:100'],
+            'membres.*.relation' => ['required_with:membres', 'string', 'max:100', new CompatibleGenreLienParente()],
 
             'consentement' => ['required_if:type,famille', 'accepted'],
         ];
@@ -71,6 +73,7 @@ class InscriptionRequest extends FormRequest
             'genre.in' => 'Le genre doit être M ou F.',
             'profession.required_if' => 'La profession est requise.',
             'statutMarital.required_if' => 'Le statut marital est requis.',
+            'relation.compatible_genre_lien_parente' => 'Le lien de parenté n\'est pas compatible avec le genre sélectionné.',
 
             // Membres
             'membres.*.nom.required_with' => 'Le nom du membre est requis.',
@@ -78,18 +81,20 @@ class InscriptionRequest extends FormRequest
             'membres.*.genre.required_with' => 'Le genre du membre est requis.',
             'membres.*.genre.in' => 'Le genre du membre doit être M ou F.',
             'membres.*.relation.required_with' => 'La relation / lien filial est requise pour chaque membre.',
+            'membres.*.relation.compatible_genre_lien_parente' => 'Le lien de parenté n\'est pas compatible avec le genre du membre.',
         ];
     }
 
     public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator) {
-            // Validation responsable: genre <-> relation
+            // Validation responsable: genre <-> relation (vérification supplémentaire côté serveur)
             $genre = $this->input('genre');
             $relation = $this->input('relation');
 
-            if ($genre && $relation && !$this->isRelationCompatibleWithGender($relation, $genre)) {
-                $validator->errors()->add('relation', "La relation « {$relation} » n'est pas compatible avec le genre « {$genre} ».");
+            // Si pas de genre mais lien de parenté fourni -> erreur
+            if (empty($genre) && !empty($relation)) {
+                $validator->errors()->add('relation', 'Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.');
             }
 
             // Validation membres: genre <-> relation
@@ -98,6 +103,12 @@ class InscriptionRequest extends FormRequest
                 $mGenre = $membre['genre'] ?? null;
                 $mRelation = $membre['relation'] ?? null;
 
+                // Si pas de genre mais lien de parenté fourni -> erreur
+                if (empty($mGenre) && !empty($mRelation)) {
+                    $validator->errors()->add("membres.{$index}.relation", 'Le lien de parenté ne peut pas être défini sans avoir sélectionné un genre.');
+                }
+
+                // Vérifier compatibilité genre/relation
                 if ($mGenre && $mRelation && !$this->isRelationCompatibleWithGender($mRelation, $mGenre)) {
                     $validator->errors()->add("membres.{$index}.relation", "La relation « {$mRelation} » n'est pas compatible avec le genre « {$mGenre} ».");
                 }
@@ -105,36 +116,47 @@ class InscriptionRequest extends FormRequest
         });
     }
 
+    /**
+     * Vérifie si un lien de parenté est compatible avec un genre.
+     * Liste exhaustive selon les exigences du projet.
+     */
     private function isRelationCompatibleWithGender(string $relation, string $gender): bool
     {
-        $relationsByGender = [
-            'M' => [
-                'Père', 'Grand-père', 'Fils', 'Frère', 'Oncle', 'Cousin',
-                'Époux', 'Beau-père', 'Beau-fils', 'Tuteur', 'Neveu',
-                'Demi-frère', 'Petit-fils', 'Arrière-grand-père', 'Beau-frère',
-                'Gendre', 'Parrain', 'Responsable', 'Chef de famille'
-            ],
-            'F' => [
-                'Mère', 'Grand-mère', 'Fille', 'Sœur', 'Tante', 'Cousine',
-                'Épouse', 'Belle-mère', 'Belle-fille', 'Tutrice', 'Nièce',
-                'Demi-sœur', 'Petite-fille', 'Arrière-grand-mère', 'Belle-sœur',
-                'Marraine'
-            ],
-            'both' => [
-                'Ami de la famille', 'Conjoint(e)', 'Autre'
-            ],
+        // Liens autorisés pour Masculin (M)
+        $liensMasculin = [
+            'Père', 'Fils', 'Frère', 'Époux', 'Mari',
+            'Grand-père', 'Petit-fils', 'Oncle', 'Neveu',
+            'Beau-père', 'Beau-frère', 'Gendre',
+            'Enfant', 'Tuteur', 'Autre',
         ];
 
-        $maleRelations = $relationsByGender['M'];
-        $femaleRelations = $relationsByGender['F'];
-        $neutralRelations = $relationsByGender['both'];
+        // Liens autorisés pour Féminin (F)
+        $liensFeminin = [
+            'Mère', 'Fille', 'Sœur', 'Épouse', 'Femme',
+            'Grand-mère', 'Petite-fille', 'Tante', 'Nièce',
+            'Belle-mère', 'Belle-sœur', 'Bru',
+            'Enfant', 'Tutrice', 'Autre',
+        ];
+
+        // Liens neutres (compatibles avec les deux genres)
+        $liensNeutres = [
+            'Conjoint(e)', 'Ami de la famille', 'Parrain', 'Marraine',
+            'Responsable', 'Chef de famille', 'Cousin', 'Cousine',
+            'Demi-frère', 'Demi-sœur', 'Arrière-grand-père', 'Arrière-grand-mère',
+            'Beau-fils', 'Belle-fille',
+        ];
+
+        // Vérifier les liens neutres
+        if (in_array($relation, $liensNeutres, true)) {
+            return true;
+        }
 
         if ($gender === 'M') {
-            return in_array($relation, $maleRelations) || in_array($relation, $neutralRelations);
+            return in_array($relation, $liensMasculin, true);
         }
 
         if ($gender === 'F') {
-            return in_array($relation, $femaleRelations) || in_array($relation, $neutralRelations);
+            return in_array($relation, $liensFeminin, true);
         }
 
         return true;

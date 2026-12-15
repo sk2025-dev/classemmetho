@@ -62,8 +62,22 @@ final class SacrementAccess
         if (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && $user->classe_id && (int) $user->classe_id === (int) $acte->classe_id) {
             return true;
         }
-        if (self::bureau($user) && $acte->liste_sacrement_id !== null) {
-            return true;
+        // Bureau des conducteurs : accès à tout acte ayant atteint le stade bureau
+        // (TRANSMISE_AU_BUREAU_CONDUCTEUR ou statut ultérieur), même sans liste_sacrement_id
+        if (self::bureau($user)) {
+            $statutsBureau = [
+                ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+                ActeLiturgique::STATUT_VALIDEE,
+                ActeLiturgique::STATUT_PUBLIEE,
+                ActeLiturgique::STATUT_ARCHIVEE,
+                ActeLiturgique::STATUT_CELEBRE,
+                ActeLiturgique::STATUT_TERMINE,
+            ];
+            if (in_array($acte->statut, $statutsBureau, true)) {
+                return true;
+            }
         }
 
         return false;

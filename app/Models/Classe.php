@@ -70,6 +70,22 @@ class Classe extends Model
     }
 
     /**
+     * Comptes utilisateurs rôle responsable_famille rattachés à cette classe (classe_id).
+     */
+    public function responsables()
+    {
+        return $this->hasMany(User::class, 'classe_id')->where('role', 'responsable_famille');
+    }
+
+    /**
+     * Membres de la classe (rôle membre_famille).
+     */
+    public function membres()
+    {
+        return $this->hasMany(User::class, 'classe_id')->where('role', 'membre_famille');
+    }
+
+    /**
      * Programmes d'activités (événements) de la classe.
      */
     public function programmes()

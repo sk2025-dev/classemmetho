@@ -165,6 +165,12 @@ class AnnuaireService
             $query->where('id', $filters['famille']);
         }
 
+        // Filtre par rôle : ne garder que les familles comptant au moins un membre
+        // de ce rôle (sinon des familles vides restaient listées).
+        if (!empty($filters['role'])) {
+            $query->whereHas('users', fn($q) => $q->where('role', $filters['role']));
+        }
+
         // Restriction conducteur : uniquement les familles ayant au moins un membre de ses classes
         if ($roleScope === 'conducteur' && Auth::id()) {
             $authUser = Auth::user();
@@ -284,6 +290,11 @@ class AnnuaireService
 
         if (!empty($filters['classe'])) {
             $query->where('id', $filters['classe']);
+        }
+
+        // Filtre par rôle : ne garder que les classes comptant au moins un membre de ce rôle
+        if (!empty($filters['role'])) {
+            $query->whereHas('users', fn($q) => $q->where('role', $filters['role']));
         }
 
         if (in_array($roleScope, ['conducteur', 'bureau_conducteur'], true) && Auth::id()) {
@@ -562,13 +573,15 @@ class AnnuaireService
             ->map(fn($prof) => ['value' => $prof, 'label' => $prof])
             ->toArray();
 
-        // Rôles
+        // Rôles : la valeur reste l'identifiant technique (utilisé par le filtre SQL),
+        // seul le libellé affiché est traduit en français.
         $roles = User::where('role', '!=', 'admin')
             ->distinct()
             ->pluck('role')
             ->filter()
+            ->map(fn($r) => ['value' => $r, 'label' => User::roleLabel($r)])
+            ->sortBy('label')
             ->values()
-            ->map(fn($r) => ['value' => $r, 'label' => ucfirst($r)])
             ->toArray();
 
         return [
