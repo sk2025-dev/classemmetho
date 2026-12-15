@@ -65,14 +65,14 @@ class AnnonceController extends Controller
             'statut_precedent' => ActeLiturgique::STATUT_Soumise,
             'statut_nouveau'   => ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
             'acteur_id'        => $user->id,
-            'commentaire'      => 'Demande soumise directement par le président des conducteurs.',
+            'commentaire'      => 'Demande soumise directement par le Bureau des conducteurs.',
         ]);
         ActeLiturgiqueHistorique::create([
             'acte_id'          => $acte->id,
             'statut_precedent' => ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
             'statut_nouveau'   => ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
             'acteur_id'        => $user->id,
-            'commentaire'      => 'Demande soumise directement par le président des conducteurs.',
+            'commentaire'      => 'Demande soumise directement par le Bureau des conducteurs.',
         ]);
 
         return response()->json([

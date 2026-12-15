@@ -29,6 +29,7 @@ const TABS = [
 export default function Dashboard({
     actes,
     historique,
+    historiqueClasses = [],
     pendingCount,
     validatedCount,
     refusedCount,
@@ -55,6 +56,15 @@ export default function Dashboard({
 }) {
     const { auth } = usePage().props;
     const [activeTab, setActiveTab] = useState("actes");
+
+    // KPIs calculés côté serveur sur le dernier statut de chaque acte.
+    // Repli sur les anciens compteurs si la prop n'est pas fournie.
+    const kpisActes = statsActes?.kpis ?? {
+        en_cours: pendingCount,
+        succes: validatedCount,
+        echec: refusedCount,
+        total: pendingCount + validatedCount + refusedCount,
+    };
 
     // Lien de retour dynamique selon le rôle réel de l'utilisateur
     const backRoute = ['conducteur', 'bureau_conducteur'].includes(auth?.user?.role)
@@ -116,9 +126,11 @@ export default function Dashboard({
                     <TabValidationActes
                         actes={actes}
                         historique={historique}
+                        historiqueClasses={historiqueClasses}
                         pendingCount={pendingCount}
                         validatedCount={validatedCount}
                         refusedCount={refusedCount}
+                        kpisActes={statsActes?.kpis ?? null}
                         listesSacrements={listesSacrements}
                     />
                 )}
@@ -169,8 +181,8 @@ export default function Dashboard({
                                         </svg>
                                     </div>
                                     <div>
-                                        <p className="text-2xl font-black text-gray-900">{pendingCount}</p>
-                                        <p className="text-xs text-gray-500 font-medium">En attente</p>
+                                        <p className="text-2xl font-black text-gray-900">{kpisActes.en_cours}</p>
+                                        <p className="text-xs text-gray-500 font-medium">En cours</p>
                                     </div>
                                 </div>
                             </div>
@@ -182,8 +194,8 @@ export default function Dashboard({
                                         </svg>
                                     </div>
                                     <div>
-                                        <p className="text-2xl font-black text-gray-900">{validatedCount}</p>
-                                        <p className="text-xs text-gray-500 font-medium">Validés</p>
+                                        <p className="text-2xl font-black text-gray-900">{kpisActes.succes}</p>
+                                        <p className="text-xs text-gray-500 font-medium">Succès</p>
                                     </div>
                                 </div>
                             </div>
@@ -195,8 +207,8 @@ export default function Dashboard({
                                         </svg>
                                     </div>
                                     <div>
-                                        <p className="text-2xl font-black text-gray-900">{refusedCount}</p>
-                                        <p className="text-xs text-gray-500 font-medium">Refusés</p>
+                                        <p className="text-2xl font-black text-gray-900">{kpisActes.echec}</p>
+                                        <p className="text-xs text-gray-500 font-medium">Échec</p>
                                     </div>
                                 </div>
                             </div>
@@ -208,13 +220,13 @@ export default function Dashboard({
                                         </svg>
                                     </div>
                                     <div>
-                                        <p className="text-2xl font-black text-gray-900">{pendingCount + validatedCount + refusedCount}</p>
+                                        <p className="text-2xl font-black text-gray-900">{kpisActes.total}</p>
                                         <p className="text-xs text-gray-500 font-medium">Total</p>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             <div className="bg-white border border-gray-200 rounded-xl p-4">
                                 <h4 className="font-semibold text-gray-900 mb-4">Répartition par type d'acte</h4>
                                 <div className="space-y-2">
@@ -268,6 +280,45 @@ export default function Dashboard({
                                             (actes?.data?.length > 0) ||
                                             (historique?.data?.length > 0) ||
                                             (listesSacrements?.some(l => l.candidats?.length > 0));
+                                        if (!hasData) {
+                                            return (
+                                                <div className="text-center py-4 text-gray-500 text-sm">
+                                                    Aucun acte liturgique enregistré pour le moment.
+                                                </div>
+                                            );
+                                        }
+                                        return null;
+                                    })()}
+                                </div>
+                            </div>
+                            <div className="bg-white border border-gray-200 rounded-xl p-4">
+                                <h4 className="font-semibold text-gray-900 mb-4">Répartition par classe</h4>
+                                <div className="space-y-2">
+                                    {(() => {
+                                        // Utilise statsActes.par_classe (données complètes backend)
+                                        const statsClasse = statsActes?.par_classe || {};
+
+                                        // Si statsActes est vide, agréger depuis actes.data, historique.data
+                                        if (Object.keys(statsClasse).length === 0) {
+                                            const aggregated = {};
+                                            [...(actes?.data || []), ...(historique?.data || [])].forEach(a => {
+                                                const c = a.classe?.nom || 'Sans classe';
+                                                aggregated[c] = (aggregated[c] || 0) + 1;
+                                            });
+                                            return Object.entries(aggregated);
+                                        }
+                                        return Object.entries(statsClasse);
+                                    })().map(([classe, count]) => (
+                                        <div key={classe} className="flex items-center justify-between">
+                                            <span className="text-sm text-gray-700">{classe}</span>
+                                            <span className="font-semibold text-gray-900">{count}</span>
+                                        </div>
+                                    ))}
+                                    {(() => {
+                                        const statsClasse = statsActes?.par_classe || {};
+                                        const hasData = Object.keys(statsClasse).length > 0 ||
+                                            (actes?.data?.length > 0) ||
+                                            (historique?.data?.length > 0);
                                         if (!hasData) {
                                             return (
                                                 <div className="text-center py-4 text-gray-500 text-sm">

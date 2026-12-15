@@ -1,5 +1,5 @@
 import DashboardFilter from "./DashboardFilter";
-import React, { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { withBasePath } from '../../../Utils/urlHelper';
 
@@ -14,16 +14,36 @@ export default function TabFichesConducteurs() {
     const [sacrement, setSacrement] = useState('');
     const [statut, setStatut] = useState('');
     const [refresh, setRefresh] = useState(0);
-    useEffect(() => {
+    const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0, per_page: 10 });
+
+    const loadFiches = useCallback(() => {
         const controller = new AbortController();
         setBusy(true); setError('');
-        axios.get(endpoint, { signal: controller.signal }).then(({ data }) => { setRows(data.fiches || []); setTitle(data.title); })
+        const params = { page: pagination.current_page };
+        if (classe) params.classe = classe;
+        if (sacrement) params.sacrement = sacrement;
+        if (statut) params.statut = statut;
+        axios.get(endpoint, { params, signal: controller.signal }).then(({ data }) => {
+            setRows(data.fiches || []);
+            setTitle(data.title);
+            if (data.pagination) setPagination(data.pagination);
+        })
             .catch(e => { if (!controller.signal.aborted) setError(e.response?.data?.message || 'Impossible de charger les fiches.'); })
             .finally(() => { if (!controller.signal.aborted) setBusy(false); });
-    }, [refresh]);
-    const normalize = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    const filtered = rows.filter(row => (!classe || row.classe === classe) && (!sacrement || row.type === sacrement) && (!statut || row.statut === statut) && Object.values(row).some(value => normalize(value).includes(normalize(search.trim()))));
+    }, [pagination.current_page, classe, sacrement, statut]);
 
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Loading state reset is standard pattern for async fetch
+        loadFiches();
+    }, [refresh, loadFiches]);
+
+    const normalize = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    // Le filtrage par recherche se fait côté client (sur la page courante)
+    // Les filtres classe/sacrement/statut se font côté serveur via les params
+    const filtered = rows.filter(row => Object.values(row).some(value => normalize(value).includes(normalize(search.trim()))));
+
+    // Pour les options de filtre, on utilise les données reçues (page courante)
+    // Idéalement, le backend fournirait les distincts globaux, mais on se base sur la page pour l'instant
     const classes = [...new Set(rows.map(r => r.classe))].filter(Boolean).sort();
     const types = [...new Set(rows.map(r => r.type))].filter(Boolean).sort();
     const statuts = [...new Set(rows.map(r => r.statut))].filter(Boolean).sort();
@@ -102,6 +122,27 @@ export default function TabFichesConducteurs() {
                         </tbody>
                     </table>
                 </div>
+                    {pagination.last_page > 1 && (
+                        <div className="flex items-center justify-between mt-4 text-sm text-slate-600">
+                            <span>Page {pagination.current_page} sur {pagination.last_page} — {pagination.total} au total</span>
+                            <div className="flex gap-2">
+                                <button
+                                    disabled={busy || pagination.current_page === 1}
+                                    onClick={() => setPagination(p => ({ ...p, current_page: p.current_page - 1 }))}
+                                    className="rounded-lg border px-3 py-1 disabled:opacity-50"
+                                >
+                                    Précédente
+                                </button>
+                                <button
+                                    disabled={busy || pagination.current_page === pagination.last_page}
+                                    onClick={() => setPagination(p => ({ ...p, current_page: p.current_page + 1 }))}
+                                    className="rounded-lg border px-3 py-1 disabled:opacity-50"
+                                >
+                                    Suivante
+                                </button>
+                            </div>
+                        </div>
+                    )}
             </>
         )}
     </section>;

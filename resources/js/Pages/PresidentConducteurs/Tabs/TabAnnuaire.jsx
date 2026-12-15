@@ -1333,8 +1333,8 @@ export default function TabAnnuaire({
             doc.save(
                 `annuaire_membres_${new Date().toISOString().slice(0, 10)}.pdf`,
             );
-        } catch (error) {
-            console.error("Erreur lors de la génération du PDF :", error);
+        } catch (err) {
+            console.error("Erreur lors de la génération du PDF :", err);
             error(
                 "Impossible de générer le PDF. Vérifiez que les bibliothèques 'jspdf' et 'jspdf-autotable' sont installées.",
             );

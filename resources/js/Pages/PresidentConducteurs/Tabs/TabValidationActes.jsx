@@ -6,7 +6,8 @@ import {
     programmeStatutLabel,
 } from "../../Liturgie/forms/programmeObseques";
 import { withBasePath } from "../../../Utils/urlHelper";
-import TabHistoriqueActes from "./TabHistoriqueActes";
+import { getStatusLabel } from "../../Liturgie/constants/workflowLabels";
+import TabHistoriqueActes, { TYPE_OPTIONS as HISTORIQUE_TYPE_OPTIONS } from "./TabHistoriqueActes";
 import useToast from "../../../Hooks/useToast";
 import ToastContainer from "../../../Components/ToastContainer";
 import {
@@ -46,6 +47,22 @@ function typeColor(type) {
     return TYPE_COLORS[type] || TYPE_COLORS.default;
 }
 
+function prettyDateHeure(val) {
+    if (!val) return "—";
+    const d = new Date(val);
+    if (isNaN(d)) return val;
+    return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })
+        + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function heureCulteLabel(val) {
+    if (!val) return "—";
+    const v = String(val).toLowerCase().trim();
+    if (/^0?7\s*[h:]\s*30/.test(v)) return "Culte de 07h30";
+    if (/^0?9\s*[h:]\s*30/.test(v)) return "Culte de 09h30";
+    return String(val);
+}
+
 function prettyDate(val) {
     if (!val) return "—";
     const d = new Date(val);
@@ -81,15 +98,13 @@ function Pagination({ paginator, onPage }) {
 }
 
 /* ─── ActeCard ────────────────────────────────────────── */
-function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected, onToggleSelect }) {
+function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggleSelect }) {
     const { error } = useToast();
     const [expanded, setExpanded] = useState(false);
     const [motifRefus, setMotifRefus] = useState("");
     const [showRefuseForm, setShowRefuseForm] = useState(false);
     const [commentaireValidation, setCommentaireValidation] = useState("");
     const [showValidateForm, setShowValidateForm] = useState(false);
-    const [showReturnForm, setShowReturnForm] = useState(false);
-    const [motifReturn, setMotifReturn] = useState("");
     const [programmeBusy, setProgrammeBusy] = useState(false);
     const [showDetailModal, setShowDetailModal] = useState(false);
 
@@ -137,13 +152,6 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
         onRefuse(acte.id, motifRefus);
         setShowRefuseForm(false);
         setMotifRefus("");
-    };
-
-    const handleReturn = () => {
-        if (!motifReturn.trim()) return;
-        onReturn(acte.id, motifReturn);
-        setShowReturnForm(false);
-        setMotifReturn("");
     };
 
     return (
@@ -297,7 +305,7 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                 {isSacrement(acte) ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-3">
                     <p className="text-sm text-emerald-900">Cette inscription se valide avec la liste de sa classe, après contrôle du conducteur.</p>
                     <Link href={withBasePath('', `/sacrements${acte.campagne_id ? `?campagne_id=${acte.campagne_id}` : ''}#listes-transmises`)} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Examiner et valider la liste → Pasteur</Link>
-                </div> : !showRefuseForm && !showValidateForm && !showReturnForm ? (
+                </div> : !showRefuseForm && !showValidateForm ? (
                     <div className="flex items-center gap-2 flex-wrap">
                         {/* Voir détails complets */}
                         <button
@@ -326,15 +334,6 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50"
                                 >
                                     <XCircle size={14} /> Refuser
-                                </button>
-
-                                {/* Retourner au conducteur */}
-                                <button
-                                    onClick={() => setShowReturnForm(true)}
-                                    disabled={isProcessing}
-                                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors disabled:opacity-50"
-                                >
-                                    <RotateCcw size={14} /> Retourner
                                 </button>
                             </>
                         )}
@@ -408,7 +407,7 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                             </button>
                         </div>
                     </div>
-                ) : showRefuseForm ? (
+                ) : (
                     <div className="space-y-2">
                         <label className="block text-xs font-semibold text-red-700">
                             Motif du refus <span className="text-red-500">*</span>
@@ -436,34 +435,6 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                             </button>
                         </div>
                     </div>
-                ) : (
-                    <div className="space-y-2">
-                        <label className="block text-xs font-semibold text-amber-700">
-                            Motif du retour <span className="text-amber-500">*</span>
-                        </label>
-                        <textarea
-                            value={motifReturn}
-                            onChange={(e) => setMotifReturn(e.target.value)}
-                            rows={3}
-                            placeholder="Expliquer le motif du retour au conducteur..."
-                            className="w-full text-sm border border-amber-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-amber-300 resize-none"
-                        />
-                        <div className="flex items-center gap-2 justify-end">
-                            <button
-                                onClick={() => { setShowReturnForm(false); setMotifReturn(""); }}
-                                className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"
-                            >
-                                Annuler
-                            </button>
-                            <button
-                                onClick={handleReturn}
-                                disabled={isProcessing || !motifReturn.trim()}
-                                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50"
-                            >
-                                <RotateCcw size={13} /> Confirmer le retour
-                            </button>
-                        </div>
-                    </div>
                 )}
             </div>
         </div>
@@ -479,6 +450,18 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                         </div>
                         <div className="p-4 space-y-4">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Demandeur</label>
+                                    <p className="font-medium text-gray-900">{acte.createur ? `${acte.createur.prenom} ${acte.createur.nom}` : (membre ? `${membre.prenom} ${membre.nom}` : "—")}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Demande soumise le</label>
+                                    <p className="font-medium text-gray-900">{prettyDateHeure(acte.created_at)}</p>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-gray-500">Heure du culte</label>
+                                    <p className="font-medium text-gray-900">{heureCulteLabel(acte.details?.heure_culte)}</p>
+                                </div>
                                 <div>
                                     <label className="text-xs font-medium text-gray-500">Candidat</label>
                                     <p className="font-medium text-gray-900">{membre ? `${membre.prenom} ${membre.nom}` : "—"}</p>
@@ -510,10 +493,34 @@ function ActeCard({ acte, onValidate, onRefuse, onReturn, isProcessing, selected
                                 <div>
                                     <label className="text-xs font-medium text-gray-500">Statut</label>
                                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ background: col.bg, color: col.text, border: `1px solid ${col.border}` }}>
-                                        {acte.statut}
+                                        {getStatusLabel(acte.statut)}
                                     </span>
                                 </div>
                             </div>
+
+                            {Array.isArray(acte.historiques) && acte.historiques.length > 0 && (
+                                <div className="border-t border-gray-200 pt-4">
+                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><Clock size={16} /> Historique du dossier</h4>
+                                    <ol className="space-y-2">
+                                        {[...acte.historiques]
+                                            .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))
+                                            .map((h) => (
+                                                <li key={h.id} className="bg-gray-50 rounded-lg p-3 text-sm">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className="font-medium text-gray-900">
+                                                            {h.statut_precedent ? `${getStatusLabel(h.statut_precedent)} → ` : ""}{getStatusLabel(h.statut_nouveau)}
+                                                        </span>
+                                                        <span className="text-xs text-gray-500">{prettyDateHeure(h.created_at)}</span>
+                                                    </div>
+                                                    <div className="text-xs text-gray-600 mt-1">
+                                                        Par {h.acteur ? `${h.acteur.prenom} ${h.acteur.nom}` : "—"}
+                                                        {h.commentaire ? ` · ${h.commentaire}` : ""}
+                                                    </div>
+                                                </li>
+                                            ))}
+                                    </ol>
+                                </div>
+                            )}
 
                             {acte.details && Object.keys(acte.details).length > 0 && (
                                 <div className="border-t border-gray-200 pt-4">
@@ -687,8 +694,13 @@ export default function TabValidationActes({
     pendingCount = 0,
     validatedCount = 0,
     refusedCount = 0,
+    kpisActes = null,
     listesSacrements = [],
+    historiqueClasses = [],
 }) {
+    // KPIs calculés côté serveur sur le DERNIER statut de chaque acte.
+    // Repli sur les anciens compteurs si la prop n'est pas fournie.
+    const kpis = kpisActes ?? { en_cours: pendingCount, succes: validatedCount, echec: refusedCount };
     const [localActes, setLocalActes] = useState(actes?.data ?? []);
     const [localPaginator, setLocalPaginator] = useState(actes);
     const [localHistorique, setLocalHistorique] = useState(historique?.data ?? []);
@@ -700,7 +712,17 @@ export default function TabValidationActes({
     const [newRequestsCount, setNewRequestsCount] = useState(0);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [historiqueSearch, setHistoriqueSearch] = useState(() => new URLSearchParams(window.location.search).get("historique_search") || "");
-    const lastHistoriqueSearch = useRef(historiqueSearch);
+    // Mêmes filtres que « Suivi des actes » : type, statut, classe (appliqués côté serveur)
+    const [historiqueFiltres, setHistoriqueFiltres] = useState(() => {
+        const p = new URLSearchParams(window.location.search);
+        return {
+            historique_type: p.get("historique_type") || "",
+            historique_statut: p.get("historique_statut") || "",
+            historique_classe_id: p.get("historique_classe_id") || "",
+        };
+    });
+    const historiqueCle = JSON.stringify({ historiqueSearch, ...historiqueFiltres });
+    const lastHistoriqueSearch = useRef(historiqueCle);
     const lastKnownCount = useRef(pendingCount);
     const pollingRef = useRef(null);
 
@@ -737,7 +759,7 @@ export default function TabValidationActes({
     useEffect(() => {
         pollingRef.current = setInterval(() => {
             router.reload({
-                only: ["actes", "pendingCount", "validatedCount", "refusedCount", "historique"],
+                only: ["actes", "pendingCount", "validatedCount", "refusedCount", "historique", "statsActes"],
                 preserveState: true,
             });
         }, 30000);
@@ -750,7 +772,7 @@ export default function TabValidationActes({
     const handleManualRefresh = () => {
         setIsRefreshing(true);
         router.reload({
-            only: ["actes", "pendingCount", "validatedCount", "refusedCount", "historique"],
+            only: ["actes", "pendingCount", "validatedCount", "refusedCount", "historique", "statsActes"],
             preserveState: true,
         });
     };
@@ -780,12 +802,12 @@ export default function TabValidationActes({
 
     // Recherche dans l'historique (débounce 400ms)
     useEffect(() => {
-        if (historiqueSearch === lastHistoriqueSearch.current) return;
+        if (historiqueCle === lastHistoriqueSearch.current) return;
         const handle = setTimeout(() => {
-            lastHistoriqueSearch.current = historiqueSearch;
+            lastHistoriqueSearch.current = historiqueCle;
             const params = Object.fromEntries(new URLSearchParams(window.location.search));
             delete params.historique_page;
-            router.get(window.location.pathname, { ...params, historique_search: historiqueSearch }, {
+            router.get(window.location.pathname, { ...params, historique_search: historiqueSearch, ...historiqueFiltres }, {
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -799,12 +821,11 @@ export default function TabValidationActes({
         }, 400);
 
         return () => clearTimeout(handle);
-         
-    }, [historiqueSearch]);
+    }, [historiqueCle]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const refreshAfterDecision = () => new Promise(resolve => {
         router.reload({
-            only: ["actes", "pendingCount", "validatedCount", "refusedCount", "historique"],
+            only: ["actes", "pendingCount", "validatedCount", "refusedCount", "historique", "statsActes"],
             preserveState: true,
             preserveScroll: true,
             onFinish: resolve,
@@ -839,23 +860,6 @@ export default function TabValidationActes({
             info("Acte refusé par le Bureau des Conducteurs.");
         } catch (e) {
             error(e?.response?.data?.message || "Erreur lors du refus.");
-        } finally {
-            await refreshAfterDecision();
-            setProcessing(false);
-        }
-    };
-
-    const handleReturn = async (id, motif) => {
-        try {
-            setProcessing(true);
-            await axios.post(
-                withBasePath("", `/president-conducteurs/liturgie/${id}/transition`),
-                { statut: "REFUSEE_PAR_CONDUCTEUR", commentaire: motif }
-            );
-            setLocalActes((prev) => prev.filter((a) => a.id !== id));
-            info("Acte retourné au conducteur.");
-        } catch (e) {
-            error(e?.response?.data?.message || "Erreur lors du retour.");
         } finally {
             await refreshAfterDecision();
             setProcessing(false);
@@ -994,8 +998,8 @@ export default function TabValidationActes({
 
     const subTabs = [
         { id: "pending",    label: "En attente",     count: pendingCount,                                icon: Clock },
-        { id: "historique", label: "Historique",     count: historique?.total ?? localHistorique.length, icon: RotateCcw },
         { id: "suivi",      label: "Suivi des actes", count: null,                                        icon: FileText },
+        { id: "historique", label: "Historique",     count: historique?.total ?? localHistorique.length, icon: RotateCcw },
     ];
 
     return (
@@ -1063,9 +1067,10 @@ export default function TabValidationActes({
             {/* Stats - responsive grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
                 {[
-                    { label: "En attente",  value: pendingCount,   color: "text-amber-600",  bg: "bg-amber-50",  icon: Clock,         pulse: pendingCount > 0 },
-                    { label: "Validés",     value: validatedCount, color: "text-green-600",  bg: "bg-green-50",  icon: CheckCircle,   pulse: false },
-                    { label: "Refusés",     value: refusedCount,   color: "text-red-600",    bg: "bg-red-50",    icon: XCircle,       pulse: false },
+                    // La pastille animée reste liée à la file du bureau (pendingCount = actes à valider)
+                    { label: "En cours", value: kpis.en_cours, color: "text-amber-600",  bg: "bg-amber-50",  icon: Clock,         pulse: pendingCount > 0 },
+                    { label: "Succès",   value: kpis.succes,   color: "text-green-600",  bg: "bg-green-50",  icon: CheckCircle,   pulse: false },
+                    { label: "Échec",    value: kpis.echec,    color: "text-red-600",    bg: "bg-red-50",    icon: XCircle,       pulse: false },
                 ].map(({ label, value, color, bg, icon: Icon, pulse }) => (
                     <div
                         key={label}
@@ -1338,7 +1343,6 @@ export default function TabValidationActes({
                                             acte={acte}
                                             onValidate={handleValidate}
                                             onRefuse={handleRefuse}
-                                            onReturn={handleReturn}
                                             onViewDetails={handleViewDetails}
                                             isProcessing={processing}
                                             selected={selectedIds.has(acte.id)}
@@ -1357,7 +1361,8 @@ export default function TabValidationActes({
                     {/* Sous-onglet Historique */}
                     {activeSubTab === "historique" && (
                         <>
-                            <div className="relative mb-4 max-w-sm">
+                            <div className="flex flex-wrap items-center gap-2 mb-4">
+                            <div className="relative w-full max-w-sm">
                                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                                 <input
                                     type="text"
@@ -1366,6 +1371,19 @@ export default function TabValidationActes({
                                     placeholder="Rechercher par nom du membre ou référence..."
                                     className="w-full border rounded-lg pl-8 pr-3 py-2 text-sm text-gray-700"
                                 />
+                            </div>
+                            <select aria-label="Filtrer l'historique par type" value={historiqueFiltres.historique_type} onChange={(e) => setHistoriqueFiltres((f) => ({ ...f, historique_type: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm text-gray-700">
+                                {HISTORIQUE_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                            <select aria-label="Filtrer l'historique par décision" value={historiqueFiltres.historique_statut} onChange={(e) => setHistoriqueFiltres((f) => ({ ...f, historique_statut: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm text-gray-700">
+                                <option value="">Toutes les décisions</option>
+                                <option value="TRANSMISE_AU_PASTEUR">{getStatusLabel("TRANSMISE_AU_PASTEUR")}</option>
+                                <option value="REFUSEE_PAR_BUREAU_CONDUCTEUR">{getStatusLabel("REFUSEE_PAR_BUREAU_CONDUCTEUR")}</option>
+                            </select>
+                            <select aria-label="Filtrer l'historique par classe" value={historiqueFiltres.historique_classe_id} onChange={(e) => setHistoriqueFiltres((f) => ({ ...f, historique_classe_id: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm text-gray-700">
+                                <option value="">Toutes les classes</option>
+                                {historiqueClasses.map((c) => <option key={c.id} value={String(c.id)}>{c.nom}</option>)}
+                            </select>
                             </div>
 
                             {localHistorique.length === 0 ? (

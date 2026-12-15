@@ -175,8 +175,8 @@ class LiturgieController extends Controller
             ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR => 'Conducteur de classe',
             ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR => 'Conducteur de classe',
             ActeLiturgique::STATUT_REFUSEE_PAR_CONDUCTEUR => 'Conducteur de classe',
-            ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR => 'Président des conducteurs',
-            ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR => 'Président des conducteurs',
+            ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR => 'Bureau des conducteurs',
+            ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR => 'Bureau des conducteurs',
             ActeLiturgique::STATUT_VALIDEE => 'Pasteur',
             ActeLiturgique::STATUT_REFUSEE_PAR_PASTEUR => 'Pasteur',
             ActeLiturgique::STATUT_PUBLIEE => 'Pasteur',
@@ -326,7 +326,7 @@ class LiturgieController extends Controller
 
     public function fichesRegroupees(Request $request)
     {
-        $actes = ActeLiturgique::with(['membre', 'family', 'classe', 'conducteur'])
+        $query = ActeLiturgique::with(['membre', 'family', 'classe', 'conducteur'])
             ->where(fn ($q) => $q->where('est_annonce', false)->orWhereNull('est_annonce'))
             ->whereIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
             ->whereIn('statut', ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'])
@@ -334,11 +334,25 @@ class LiturgieController extends Controller
                 $q->whereNull('campagne_id')->orWhere(function ($managed) {
                     $managed->whereNotNull('liste_sacrement_id')->where('suivi_sacrement->etape', '!=', 'brouillon');
                 });
-            })->orderBy('classe_id')->orderBy('id')->get();
+            });
+
+        // Filtres côté serveur
+        if ($request->filled('classe')) {
+            $query->whereHas('classe', fn ($q) => $q->where('nom', $request->string('classe')->toString()));
+        }
+        if ($request->filled('sacrement')) {
+            $query->where('type_acte', $request->string('sacrement')->toString());
+        }
+        if ($request->filled('statut')) {
+            $query->where('statut', $request->string('statut')->toString());
+        }
+
+        $actes = $query->orderBy('classe_id')->orderBy('id')->paginate(10, ['*'], 'page');
+
         $campaignYears = \App\Models\CampagneSacrement::whereIn('id', $actes->pluck('campagne_id')->filter())->pluck('annee', 'id');
-        $years = $actes->map(fn ($acte) => $campaignYears[$acte->campagne_id] ?? $acte->created_at?->year ?? now()->year)->unique()->sort()->values();
+        $years = $actes->getCollection()->map(fn ($acte) => $campaignYears[$acte->campagne_id] ?? $acte->created_at?->year ?? now()->year)->unique()->sort()->values();
         $title = 'Inscription cours de baptême et première communion — '.($years->isEmpty() ? now()->year : $years->implode(' / '));
-        $rows = $actes->map(fn ($acte) => [
+        $rows = $actes->getCollection()->map(fn ($acte) => [
             'id' => $acte->id, 'reference' => $acte->reference,
             'candidat' => trim(($acte->membre?->prenom ?? '').' '.($acte->membre?->nom ?? '')),
             'contact' => collect([$acte->details['telephone'] ?? null, $acte->details['telephone2'] ?? null])->filter(fn ($value) => trim((string) $value) !== '')->unique()->implode(' / ') ?: ($acte->membre?->telephone ?: ($acte->family?->telephone ?: '—')),
@@ -348,11 +362,44 @@ class LiturgieController extends Controller
             'statut' => ActeLiturgique::getStatutOptions()[$acte->statut] ?? $acte->statut,
             'date' => $acte->date_souhaitee?->format('d/m/Y') ?? '—',
         ]);
+
         if ($request->boolean('pdf')) {
-            return Pdf::loadView('pdf.fiches-conducteurs-regroupees', ['rows' => $rows, 'title' => $title, 'logoDataUri' => $this->buildImageDataUri(public_path('images/logo.png')), 'methoDataUri' => $this->buildImageDataUri(public_path('images/metho.jpg'))])->setPaper('a4', 'landscape')->download('fiche-bapteme-premiere-communion-toutes-classes.pdf');
+            // Pour le PDF, charger toutes les données sans pagination
+            $allActes = ActeLiturgique::with(['membre', 'family', 'classe', 'conducteur'])
+                ->where(fn ($q) => $q->where('est_annonce', false)->orWhereNull('est_annonce'))
+                ->whereIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
+                ->whereIn('statut', ['TRANSMISE_AU_BUREAU_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'])
+                ->where(function ($q) {
+                    $q->whereNull('campagne_id')->orWhere(function ($managed) {
+                        $managed->whereNotNull('liste_sacrement_id')->where('suivi_sacrement->etape', '!=', 'brouillon');
+                    });
+                })->orderBy('classe_id')->orderBy('id')->get();
+            $allCampaignYears = \App\Models\CampagneSacrement::whereIn('id', $allActes->pluck('campagne_id')->filter())->pluck('annee', 'id');
+            $allYears = $allActes->map(fn ($acte) => $allCampaignYears[$acte->campagne_id] ?? $acte->created_at?->year ?? now()->year)->unique()->sort()->values();
+            $allTitle = 'Inscription cours de baptême et première communion — '.($allYears->isEmpty() ? now()->year : $allYears->implode(' / '));
+            $allRows = $allActes->map(fn ($acte) => [
+                'id' => $acte->id, 'reference' => $acte->reference,
+                'candidat' => trim(($acte->membre?->prenom ?? '').' '.($acte->membre?->nom ?? '')),
+                'contact' => collect([$acte->details['telephone'] ?? null, $acte->details['telephone2'] ?? null])->filter(fn ($value) => trim((string) $value) !== '')->unique()->implode(' / ') ?: ($acte->membre?->telephone ?: ($acte->family?->telephone ?: '—')),
+                'classe' => $acte->classe?->nom ?? 'Non renseignée',
+                'conducteur' => $acte->conducteur?->name ?? 'Non renseigné',
+                'type' => $acte->type_acte === 'bapteme_premiere_communion' ? 'Baptême + Première communion' : (ActeLiturgique::getTypeOptions()[$acte->type_acte] ?? $acte->type_acte),
+                'statut' => ActeLiturgique::getStatutOptions()[$acte->statut] ?? $acte->statut,
+                'date' => $acte->date_souhaitee?->format('d/m/Y') ?? '—',
+            ]);
+            return Pdf::loadView('pdf.fiches-conducteurs-regroupees', ['rows' => $allRows, 'title' => $allTitle, 'logoDataUri' => $this->buildImageDataUri(public_path('images/logo.png')), 'methoDataUri' => $this->buildImageDataUri(public_path('images/metho.jpg'))])->setPaper('a4', 'landscape')->download('fiche-bapteme-premiere-communion-toutes-classes.pdf');
         }
 
-        return response()->json(['fiches' => $rows, 'title' => $title]);
+        return response()->json([
+            'fiches' => $rows,
+            'title' => $title,
+            'pagination' => [
+                'current_page' => $actes->currentPage(),
+                'last_page' => $actes->lastPage(),
+                'per_page' => $actes->perPage(),
+                'total' => $actes->total(),
+            ],
+        ]);
     }
 
     public function ficheConducteur(Request $request, int $id)

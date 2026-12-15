@@ -7,7 +7,7 @@ import {
 
 const HISTORIQUE_URL = withBasePath("", "/president-conducteurs/liturgie/historique");
 
-const TYPE_OPTIONS = [
+export const TYPE_OPTIONS = [
     { value: "", label: "Tous les types" },
     { value: "bapteme_premiere_communion", label: "Baptême + Première communion" },
     { value: "naissance", label: "Présentation d'enfant" },
@@ -21,7 +21,7 @@ const TYPE_OPTIONS = [
 
 const STATUT_OPTIONS = [
     { value: "", label: "Tous les statuts" },
-    { value: "TRANSMISE_AU_BUREAU_CONDUCTEUR", label: "En attente du président" },
+    { value: "TRANSMISE_AU_BUREAU_CONDUCTEUR", label: "En attente du Bureau des conducteurs" },
     { value: "TRANSMISE_AU_PASTEUR", label: "Transmise au pasteur" },
     { value: "VALIDEE", label: "Validée" },
     { value: "PUBLIEE", label: "Publiée" },
@@ -30,7 +30,7 @@ const STATUT_OPTIONS = [
     { value: "ARCHIVEE", label: "Archivée" },
     { value: "ANNULEE", label: "Annulée" },
     { value: "REFUSEE_PAR_CONDUCTEUR", label: "Refusée par le conducteur" },
-    { value: "REFUSEE_PAR_BUREAU_CONDUCTEUR", label: "Refusée par le président" },
+    { value: "REFUSEE_PAR_BUREAU_CONDUCTEUR", label: "Refusée par le Bureau des conducteurs" },
     { value: "REFUSEE_PAR_PASTEUR", label: "Refusée par le pasteur" },
 ];
 
@@ -86,7 +86,7 @@ function Pagination({ paginator, onPage }) {
 const STEP_DEFS = [
     { key: "soumise", label: "Soumise", role: null, fallback: "conducteur_nom" },
     { key: "conducteur", label: "Validation du conducteur", role: "Conducteur de classe", fallback: "conducteur_nom" },
-    { key: "bureau", label: "Bureau des Conducteurs", role: "Président des conducteurs", fallback: "bureau_conducteur_nom" },
+    { key: "bureau", label: "Bureau des Conducteurs", role: "Bureau des conducteurs", fallback: "bureau_conducteur_nom" },
     { key: "pasteur", label: "Validation du pasteur", role: "Pasteur", fallback: "pasteur_nom" },
     { key: "celebre", label: "Célébré / Publié", role: "Pasteur", fallback: "pasteur_nom" },
 ];

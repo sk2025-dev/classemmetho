@@ -44,6 +44,7 @@ class DashboardController extends Controller
             'classe',
             'family',
             'conducteur',
+            'createur',
             'historiques.acteur',
         ])
             ->where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR)
@@ -77,6 +78,14 @@ class DashboardController extends Controller
 
         // Historique des actes traités par le bureau (paginé)
         $historiqueSearch = trim((string) $request->string('historique_search'));
+        // Mêmes filtres que l'onglet « Suivi des actes » : type, statut, classe.
+        $historiqueType = trim((string) $request->string('historique_type'));
+        $historiqueStatut = trim((string) $request->string('historique_statut'));
+        $historiqueClasseId = $request->integer('historique_classe_id') ?: null;
+        $statutsHistorique = [
+            ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+            ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+        ];
 
         $historique = ActeLiturgiqueHistorique::with([
             'acte.membre.family',
@@ -84,8 +93,20 @@ class DashboardController extends Controller
             'acte.family',
             'acte.conducteur',
         ])
-            ->whereHas('acte', function ($q) use ($excludedTypes, $historiqueSearch) {
+            ->whereHas('acte', function ($q) use ($excludedTypes, $historiqueSearch, $historiqueType, $historiqueClasseId) {
                 $q->whereNotIn('type_acte', $excludedTypes);
+
+                if ($historiqueType !== '') {
+                    // Baptême / Communion incluent le dossier combiné.
+                    $types = in_array($historiqueType, ['bapteme', 'premiere_communion'], true)
+                        ? [$historiqueType, 'bapteme_premiere_communion']
+                        : [$historiqueType];
+                    $q->whereIn('type_acte', $types);
+                }
+
+                if ($historiqueClasseId) {
+                    $q->where('classe_id', $historiqueClasseId);
+                }
 
                 if ($historiqueSearch !== '') {
                     $q->where(function ($sq) use ($historiqueSearch) {
@@ -100,10 +121,9 @@ class DashboardController extends Controller
                 }
             })
             ->where('acteur_id', $user->id)
-            ->whereIn('statut_nouveau', [
-                ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
-                ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
-            ])
+            ->whereIn('statut_nouveau', in_array($historiqueStatut, $statutsHistorique, true)
+                ? [$historiqueStatut]
+                : $statutsHistorique)
             ->latest()
             ->paginate(10, ['*'], 'historique_page')
             ->withQueryString();
@@ -163,6 +183,10 @@ class DashboardController extends Controller
         $totalProcessed = $validatedCount + $refusedCount;
         $statsActes = [
             'total' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)->count(),
+            // En cours / Succès / Échec : dernier statut de chaque acte (statut + suivi_sacrement).
+            'kpis' => ActeLiturgique::compterParCategorie(
+                ActeLiturgique::whereNotIn('type_acte', $excludedTypes)->get(['id', 'statut', 'suivi_sacrement'])
+            ),
             'par_type' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)
                 ->selectRaw('type_acte, count(*) as count')
                 ->groupBy('type_acte')
@@ -219,6 +243,7 @@ class DashboardController extends Controller
             'actes'             => $actes,
             'listesSacrementsBureau' => $listesSacrementsBureau,
             'historique'        => $historique,
+            'historiqueClasses' => Classe::orderBy('nom')->get(['id', 'nom']),
             'pendingCount'      => $pendingCount,
             'validatedCount'    => $validatedCount,
             'refusedCount'      => $refusedCount,
