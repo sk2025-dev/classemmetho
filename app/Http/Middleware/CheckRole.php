@@ -47,7 +47,13 @@ class CheckRole
         }
 
         // Le bureau_conducteur a accès aux routes du conducteur
+        // Traité comme un conducteur à part entière (routes, middlewares et vérifications internes)
         if ($userRole === 'bureau_conducteur' && in_array('conducteur', $roles, true)) {
+            return $next($request);
+        }
+
+        // Le bureau_conducteur a aussi accès aux routes bureau_conducteur
+        if ($userRole === 'bureau_conducteur' && in_array('bureau_conducteur', $roles, true)) {
             return $next($request);
         }
 

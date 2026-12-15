@@ -122,7 +122,8 @@ class HandleInertiaRequests extends Middleware
                         });
                     })
                     // Ciblage par role : visible si pas de cible (legacy), cible "all", ou cible == role de l'utilisateur
-                    ->when($hasTargetRole, function ($q) use ($userRole) {
+                    // L'admin voit TOUTES les annonces (pas de filtre)
+                    ->when($hasTargetRole && $userRole !== 'admin', function ($q) use ($userRole) {
                         $q->where(function ($sub) use ($userRole) {
                             $sub->whereNull('target_role')
                                 ->orWhere('target_role', 'all')

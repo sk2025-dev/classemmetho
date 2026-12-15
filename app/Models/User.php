@@ -23,6 +23,40 @@ class User extends Authenticatable
     public ?string $transfer_label  = null;
     public bool    $transfer_locked = false;
 
+    /**
+     * Libellés français des rôles techniques (colonne `role`).
+     * Source unique pour l'affichage (annuaire, filtres…) : ne jamais montrer
+     * l'identifiant brut (ex. « membre_famille ») à l'utilisateur.
+     */
+    public const ROLE_LABELS = [
+        'admin'                 => 'Administrateur',
+        'pasteur'               => 'Pasteur',
+        'bureau_conducteur'     => 'Bureau des conducteurs',
+        'president_conducteurs' => 'Bureau des conducteurs',
+        'conducteur'            => 'Conducteur de classe',
+        'secretariat'           => 'Secrétariat',
+        'tresorier'             => 'Trésorier',
+        'responsable_famille'   => 'Responsable de famille',
+        'membre_famille'        => 'Membre de famille',
+        'fimeco_responsable'    => 'Responsable FIMECO',
+        'fimeco_point_focal'    => 'Point focal FIMECO',
+    ];
+
+    /**
+     * Retourne le libellé français d'un rôle.
+     * Rôle inconnu : on « humanise » l'identifiant (underscores → espaces)
+     * plutôt que d'afficher le code technique tel quel.
+     */
+    public static function roleLabel(?string $role): string
+    {
+        $role = trim((string) $role);
+
+        if ($role === '') {
+            return 'Utilisateur';
+        }
+
+        return self::ROLE_LABELS[$role] ?? ucfirst(str_replace('_', ' ', $role));
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -455,13 +489,27 @@ class User extends Authenticatable
     }
 
     /**
-     * Vérifie si l'utilisateur est Président / Bureau des conducteurs.
-     * Double source de vérité sécurisée :
-     * - is_president_conducteurs === true (conducteur désigné président)
-     * - role === 'bureau_conducteur' (rôle exclusif attribué par un admin)
+     * Vérifie si l'utilisateur est Bureau des conducteurs.
+     * Le rôle `bureau_conducteur` est le rôle exclusif attribué par un admin.
+     * Le champ `is_president_conducteurs` doit être false pour les bureau_conducteur
+     * (compatibilité historique, en attendant le module dédié).
+     *
+     * Pour la rétrocompatibilité : un utilisateur peut avoir `is_president_conducteurs = true`
+     * sans avoir le rôle `bureau_conducteur` (ancien système à un seul président).
+     * Les deux cas donnent accès au module Bureau des Conducteurs.
      */
     public function isPresidentConducteurs(): bool
     {
-        return (bool) ($this->is_president_conducteurs ?? false) || $this->role === 'bureau_conducteur';
+        return $this->role === 'bureau_conducteur' || (bool) ($this->is_president_conducteurs ?? false);
+    }
+
+    /**
+     * Accès à l'espace Conducteur (/conducteur/*).
+     * Un membre du Bureau des conducteurs reste conducteur de sa classe :
+     * il dispose donc des mêmes droits qu'un conducteur dans cet espace.
+     */
+    public function hasConducteurAccess(): bool
+    {
+        return in_array($this->role, ['conducteur', 'bureau_conducteur'], true);
     }
 }
