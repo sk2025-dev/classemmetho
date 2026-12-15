@@ -24,7 +24,7 @@ class UserSacrementController extends Controller
         }
 
         // Autorisation minimale: conducteur peut voir seulement les users de sa classe
-        if ($auth->role === 'conducteur') {
+        if ($auth->hasConducteurAccess()) {
             $managed = $auth->getManagedClasses()->pluck('id')->toArray();
             if ($user->classe_id && !in_array($user->classe_id, $managed)) {
                 return response()->json(['error' => 'Forbidden'], 403);

@@ -93,7 +93,7 @@ class PresenceConducteurController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['message' => 'Seul le conducteur peut assigner un marqueur de présence.'], 403);
         }
 
@@ -150,7 +150,7 @@ class PresenceConducteurController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['message' => 'Seul le conducteur peut retirer un marqueur de présence.'], 403);
         }
 
@@ -525,7 +525,7 @@ class PresenceConducteurController extends Controller
             return false;
         }
 
-        if ($user->role === 'conducteur') {
+        if ($user->hasConducteurAccess()) {
             return true;
         }
 
