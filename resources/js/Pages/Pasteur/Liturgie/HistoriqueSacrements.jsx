@@ -15,6 +15,7 @@ export default function HistoriqueSacrements({ listes = [] }) {
     const [search, setSearch] = useState('');
     const [campagne, setCampagne] = useState('');
     const [classe, setClasse] = useState('');
+    const [typeActe, setTypeActe] = useState('');
     const [decision, setDecision] = useState('valider');
     const [exporting, setExporting] = useState('');
     const [error, setError] = useState('');
@@ -22,15 +23,24 @@ export default function HistoriqueSacrements({ listes = [] }) {
     const [success, setSuccess] = useState('');
     const [selected, setSelected] = useState([]);
     const [selectionError, setSelectionError] = useState('');
-    useEffect(() => { setSelected([]); setSelectionError(''); }, [listes, search, campagne, classe, decision]);
+    useEffect(() => { setSelected([]); setSelectionError(''); }, [listes, search, campagne, classe, typeActe, decision]);
     const rows = listes.flatMap(list => list.candidats.map(candidate => ({ ...candidate, list, pending: false,
         dossier: (list.dossiers || []).find(dossier => Number(dossier.id) === Number(candidate.id)),
     })))
         .sort((a, b) => String(b.decision_pastorale.date || '').localeCompare(String(a.decision_pastorale.date || '')));
-    const visible = rows.filter(row => (!campagne || String(row.list.campagne_id) === campagne)
-        && (!classe || String(row.list.classe_id) === classe)
-        && (!decision || row.decision_pastorale.decision === decision)
-        && normalize(`${row.nom} ${row.reference} ${row.list.classe?.nom} ${types[row.type]}`).includes(normalize(search.trim())));
+    const visible = rows.filter(row => {
+        // Logique inclusive pour baptême et première communion
+        const matchesType = !typeActe ||
+            (typeActe === 'bapteme' && (row.type === 'bapteme' || row.type === 'bapteme_premiere_communion')) ||
+            (typeActe === 'premiere_communion' && (row.type === 'premiere_communion' || row.type === 'bapteme_premiere_communion')) ||
+            (typeActe === 'bapteme_premiere_communion' && row.type === 'bapteme_premiere_communion');
+
+        return (!campagne || String(row.list.campagne_id) === campagne)
+            && (!classe || String(row.list.classe_id) === classe)
+            && matchesType
+            && (!decision || row.decision_pastorale.decision === decision)
+            && normalize(`${row.nom} ${row.reference} ${row.list.classe?.nom} ${types[row.type]}`).includes(normalize(search.trim()));
+    });
     const selectable = visible.filter(row => canFollowUp(row, 'planifier') || canFollowUp(row, 'rectifier'));
     const selectedRows = selectable.filter(row => selected.includes(row.id));
     const openGroup = action => {
@@ -55,8 +65,9 @@ export default function HistoriqueSacrements({ listes = [] }) {
             <label>Rechercher<input type="search" placeholder="Nom, classe, référence, sacrement…" value={search} onChange={event => setSearch(event.target.value)} /></label>
             <label>Campagne<select value={campagne} onChange={event => setCampagne(event.target.value)}><option value="">Toutes les campagnes</option>{campaigns.map(([id, value]) => <option key={id} value={id}>{value?.annee} · {value?.titre}{value?.archivee_at ? ' (archivée)' : ''}</option>)}</select></label>
             <label>Classe<select value={classe} onChange={event => setClasse(event.target.value)}><option value="">Toutes les classes</option>{classes.map(([id, value]) => <option key={id} value={id}>{value?.nom}</option>)}</select></label>
+            <label>Sacrement<select value={typeActe} onChange={event => setTypeActe(event.target.value)}><option value="">Tous les sacrements</option>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label>Décision<select value={decision} onChange={event => setDecision(event.target.value)}><option value="">Toutes les décisions</option>{Object.entries(decisions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-            <button type="button" className="btn-see" onClick={() => { setSearch(''); setCampagne(''); setClasse(''); setDecision(''); }}>Réinitialiser</button>
+            <button type="button" className="btn-see" onClick={() => { setSearch(''); setCampagne(''); setClasse(''); setTypeActe(''); setDecision(''); }}>Réinitialiser</button>
         </div>
         <div className="pastor-history-downloads">
             <p role="status"><strong>{visible.length}</strong> inscription(s) dans l’historique affiché</p>
@@ -78,8 +89,8 @@ export default function HistoriqueSacrements({ listes = [] }) {
         </div>
         {error && <p role="alert" className="pastor-decision-error">{error}</p>}
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-sm">
-                <thead><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats affichés pouvant être traités" disabled={!selectable.length} checked={!!selectable.length && selectable.every(row => selected.includes(row.id))} onChange={event => { setSelected(event.target.checked ? selectable.map(row => row.id) : []); setSelectionError(''); }}/></th><th>Candidat</th><th>Classe / campagne</th><th>Contact</th><th>Sacrement</th><th>Décision</th><th>Date / pasteur</th><th>Suivi et actions</th></tr></thead>
+            <table className="w-full min-w-[820px] text-left text-sm">
+                <thead className="whitespace-nowrap"><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats affichés pouvant être traités" disabled={!selectable.length} checked={!!selectable.length && selectable.every(row => selected.includes(row.id))} onChange={event => { setSelected(event.target.checked ? selectable.map(row => row.id) : []); setSelectionError(''); }}/></th><th>Candidat</th><th>Classe / campagne</th><th>Contact</th><th>Sacrement</th><th>Décision</th><th>Date / pasteur</th><th>Suivi et actions</th></tr></thead>
                 <tbody>{visible.map(row => <tr key={`${row.list.id}-${row.id}`}>
                     <td>{(canFollowUp(row, 'planifier') || canFollowUp(row, 'rectifier')) && <input type="checkbox" aria-label={`Sélectionner ${row.nom}`} checked={selected.includes(row.id)} onChange={event => { setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id)); setSelectionError(''); }}/>}</td>
                     <td><strong>{row.nom}</strong><p className="text-xs text-slate-500 mt-1">{row.reference}</p></td>

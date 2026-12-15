@@ -1,78 +1,125 @@
 import ListesSacrements from "./ListesSacrements";
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import { Link, usePage, router } from "@inertiajs/react";
 import MiniCalendar from "@/Components/MiniCalendar";
 import Select2Single from "@/Components/Select2Single";
 import { withBasePath } from "../../../Utils/urlHelper";
 import { formatProgrammeRow } from "../../Liturgie/forms/programmeObseques";
+import { getRefusalInfo } from "../../Liturgie/helpers/acteTypes";
+import { isValidatedStatus, isRejectedStatus, countActesParCategorie, ANNONCE_TYPES } from "../../Liturgie/constants/workflowLabels";
 import {
-    getTypeLabel,
-    getRefusalInfo,
-} from "../../Liturgie/helpers/acteTypes";
-import { isPendingStatus, isValidatedStatus, isRejectedStatus } from "../../Liturgie/constants/workflowLabels";
-import { BookOpen, Sparkles } from "lucide-react";
+    CheckCircle2,
+    Clock,
+    XCircle,
+    BookOpen,
+    Sparkles,
+    Droplets,
+    Heart,
+    Flame,
+    Baby,
+    Wheat,
+    Cross,
+    HandHeart,
+    Megaphone,
+    Calendar,
+    Phone,
+    Mail,
+    FileText,
+    Check,
+    X,
+    Star,
+    Bird,
+    Eye,
+    ExternalLink,
+} from "lucide-react";
+import useToast from "../../../Hooks/useToast";
+import ToastContainer from "../../../Components/ToastContainer";
 
-function Pagination({ paginator }) {
-    if (!paginator || !paginator.links) return null;
-    return (
-        <nav className="pagination" style={{ marginTop: "12px" }}>
-            {paginator.links.map((l, idx) => (
-                <a
-                    key={idx}
-                    href={l.url || "#"}
-                    className={l.active ? "active" : ""}
-                    dangerouslySetInnerHTML={{ __html: l.label }}
-                />
-            ))}
-        </nav>
-    );
+const SACRAMENT_TYPES = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
+const isSacramentActe = (item) => SACRAMENT_TYPES.includes(String(item?.type_acte || "").toLowerCase());
+
+function ActeIcon({ type, className = "w-6 h-6" }) {
+    const icons = {
+        bapteme: Droplets,
+        premiere_communion: Wheat,
+        confirmation: Cross,
+        mariage: Heart,
+        naissance: Baby,
+        deces: Flame,
+        grace: HandHeart,
+        priere: Heart,
+        annonce: Megaphone,
+        annonce_liturgique: Bird,
+        generale: Heart,
+        felicitations: Star,
+    };
+    const Icon = icons[type] || FileText;
+    return <Icon className={className} />;
 }
 
-/* ── ANNONCE TYPES (shared) ── */
-const ANNONCE_PAROISSIALE_TYPES_LOCAL = [
-    {
-        value: "annonce",
-        label: "Annonce paroissiale",
-        emoji: "📢",
-        color: "blue",
-    },
-    {
-        value: "annonce_liturgique",
-        label: "Annonce liturgique",
-        emoji: "🕊️",
-        color: "purple",
-    },
-];
+function RefusalModal({ isOpen, onClose, onConfirm, title = "Motif du refus", placeholder = "Indiquez le motif du refus…", processing = false }) {
+    const [motif, setMotif] = useState("");
+    const textareaRef = useRef(null);
 
-const PRIERE_TYPES_LOCAL = [
-    {
-        value: "grace",
-        label: "Prière d'action de grâce / remerciement",
-        emoji: "🙌",
-        color: "amber",
-    },
-    {
-        value: "priere",
-        label: "Prière d'intercession",
-        emoji: "🙏",
-        color: "violet",
-    },
-    {
-        value: "generale",
-        label: "Demande de prière générale",
-        emoji: "🙏",
-        color: "sage",
-    },
-    {
-        value: "felicitations",
-        label: "Félicitations",
-        emoji: "🎉",
-        color: "pink",
-    },
-];
+    useEffect(() => {
+        if (isOpen) {
+            setTimeout(() => {
+                setMotif("");
+                textareaRef.current?.focus();
+            }, 0);
+        }
+    }, [isOpen]);
 
-const ANNONCE_TYPES = [...ANNONCE_PAROISSIALE_TYPES_LOCAL, ...PRIERE_TYPES_LOCAL];
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!motif.trim()) return;
+        onConfirm(motif.trim());
+        setMotif("");
+        onClose();
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <div className="pastor-decision-overlay" onClick={onClose}>
+            <form onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()} className="pastor-decision-modal is-refusal" role="dialog" aria-modal="true" aria-labelledby="refusal-modal-title">
+                <header className="pastor-decision-header">
+                    <div>
+                        <span className="pastor-decision-eyebrow">Refus pastoral</span>
+                        <h2 id="refusal-modal-title">{title}</h2>
+                        <p>Ce motif sera communiqué aux personnes concernées.</p>
+                    </div>
+                    <button type="button" className="pastor-decision-close" aria-label="Fermer" onClick={onClose}>×</button>
+                </header>
+                <div className="pastor-decision-body">
+                    <div className="pastor-decision-note">
+                        <label htmlFor="refusal-motif">Motif <span className="text-red-500">*</span></label>
+                        <textarea
+                            ref={textareaRef}
+                            id="refusal-motif"
+                            rows={4}
+                            maxLength={2000}
+                            value={motif}
+                            onChange={(e) => setMotif(e.target.value)}
+                            placeholder={placeholder}
+                            required
+                        />
+                        <small>{motif.length} / 2 000 caractères</small>
+                    </div>
+                </div>
+                <footer className="pastor-decision-footer">
+                    <div className="pastor-list-actions">
+                        <button type="button" className="btn-see" onClick={onClose}>Annuler</button>
+                        <button type="submit" className="btn-refuse-sm" disabled={processing || !motif.trim()}>
+                            {processing ? "Enregistrement…" : "Confirmer le refus"}
+                        </button>
+                    </div>
+                </footer>
+            </form>
+        </div>
+    );
+}
 
 const MOTIFS_GRACE = [
     { value: "guerison", label: "Guérison" },
@@ -105,15 +152,16 @@ const ACTE_TYPES = [
 ];
 
 const TYPE_BADGE_CONFIG = {
-    bapteme:                    { label: 'Baptême',               emoji: '💧', bg: '#dbeafe', color: '#1d4ed8' },
-    mariage:                    { label: 'Mariage',               emoji: '💍', bg: '#fce7f3', color: '#be185d' },
-    deces:                      { label: 'Décès',                 emoji: '🕯️', bg: '#f1f5f9', color: '#475569' },
-    naissance:                  { label: 'Naissance',             emoji: '👶', bg: '#dcfce7', color: '#15803d' },
-    premiere_communion:         { label: '1re Communion',         emoji: '🍞', bg: '#fef3c7', color: '#b45309' },
-    confirmation:               { label: 'Confirmation',          emoji: '✝️', bg: '#ede9fe', color: '#6d28d9' },
-    bapteme_premiere_communion: { label: 'Baptême + Communion',   emoji: '💧', bg: '#dbeafe', color: '#1d4ed8' },
-    grace:                      { label: 'Action de grâce',       emoji: '🙌', bg: '#fef3c7', color: '#d97706' },
-    priere:                     { label: "Prière d'intercession", emoji: '🙏', bg: '#ede9fe', color: '#7c3aed' },
+    bapteme:                    { label: 'Baptême',               icon: Droplets, bg: '#dbeafe', color: '#1d4ed8' },
+    mariage:                    { label: 'Mariage',               icon: Heart, bg: '#fce7f3', color: '#be185d' },
+    deces:                      { label: 'Décès',                 icon: Flame, bg: '#f1f5f9', color: '#475569' },
+    naissance:                  { label: 'Naissance',             icon: Baby, bg: '#dcfce7', color: '#15803d' },
+    premiere_communion:         { label: '1re Communion',         icon: Wheat, bg: '#fef3c7', color: '#b45309' },
+    confirmation:               { label: 'Confirmation',          icon: Cross, bg: '#ede9fe', color: '#6d28d9' },
+    bapteme_premiere_communion: { label: 'Baptême + Communion',   icon: Droplets, bg: '#dbeafe', color: '#1d4ed8' },
+    grace:                      { label: 'Action de grâce',       icon: HandHeart, bg: '#fef3c7', color: '#d97706' },
+    priere:                     { label: "Prière d'intercession", icon: Heart, bg: '#ede9fe', color: '#7c3aed' },
+    annonce:                    { label: 'Flash annonce',         icon: Megaphone, bg: '#dbeafe', color: '#1d4ed8' },
 };
 
 const ACTE_REQUIRED_FIELDS = {
@@ -168,14 +216,18 @@ export default function Index({
     listesSacrements = [],
     historiqueSacrements = [],
     historique = [],
+    kpisActes = null,
     familyMembers = [],
     allMembers = [],
-    annonces: rawAnnonces = [],
+    annoncesParoissiales: rawAnnoncesParoissiales = [],
+    demandesPriere: rawDemandesPriere = [],
     annoncesHistorique: rawAnnoncesHistorique = [],
     calendarEvents = [],
     mesDemandes = [],
+    baptemesFicheEnAttente = [],
 }) {
-    const { url } = usePage();
+    const { url, props: pageProps } = usePage();
+    const currentUserId = pageProps?.auth?.user?.id ?? null;
 
     const [actesPaginator, setActesPaginator] = useState(
         Array.isArray(actes) || !actes?.data ? null : actes,
@@ -183,6 +235,22 @@ export default function Index({
 
     const [localActes, setLocalActes] = useState(
         Array.isArray(actes) ? actes : (actes?.data ?? []),
+    );
+
+    const [annoncesParoissialesPaginator, setAnnoncesParoissialesPaginator] = useState(
+        Array.isArray(annoncesParoissiales) || !annoncesParoissiales?.data ? null : annoncesParoissiales,
+    );
+
+    const [localAnnoncesParoissiales, setLocalAnnoncesParoissiales] = useState(
+        Array.isArray(annoncesParoissiales) ? annoncesParoissiales : (annoncesParoissiales?.data ?? []),
+    );
+
+    const [demandesPrierePaginator, setDemandesPrierePaginator] = useState(
+        Array.isArray(demandesPriere) || !demandesPriere?.data ? null : demandesPriere,
+    );
+
+    const [localDemandesPriere, setLocalDemandesPriere] = useState(
+        Array.isArray(demandesPriere) ? demandesPriere : (demandesPriere?.data ?? []),
     );
 
     useEffect(() => {
@@ -195,25 +263,57 @@ export default function Index({
         }
     }, [actes]);
 
+    useEffect(() => {
+        if (Array.isArray(annoncesParoissiales)) {
+            setLocalAnnoncesParoissiales(annoncesParoissiales);
+            setAnnoncesParoissialesPaginator(null);
+        } else if (annoncesParoissiales?.data) {
+            setLocalAnnoncesParoissiales(annoncesParoissiales.data);
+            setAnnoncesParoissialesPaginator(annoncesParoissiales);
+        }
+    }, [annoncesParoissiales]);
+
+    useEffect(() => {
+        if (Array.isArray(demandesPriere)) {
+            setLocalDemandesPriere(demandesPriere);
+            setDemandesPrierePaginator(null);
+        } else if (demandesPriere?.data) {
+            setLocalDemandesPriere(demandesPriere.data);
+            setDemandesPrierePaginator(demandesPriere);
+        }
+    }, [demandesPriere]);
+
     const currentPage = actesPaginator?.current_page || 1;
     const lastPage = actesPaginator?.last_page || 1;
     const totalActes = actesPaginator?.total || localActes.length;
+
+    const annoncesParoissialesPage = annoncesParoissialesPaginator?.current_page || 1;
+    const annoncesParoissialesLastPage = annoncesParoissialesPaginator?.last_page || 1;
+    const totalAnnoncesParoissiales = annoncesParoissialesPaginator?.total || localAnnoncesParoissiales.length;
+
+    const demandesPrierePage = demandesPrierePaginator?.current_page || 1;
+    const demandesPriereLastPage = demandesPrierePaginator?.last_page || 1;
+    const totalDemandesPriere = demandesPrierePaginator?.total || localDemandesPriere.length;
 
     const [historiqueList, setHistoriqueList] = useState(historique);
     useEffect(() => setHistoriqueList(historique), [historique]);
     const [activeActe, setActiveActe] = useState(null);
     const [modal, setModal] = useState(null);
-    const [detailTab, setDetailTab] = useState("infos");
+    const [isHistoryDetail, setIsHistoryDetail] = useState(false);
+    const [_detailTab, _setDetailTab] = useState("infos");
     const [commentaire, setCommentaire] = useState("");
     const [processing, setProcessing] = useState(false);
+    // Refusal modal state
+    const [refusalModal, setRefusalModal] = useState(null);
     const wasProcessing = useRef(false);
+    const idCounter = useRef(0);
     useEffect(() => {
         if (wasProcessing.current && !processing) {
-            router.reload({ only: ['actes', 'historique', 'annonces', 'annoncesHistorique', 'listesSacrements', 'historiqueSacrements'], preserveState: true, preserveScroll: true });
+            router.reload({ only: ['actes', 'historique', 'annoncesParoissiales', 'demandesPriere', 'annoncesHistorique', 'listesSacrements', 'historiqueSacrements'], preserveState: true, preserveScroll: true });
         }
         wasProcessing.current = processing;
     }, [processing]);
-    const [toast, setToast] = useState("");
+    const { toasts, success: notifySuccess, error: notifyError, warning: notifyWarning, info: notifyInfo, removeToast } = useToast();
     const [ficheModalOpen, setFicheModalOpen] = useState(false);
     const [sendingFiche, setSendingFiche] = useState(false);
     const [selectedFicheBatchDate, setSelectedFicheBatchDate] = useState("");
@@ -234,10 +334,10 @@ export default function Index({
             "Bonjour,\n\nVeuillez trouver en pièce jointe la fiche finale des baptêmes.\n\nBien cordialement.",
     });
 
-    const pendingPerPage = actesPaginator?.per_page || 10;
+    const _pendingPerPage = actesPaginator?.per_page || 10;
     const [selectedIds, setSelectedIds] = useState([]);
     const [selectedHistoryIds, setSelectedHistoryIds] = useState([]);
-    const DONE_STATUSES = ["CELEBRE", "TERMINE"];
+    const _DONE_STATUSES = ["CELEBRE", "TERMINE"];
     const [historyPage, setHistoryPage] = useState(1);
     const historyPerPage = 6;
     const [dateHistorySearch, setDateHistorySearch] = useState("");
@@ -265,12 +365,27 @@ export default function Index({
 
     /* ── ANNONCES STATE ── */
     const [activeTab, setActiveTab] = useState(() => totalActes === 0 && listesSacrements.length > 0 ? "sacrements" : "actes");
-    const [annonces, setAnnonces] = useState(rawAnnonces);
+
+    // Annonces paroissiales (flash info)
+    const annoncesParoissialesPerPage = 5;
+    const [annoncesParoissialesSearch, setAnnoncesParoissialesSearch] = useState("");
+    const [annoncesParoissialesClasseFilter, setAnnoncesParoissialesClasseFilter] = useState("");
+    const [annoncesParoissialesFamilleFilter, setAnnoncesParoissialesFamilleFilter] = useState("");
+    const [annoncesParoissialesStatusFilter, setAnnoncesParoissialesStatusFilter] = useState("all");
+
+    // Demandes de prière familiales
+    const demandesPrierePerPage = 5;
+    const [demandesPriereSearch, setDemandesPriereSearch] = useState("");
+    const [demandesPriereClasseFilter, setDemandesPriereClasseFilter] = useState("");
+    const [demandesPriereFamilleFilter, setDemandesPriereFamilleFilter] = useState("");
+    const [demandesPriereStatusFilter, setDemandesPriereStatusFilter] = useState("all");
+
     const [annoncesHistorique, setAnnoncesHistorique] = useState(
         rawAnnoncesHistorique,
     );
     const [annFilter, setAnnFilter] = useState("tous");
     const [quickFilter, setQuickFilter] = useState("all");
+    const [statusFilter, setStatusFilter] = useState("all");
     const [selectedFamily, setSelectedFamily] = useState("all");
     const [selectedClasse, setSelectedClasse] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
@@ -279,6 +394,7 @@ export default function Index({
     const annPerPage = 6;
     const [activeAnnonce, setActiveAnnonce] = useState(null);
     const [annModal, setAnnModal] = useState(null);
+    const [isAnnHistoryDetail, setIsAnnHistoryDetail] = useState(false);
     const [annCommentaire, setAnnCommentaire] = useState("");
     const [rescheduleForm, setRescheduleForm] = useState({ date_annonce: "", heure_culte: "", motif: "" });
     const [reschedulingProcessing, setReschedulingProcessing] = useState(false);
@@ -394,7 +510,9 @@ export default function Index({
         "CELEBRE",
         "TERMINE",
     ];
-    const HIDDEN_ALL_CONTENT_TYPES = new Set(["confirmation", "generale"]);
+    // Vide volontairement : aucun acte valide ne doit être masqué en silence
+    // (avant : "confirmation" et "generale" disparaissaient de « Tous les contenus »).
+    const HIDDEN_ALL_CONTENT_TYPES = new Set();
     const isHiddenInAllContentsFilter = (...types) =>
         types.some((type) =>
             HIDDEN_ALL_CONTENT_TYPES.has(
@@ -405,25 +523,59 @@ export default function Index({
         );
     const searchNeedle = searchTerm.trim().toLowerCase();
 
+    /* Filtre « contenu » partagé par les 4 listes (actes / annonces, en attente / historique).
+       source : "acte" (actes liturgiques) ou "annonce" (annonces et demandes de prière). */
+    const isMine = (item) => {
+        const creatorId = item?.created_by ?? item?.createur?.id;
+        return currentUserId !== null && creatorId != null && String(creatorId) === String(currentUserId);
+    };
+    const matchesQuickFilter = (item, source) => {
+        if (!quickFilter || quickFilter === "all") {
+            return source !== "acte" || !isHiddenInAllContentsFilter(item.type_acte);
+        }
+        if (quickFilter === "mes_demandes") return source === "acte" && isMine(item);
+        if (quickFilter === "mes_annonces") return source === "annonce" && isMine(item);
+
+        const wanted = quickFilter.toLowerCase();
+        const itemType = String(item.type_acte || "").trim().toLowerCase();
+
+        // Logique inclusive pour baptême et première communion :
+        // - bapteme : inclut bapteme + bapteme_premiere_communion
+        // - premiere_communion : inclut premiere_communion + bapteme_premiere_communion
+        // - bapteme_premiere_communion : uniquement bapteme_premiere_communion
+        if (wanted === "bapteme") {
+            return itemType === "bapteme" || itemType === "bapteme_premiere_communion";
+        }
+        if (wanted === "premiere_communion") {
+            return itemType === "premiere_communion" || itemType === "bapteme_premiere_communion";
+        }
+        if (wanted === "bapteme_premiere_communion") {
+            return itemType === "bapteme_premiere_communion";
+        }
+
+        // Match strict pour les autres types
+        return [item.type_acte, item.type_annonce].some(
+            (type) => String(type || "").trim().toLowerCase() === wanted,
+        );
+    };
+    const matchesStatusFilter = (item) =>
+        statusFilter === "all" || item.statut === statusFilter;
+    // Pastilles de l'historique (Toutes / En cours / Validées / Refusées) :
+    // appliquées aux actes ET aux annonces (avant : annonces uniquement).
+    const matchesHistoryPill = (item) => {
+        const statut = String(item.statut || "");
+        if (annFilter === "en_cours") return !VALID_STATUSES.includes(statut) && !statut.startsWith("REFUSEE");
+        if (annFilter === "validees") return VALID_STATUSES.includes(statut);
+        if (annFilter === "refusees") return statut.startsWith("REFUSEE");
+        return true;
+    };
+
     const filteredActes = useMemo(() => {
         let result = [...localActes];
 
         // Afficher uniquement les actes en attente de validation du pasteur
         result = result.filter((a) => a.statut === "TRANSMISE_AU_PASTEUR");
-
-        if (quickFilter === "all") {
-            result = result.filter(
-                (a) => !isHiddenInAllContentsFilter(a.type_acte),
-            );
-        }
-
-        if (quickFilter && quickFilter !== "all") {
-            result = result.filter((a) =>
-                String(a.type_acte || "")
-                    .toLowerCase()
-                    .includes(quickFilter.toLowerCase()),
-            );
-        }
+        result = result.filter((a) => matchesQuickFilter(a, "acte") && matchesStatusFilter(a));
 
         if (selectedFamily && selectedFamily !== "all") {
             result = result.filter((a) => getFamilyId(a) === selectedFamily);
@@ -453,7 +605,99 @@ export default function Index({
         }
 
         return result;
-    }, [localActes, quickFilter, selectedFamily, selectedClasse, searchNeedle]);
+    }, [localActes, quickFilter, statusFilter, currentUserId, selectedFamily, selectedClasse, searchNeedle]);
+
+    const filteredAnnoncesParoissiales = useMemo(() => {
+        let result = [...localAnnoncesParoissiales];
+
+        // Afficher uniquement les annonces en attente de validation du pasteur
+        result = result.filter((a) => a.statut === "TRANSMISE_AU_PASTEUR");
+        result = result.filter((a) => matchesQuickFilter(a, "annonce") && matchesStatusFilter(a));
+
+        if (annoncesParoissialesFamilleFilter && annoncesParoissialesFamilleFilter !== "all") {
+            result = result.filter((a) => getFamilyId(a) === annoncesParoissialesFamilleFilter);
+        }
+
+        if (annoncesParoissialesClasseFilter && annoncesParoissialesClasseFilter !== "all") {
+            result = result.filter(
+                (a) => String(a.classe?.id) === annoncesParoissialesClasseFilter,
+            );
+        }
+
+        if (annoncesParoissialesStatusFilter && annoncesParoissialesStatusFilter !== "all") {
+            result = result.filter((a) => a.statut === annoncesParoissialesStatusFilter);
+        }
+
+        if (annoncesParoissialesSearch) {
+            const needle = annoncesParoissialesSearch.trim().toLowerCase();
+            result = result.filter((a) =>
+                [
+                    a.type_annonce,
+                    a.type_acte,
+                    a.message,
+                    a.details?.contenu,
+                    a.statut,
+                    a.createur?.prenom,
+                    a.createur?.nom,
+                    a.membre?.prenom,
+                    a.membre?.nom,
+                    getFamilyName(a),
+                ].some((field) =>
+                    String(field || "")
+                        .toLowerCase()
+                        .includes(needle),
+                ),
+            );
+        }
+
+        return result;
+    }, [localAnnoncesParoissiales, annoncesParoissialesSearch, annoncesParoissialesClasseFilter, annoncesParoissialesFamilleFilter, annoncesParoissialesStatusFilter, currentUserId, selectedFamily, selectedClasse]);
+
+    const filteredDemandesPriere = useMemo(() => {
+        let result = [...localDemandesPriere];
+
+        // Afficher uniquement les demandes de prière en attente de validation du pasteur
+        result = result.filter((a) => a.statut === "TRANSMISE_AU_PASTEUR");
+        result = result.filter((a) => matchesQuickFilter(a, "annonce") && matchesStatusFilter(a));
+
+        if (demandesPriereFamilleFilter && demandesPriereFamilleFilter !== "all") {
+            result = result.filter((a) => getFamilyId(a) === demandesPriereFamilleFilter);
+        }
+
+        if (demandesPriereClasseFilter && demandesPriereClasseFilter !== "all") {
+            result = result.filter(
+                (a) => String(a.classe?.id) === demandesPriereClasseFilter,
+            );
+        }
+
+        if (demandesPriereStatusFilter && demandesPriereStatusFilter !== "all") {
+            result = result.filter((a) => a.statut === demandesPriereStatusFilter);
+        }
+
+        if (demandesPriereSearch) {
+            const needle = demandesPriereSearch.trim().toLowerCase();
+            result = result.filter((a) =>
+                [
+                    a.type_annonce,
+                    a.type_acte,
+                    a.message,
+                    a.details?.contenu,
+                    a.statut,
+                    a.createur?.prenom,
+                    a.createur?.nom,
+                    a.membre?.prenom,
+                    a.membre?.nom,
+                    getFamilyName(a),
+                ].some((field) =>
+                    String(field || "")
+                        .toLowerCase()
+                        .includes(needle),
+                ),
+            );
+        }
+
+        return result;
+    }, [localDemandesPriere, demandesPriereSearch, demandesPriereClasseFilter, demandesPriereFamilleFilter, demandesPriereStatusFilter, currentUserId, selectedFamily, selectedClasse]);
 
     const unsentCeremonyActes = useMemo(() => {
         const isFicheMarkedAsSent = (value) => {
@@ -608,36 +852,14 @@ export default function Index({
         return `/pasteur/liturgie/${firstId}/fiche?${params.toString()}`;
     }, [selectedUnsentCeremonyActes]);
 
-    const unsentBaptemeActes = useMemo(() => {
-        const isSent = (value) => {
-            if (value === true || value === 1) return true;
-            if (typeof value === "string") {
-                const n = value.trim().toLowerCase();
-                return n === "1" || n === "true";
-            }
-            return false;
-        };
-
-        const merged = new Map();
-        [...localActes, ...historiqueList].forEach((acte) => {
-            if (acte?.id && !merged.has(acte.id)) merged.set(acte.id, acte);
-        });
-
-        return Array.from(merged.values()).filter((acte) => {
-            const type = String(acte?.type_acte || "").trim().toLowerCase();
-            const statut = String(acte?.statut || "").trim().toUpperCase();
-            const details = acte?.details || {};
-            const eligible = [
-                "TRANSMISE_AU_PASTEUR",
-                "VALIDEE",
-                "PUBLIEE",
-                "ARCHIVEE",
-                "CELEBRE",
-                "TERMINE",
-            ].includes(statut);
-            return type === "bapteme" && eligible && !isSent(details?.fiche_bapteme_envoyee);
-        });
-    }, [localActes, historiqueList]);
+    // Baptêmes dont la fiche finale reste à envoyer. Liste fournie par le
+    // serveur (prop dédiée) car l'historique n'inclut plus les sacrements.
+    // `sentBaptemeIds` retire immédiatement ceux envoyés pendant la session.
+    const [sentBaptemeIds, setSentBaptemeIds] = useState([]);
+    const unsentBaptemeActes = useMemo(
+        () => baptemesFicheEnAttente.filter((acte) => !sentBaptemeIds.includes(acte.id)),
+        [baptemesFicheEnAttente, sentBaptemeIds],
+    );
 
     const ficheBaptemeListLink = useMemo(() => {
         if (!unsentBaptemeActes.length) return null;
@@ -691,7 +913,7 @@ export default function Index({
 
     const approveSelectedCeremony = async () => {
         if (!selectedCeremonyIds.length) {
-            notify("Sélectionnez au moins une date.");
+            notify("Sélectionnez au moins une date.", "error");
             return;
         }
 
@@ -730,11 +952,13 @@ export default function Index({
             setSelectedCeremonyIds([]);
             notify(
                 `${responses.length} date${responses.length > 1 ? "s" : ""} validée${responses.length > 1 ? "s" : ""}.`,
+                "success",
             );
         } catch (error) {
             notify(
                 error?.response?.data?.message ||
                     "Echec de la validation groupée des dates.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -927,21 +1151,9 @@ export default function Index({
     }, [dateHistoryPage, dateHistoryTotalPages]);
 
     const filteredHistorique = useMemo(() => {
-        let result = [...historiqueList];
-
-        if (quickFilter === "all") {
-            result = result.filter(
-                (a) => !isHiddenInAllContentsFilter(a.type_acte),
-            );
-        }
-
-        if (quickFilter && quickFilter !== "all") {
-            result = result.filter((a) =>
-                String(a.type_acte || "")
-                    .toLowerCase()
-                    .includes(quickFilter.toLowerCase()),
-            );
-        }
+        let result = historiqueList.filter(
+            (a) => matchesQuickFilter(a, "acte") && matchesStatusFilter(a) && matchesHistoryPill(a),
+        );
 
         if (selectedFamily && selectedFamily !== "all") {
             result = result.filter((a) => getFamilyId(a) === selectedFamily);
@@ -994,105 +1206,29 @@ export default function Index({
     }, [
         historiqueList,
         quickFilter,
+        statusFilter,
+        annFilter,
+        currentUserId,
         selectedFamily,
         selectedClasse,
         searchNeedle,
         historiqueSearchTerm,
     ]);
-    const annFiltered = useMemo(() => {
-        let result = [...annonces];
-
-        // Afficher uniquement les annonces en attente de validation du pasteur
-        result = result.filter((a) => a.statut === "TRANSMISE_AU_PASTEUR");
-
-        // Note: Les annonces paroissiales ne doivent pas être filtrées par HIDDEN_ALL_CONTENT_TYPES
-        // Ce filtre s'applique uniquement aux actes liturgiques
-
-        // Filter by specific type
-        if (quickFilter && quickFilter !== "all") {
-            result = result.filter((a) =>
-                [a.type_annonce, a.type_acte].some((field) =>
-                    String(field || "")
-                        .toLowerCase()
-                        .includes(quickFilter.toLowerCase()),
-                ),
-            );
-        }
-
-        if (selectedFamily && selectedFamily !== "all") {
-            result = result.filter((a) => getFamilyId(a) === selectedFamily);
-        }
-
-        if (selectedClasse && selectedClasse !== "all") {
-            result = result.filter(
-                (a) => String(a.classe?.id) === selectedClasse,
-            );
-        }
-
-        // Filter by search term
-        if (searchNeedle) {
-            result = result.filter((a) =>
-                [
-                    a.type_annonce,
-                    a.type_acte,
-                    a.message,
-                    a.details?.contenu,
-                    a.statut,
-                    a.createur?.prenom,
-                    a.createur?.nom,
-                    a.membre?.prenom,
-                    a.membre?.nom,
-                    getFamilyName(a),
-                ].some((field) =>
-                    String(field || "")
-                        .toLowerCase()
-                        .includes(searchNeedle),
-                ),
-            );
-        }
-
-        return result;
-    }, [annonces, quickFilter, selectedFamily, selectedClasse, searchNeedle]);
-
+    
     const combinedPending = useMemo(() => {
         const actes = filteredActes.map(a => ({ ...a, _source: 'acte' }));
-        const ann = annFiltered.map(a => ({ ...a, _source: 'annonce' }));
-        return [...actes, ...ann].sort((a, b) =>
+        const annParoissiales = filteredAnnoncesParoissiales.map(a => ({ ...a, _source: 'annonce_paroissiale' }));
+        const annDemandes = filteredDemandesPriere.map(a => ({ ...a, _source: 'demande_priere' }));
+        return [...actes, ...annParoissiales, ...annDemandes].sort((a, b) =>
             new Date(b.created_at || 0) - new Date(a.created_at || 0)
         );
-    }, [filteredActes, annFiltered]);
+    }, [filteredActes, filteredAnnoncesParoissiales, filteredDemandesPriere]);
 
     const annHistFiltered = useMemo(() => {
-        let result = [...annoncesHistorique];
-
-        // Note: Les annonces paroissiales ne doivent pas être filtrées par HIDDEN_ALL_CONTENT_TYPES
-        // Ce filtre s'applique uniquement aux actes liturgiques
-
-        // Filter by status (Toutes/En cours/Validées/Refusées)
-        if (annFilter === "en_cours") {
-            result = result.filter(
-                (a) =>
-                    !VALID_STATUSES.includes(a.statut) &&
-                    !String(a.statut).startsWith("REFUSEE"),
-            );
-        } else if (annFilter === "validees") {
-            result = result.filter((a) => VALID_STATUSES.includes(a.statut));
-        } else if (annFilter === "refusees") {
-            result = result.filter((a) =>
-                String(a.statut).startsWith("REFUSEE"),
-            );
-        }
-
-        // Filter by specific type
-        if (quickFilter && quickFilter !== "all") {
-            result = result.filter((a) =>
-                [a.type_annonce, a.type_acte].some((field) =>
-                    String(field || "")
-                        .toLowerCase()
-                        .includes(quickFilter.toLowerCase()),
-                ),
-            );
-        }
+        // Pastilles (Toutes/En cours/Validées/Refusées), type strict, « Mes … » et statut
+        let result = annoncesHistorique.filter(
+            (a) => matchesHistoryPill(a) && matchesQuickFilter(a, "annonce") && matchesStatusFilter(a),
+        );
 
         if (selectedFamily && selectedFamily !== "all") {
             result = result.filter((a) => getFamilyId(a) === selectedFamily);
@@ -1131,6 +1267,8 @@ export default function Index({
         annoncesHistorique,
         annFilter,
         quickFilter,
+        statusFilter,
+        currentUserId,
         selectedFamily,
         selectedClasse,
         searchNeedle,
@@ -1140,7 +1278,7 @@ export default function Index({
         1,
         Math.ceil(filteredHistorique.length / historyPerPage),
     );
-    const pagedHistorique = filteredHistorique.slice(
+    const _pagedHistorique = filteredHistorique.slice(
         (historyPage - 1) * historyPerPage,
         historyPage * historyPerPage,
     );
@@ -1151,9 +1289,17 @@ export default function Index({
     const combinedHistorique = useMemo(() => {
         const actes = filteredHistorique.map(a => ({ ...a, _histSource: 'acte' }));
         const ann = annHistFiltered.map(a => ({ ...a, _histSource: 'annonce' }));
-        return [...actes, ...ann].sort((a, b) =>
+        const combined = [...actes, ...ann].sort((a, b) =>
             new Date(b.validated_at || 0) - new Date(a.validated_at || 0)
         );
+        // Déduplication par item.id pour éviter les doublons
+        const seen = new Set();
+        return combined.filter(item => {
+            if (!item?.id) return true;
+            if (seen.has(item.id)) return false;
+            seen.add(item.id);
+            return true;
+        });
     }, [filteredHistorique, annHistFiltered]);
     const combinedHistTotalPages = Math.max(1, Math.ceil(combinedHistorique.length / historyPerPage));
     const pagedCombinedHist = combinedHistorique.slice(
@@ -1165,7 +1311,7 @@ export default function Index({
         1,
         Math.ceil(annFiltered.length / annPerPage),
     );
-    const pagedAnn = annFiltered.slice(
+    const _pagedAnn = annFiltered.slice(
         (annPage - 1) * annPerPage,
         annPage * annPerPage,
     );
@@ -1173,7 +1319,7 @@ export default function Index({
         1,
         Math.ceil(annHistFiltered.length / annHistPerPage),
     );
-    const pagedAnnHist = annHistFiltered.slice(
+    const _pagedAnnHist = annHistFiltered.slice(
         (annHistPage - 1) * annHistPerPage,
         annHistPage * annHistPerPage,
     );
@@ -1185,11 +1331,15 @@ export default function Index({
     useEffect(() => {
         if (annHistPage > annHistTotalPages) setAnnHistPage(annHistTotalPages);
     }, [annHistPage, annHistTotalPages]);
-    // Reset pages when filters change
+    // Quand un filtre change, on vide les sélections : une action groupée ne doit
+    // jamais porter sur des éléments devenus invisibles.
     useEffect(() => {
         setSelectedIds([]);
+        setSelectedAnnIds([]);
+        setSelectedHistoryIds([]);
         setAnnPage(1);
-    }, [quickFilter, searchTerm]);
+        setHistoryPage(1);
+    }, [quickFilter, statusFilter, selectedFamily, selectedClasse, searchTerm]);
 
     useEffect(() => {
         setAnnHistPage(1);
@@ -1219,31 +1369,60 @@ export default function Index({
             prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
         );
     const selectAllPending = () =>
-        setSelectedIds(filteredActes.map((a) => a.id));
+        setSelectedIds(filteredActes.filter((a) => !isSacramentActe(a)).map((a) => a.id));
+    // Uniquement les actes affichés (filtres appliqués) et jamais les sacrements,
+    // gérés dans l'onglet « Baptême / communion ».
     const selectAllHistory = () =>
-        setSelectedHistoryIds(historiqueList.map((h) => h.id));
+        setSelectedHistoryIds(
+            filteredHistorique.filter((h) => !isSacramentActe(h)).map((h) => h.id),
+        );
     const clearSelection = () => setSelectedIds([]);
     const clearHistorySelection = () => setSelectedHistoryIds([]);
 
+    // « Réinitialiser » : remet TOUS les filtres, recherches, sélections et pages à zéro.
+    const resetAllFilters = () => {
+        setQuickFilter("all");
+        setStatusFilter("all");
+        setSelectedFamily("all");
+        setSelectedClasse("all");
+        setSearchTerm("");
+        setHistoriqueSearchTerm("");
+        setAnnFilter("tous");
+        setSelectedIds([]);
+        setSelectedAnnIds([]);
+        setSelectedHistoryIds([]);
+        setHistoryPage(1);
+        setAnnPage(1);
+        setAnnHistPage(1);
+    };
+
     const stats = useMemo(() => {
-        const byClass = localActes.reduce((acc, acte) => {
-            const key = acte.classe?.nom || `Classe ${acte.classe_id || "-"}`;
+        // 1. Actes TRAITÉS par classe (depuis l'historique : validés, célébrés, publiés, refusés)
+        const traitesParClasse = historiqueList.reduce((acc, acte) => {
+            const key = acte.classe?.nom || acte.membre?.classe?.nom || acte.family?.classe?.nom || 'Sans classe';
             acc[key] = (acc[key] || 0) + 1;
             return acc;
         }, {});
+
+        // 2. Actes EN ATTENTE par classe (statut TRANSMISE_AU_PASTEUR)
+        const enAttenteParClasse = localActes.reduce((acc, acte) => {
+            const key = acte.classe?.nom || acte.membre?.classe?.nom || acte.family?.classe?.nom || 'Sans classe';
+            acc[key] = (acc[key] || 0) + 1;
+            return acc;
+        }, {});
+
         return {
             total: totalActes + historiqueList.length,
             pending: totalActes,
-            classes: Object.entries(byClass).map(([name, count]) => ({
-                name,
-                count,
-            })),
+            traitesParClasse: Object.entries(traitesParClasse).map(([name, count]) => ({ name, count })),
+            enAttenteParClasse: Object.entries(enAttenteParClasse).map(([name, count]) => ({ name, count })),
         };
     }, [localActes, historiqueList, totalActes]);
 
-    const openModal = (name, acte) => {
+    const openModal = (name, acte, fromHistory = false) => {
         setActiveActe(acte || null);
         setCommentaire("");
+        setIsHistoryDetail(fromHistory);
         if (name === "create") {
             setCreateForm({
                 type_acte: "",
@@ -1252,7 +1431,7 @@ export default function Index({
             });
         }
         if (name === "detail") {
-            setDetailTab("infos");
+            _setDetailTab("infos");
         }
         setModal(name);
     };
@@ -1261,11 +1440,23 @@ export default function Index({
         setModal(null);
         setActiveActe(null);
         setCommentaire("");
+        setIsHistoryDetail(false);
     };
-    const notify = (message) => {
-        setToast(message);
-
-    };
+    const notify = useCallback((message, type = "info") => {
+        switch (type) {
+            case "success":
+                notifySuccess(message);
+                break;
+            case "error":
+                notifyError(message);
+                break;
+            case "warning":
+                notifyWarning(message);
+                break;
+            default:
+                notifyInfo(message);
+        }
+    }, [notifySuccess, notifyError, notifyWarning, notifyInfo]);
 
     const openFicheModal = () => {
         setSelectedFicheBatchDate(unsentBatchDates[0] || "");
@@ -1300,11 +1491,11 @@ export default function Index({
 
     const handleSendFicheBapteme = async () => {
         if (!unsentBaptemeActes.length) {
-            notify("Aucune fiche de baptême en attente d'envoi.");
+            notify("Aucune fiche de baptême en attente d'envoi.", "error");
             return;
         }
         if (!ficheBaptemeEmailForm.destinataire.trim()) {
-            notify("Veuillez renseigner l'email du destinataire.");
+            notify("Veuillez renseigner l'email du destinataire.", "error");
             return;
         }
         try {
@@ -1333,12 +1524,15 @@ export default function Index({
                     }),
                 );
             }
-            notify(res.data?.message || "La fiche baptême a été envoyée.");
+            const sentIds = unsentBaptemeActes.map((a) => a.id);
+            setSentBaptemeIds((prev) => [...prev, ...sentIds]);
+            notify(res.data?.message || "La fiche baptême a été envoyée.", "success");
             setFicheBaptemeModalOpen(false);
         } catch (error) {
             notify(
                 error?.response?.data?.message ||
                     "Impossible d'envoyer la fiche baptême.",
+                "error",
             );
         } finally {
             setSendingFicheBapteme(false);
@@ -1347,12 +1541,12 @@ export default function Index({
 
     const handleSendFiche = async () => {
         if (!selectedUnsentCeremonyActes.length) {
-            notify("Aucune fiche n'est en attente d'envoi.");
+            notify("Aucune fiche n'est en attente d'envoi.", "error");
             return;
         }
 
         if (!ficheEmailForm.destinataire.trim()) {
-            notify("Veuillez renseigner l'email du destinataire.");
+            notify("Veuillez renseigner l'email du destinataire.", "error");
             return;
         }
 
@@ -1388,12 +1582,13 @@ export default function Index({
                     }),
                 );
             }
-            notify(res.data?.message || "La fiche a été envoyée.");
+            notify(res.data?.message || "La fiche a été envoyée.", "success");
             setFicheModalOpen(false);
         } catch (error) {
             notify(
                 error?.response?.data?.message ||
                     "Impossible d'envoyer la fiche PDF.",
+                "error",
             );
         } finally {
             setSendingFiche(false);
@@ -1403,7 +1598,7 @@ export default function Index({
     const submitDecision = async (statut) => {
         if (!activeActe) return;
         if (statut === "REFUSEE_PAR_PASTEUR" && !commentaire.trim()) {
-            notify("Le motif du refus est obligatoire.");
+            notify("Le motif du refus est obligatoire.", "error");
             return;
         }
         try {
@@ -1434,6 +1629,7 @@ export default function Index({
                 statut === "VALIDEE"
                     ? "Approbation réussie."
                     : "Refus enregistré.",
+                "success",
             );
             closeModal();
         } catch (error) {
@@ -1441,23 +1637,28 @@ export default function Index({
                 error?.response?.data?.errors?.commentaire?.[0] ||
                     error?.response?.data?.message ||
                     "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
         }
     };
 
-    const submitCeremonyDecision = async (acteId, statut) => {
-        const commentaire =
-            statut === "CEREMONIE_REFUSEE_PAR_PASTEUR"
-                ? window.prompt("Motif du refus de la date ?") || ""
-                : "";
-
-        if (statut === "CEREMONIE_REFUSEE_PAR_PASTEUR" && !commentaire.trim()) {
-            notify("Le motif du refus est obligatoire.");
+    const submitCeremonyDecision = (acteId, statut) => {
+        if (statut === "CEREMONIE_REFUSEE_PAR_PASTEUR") {
+            setRefusalModal({
+                title: "Motif du refus de la date",
+                placeholder: "Indiquez le motif du refus de cette date de cérémonie…",
+                onConfirm: (motif) => {
+                    executeCeremonyDecision(acteId, statut, motif);
+                },
+            });
             return;
         }
+        executeCeremonyDecision(acteId, statut, "");
+    };
 
+    const executeCeremonyDecision = async (acteId, statut, commentaire) => {
         try {
             setProcessing(true);
             const { data } = await axios.post(
@@ -1490,10 +1691,12 @@ export default function Index({
             notify(
                 data?.message ||
                     "Décision sur la date de cérémonie enregistrée.",
+                "success",
             );
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1502,17 +1705,21 @@ export default function Index({
 
     const bulkApproveAll = async () => {
         if (!selectedIds.length && !selectedAnnIds.length) {
-            notify("Sélectionnez au moins une demande.");
+            notify("Sélectionnez au moins une demande.", "error");
             return;
         }
         try {
             setProcessing(true);
             if (selectedIds.length) {
-                const selectedActes = localActes.filter((a) => selectedIds.includes(a.id));
-                await Promise.all(selectedIds.map((id) =>
+                const eligibleIds = selectedIds.filter((id) => {
+                    const acte = localActes.find((a) => a.id === id);
+                    return acte && !isSacramentActe(acte);
+                });
+                const selectedActes = localActes.filter((a) => eligibleIds.includes(a.id));
+                await Promise.all(eligibleIds.map((id) =>
                     axios.post(withBasePath("", `/pasteur/liturgie/${id}/transition`), { statut: "VALIDEE", commentaire: "" })
                 ));
-                setLocalActes((prev) => prev.filter((item) => !selectedIds.includes(item.id)));
+                setLocalActes((prev) => prev.filter((item) => !eligibleIds.includes(item.id)));
                 setHistoriqueList((prev) => [
                     ...selectedActes.map((a) => ({ ...a, statut: "VALIDEE", note_pastorale: "", validated_at: new Date().toISOString() })),
                     ...prev,
@@ -1529,32 +1736,41 @@ export default function Index({
                 ]);
                 clearAnnSelection();
             }
-            notify("Validation groupée réussie.");
+            notify("Validation groupée réussie.", "success");
         } catch (error) {
-            notify(error?.response?.data?.message || "Une erreur est survenue.");
+            notify(error?.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {
             setProcessing(false);
         }
     };
 
-    const bulkRefuseAll = async () => {
+    const bulkRefuseAll = () => {
         if (!selectedIds.length && !selectedAnnIds.length) {
-            notify("Sélectionnez au moins une demande.");
+            notify("Sélectionnez au moins une demande.", "error");
             return;
         }
-        const motif = window.prompt("Motif du refus (obligatoire) :");
-        if (!motif || !motif.trim()) {
-            notify("Le motif du refus est obligatoire.");
-            return;
-        }
+        setRefusalModal({
+            title: "Motif du refus groupé",
+            placeholder: "Indiquez le motif du refus pour toutes les demandes sélectionnées…",
+            onConfirm: (motif) => {
+                executeBulkRefuseAll(motif);
+            },
+        });
+    };
+
+    const executeBulkRefuseAll = async (motif) => {
         try {
             setProcessing(true);
             if (selectedIds.length) {
-                const selectedActes = localActes.filter((a) => selectedIds.includes(a.id));
-                await Promise.all(selectedIds.map((id) =>
+                const eligibleIds = selectedIds.filter((id) => {
+                    const acte = localActes.find((a) => a.id === id);
+                    return acte && !isSacramentActe(acte);
+                });
+                const selectedActes = localActes.filter((a) => eligibleIds.includes(a.id));
+                await Promise.all(eligibleIds.map((id) =>
                     axios.post(withBasePath("", `/pasteur/liturgie/${id}/transition`), { statut: "REFUSEE_PAR_PASTEUR", commentaire: motif })
                 ));
-                setLocalActes((prev) => prev.filter((item) => !selectedIds.includes(item.id)));
+                setLocalActes((prev) => prev.filter((item) => !eligibleIds.includes(item.id)));
                 setHistoriqueList((prev) => [
                     ...selectedActes.map((a) => ({ ...a, statut: "REFUSEE_PAR_PASTEUR", note_pastorale: motif, validated_at: new Date().toISOString() })),
                     ...prev,
@@ -1571,17 +1787,17 @@ export default function Index({
                 ]);
                 clearAnnSelection();
             }
-            notify("Refus groupé enregistré.");
+            notify("Refus groupé enregistré.", "success");
         } catch (error) {
-            notify(error?.response?.data?.message || "Une erreur est survenue.");
+            notify(error?.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {
             setProcessing(false);
         }
     };
 
-    const bulkApprove = async () => {
+    const _bulkApprove = async () => {
         if (!selectedIds.length) {
-            notify("Sélectionnez au moins une demande.");
+            notify("Sélectionnez au moins une demande.", "error");
             return;
         }
         try {
@@ -1613,10 +1829,11 @@ export default function Index({
                 ...prev,
             ]);
             clearSelection();
-            notify("Approbation réussie.");
+            notify("Approbation réussie.", "success");
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1625,7 +1842,7 @@ export default function Index({
 
     const bulkFinalizeHistory = async () => {
         if (!selectedHistoryIds.length) {
-            notify("Sélectionnez au moins un élément historique.");
+            notify("Sélectionnez au moins un élément historique.", "error");
             return;
         }
         try {
@@ -1633,6 +1850,7 @@ export default function Index({
             await Promise.all(
                 selectedHistoryIds.map((id) => {
                     const acte = historiqueList.find((h) => h.id === id);
+                    if (!acte || isSacramentActe(acte)) return Promise.resolve();
                     const statut = finalStatusForType(acte.type_acte);
                     if (!statut) return Promise.resolve();
                     return axios.post(
@@ -1656,10 +1874,11 @@ export default function Index({
                 ),
             );
             clearHistorySelection();
-            notify("Éléments marqués comme effectués.");
+            notify("Éléments marqués comme effectués.", "success");
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1668,24 +1887,34 @@ export default function Index({
 
     const bulkDownloadHistory = () => {
         if (!selectedHistoryIds.length) {
-            notify("Sélectionnez au moins un élément.");
+            notify("Sélectionnez au moins un élément.", "error");
             return;
         }
-        selectedHistoryIds.forEach((id) =>
-            window.open(withBasePath("", `/pasteur/liturgie/${id}/certificat`), "_blank"),
-        );
+        selectedHistoryIds
+            .filter((id) => {
+                const acte = historiqueList.find((h) => h.id === id);
+                return acte && !isSacramentActe(acte);
+            })
+            .forEach((id) =>
+                window.open(withBasePath("", `/pasteur/liturgie/${id}/certificat`), "_blank"),
+            );
     };
 
-    const bulkRefuse = async () => {
+    const _bulkRefuse = () => {
         if (!selectedIds.length) {
-            notify("Sélectionnez au moins une demande.");
+            notify("Sélectionnez au moins une demande.", "error");
             return;
         }
-        const motif = window.prompt("Motif du refus (obligatoire) :");
-        if (!motif || !motif.trim()) {
-            notify("Le motif du refus est obligatoire.");
-            return;
-        }
+        setRefusalModal({
+            title: "Motif du refus groupé",
+            placeholder: "Indiquez le motif du refus pour toutes les demandes sélectionnées…",
+            onConfirm: (motif) => {
+                executeBulkRefuse(motif);
+            },
+        });
+    };
+
+    const executeBulkRefuse = async (motif) => {
         try {
             setProcessing(true);
             const selectedActes = localActes.filter((a) =>
@@ -1715,10 +1944,11 @@ export default function Index({
                 ...prev,
             ]);
             clearSelection();
-            notify("Refus groupé enregistré.");
+            notify("Refus groupé enregistré.", "success");
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1727,16 +1957,16 @@ export default function Index({
 
     const submitCreate = async () => {
         if (!createForm.type_acte || !createForm.membre_id) {
-            notify("Sélectionnez un type et un membre.");
+            notify("Sélectionnez un type et un membre.", "error");
             return;
         }
         if (!createForm.date_souhaitee) {
-            notify("La date souhaitée est requise.");
+            notify("La date souhaitée est requise.", "error");
             return;
         }
         for (const field of requiredActeFields) {
             if (!String(createForm.details?.[field] || "").trim()) {
-                notify(`Le champ "${ACTE_DETAIL_LABELS[field] || field}" est requis.`);
+                notify(`Le champ "${ACTE_DETAIL_LABELS[field] || field}" est requis.`, "error");
                 return;
             }
         }
@@ -1770,11 +2000,12 @@ export default function Index({
                     ...prev,
                 ]);
             setCreateForm({ type_acte: "", membre_id: familyMembers[0]?.id || "", date_souhaitee: "", message: "", details: {} });
-            notify("Acte créé et validé.");
+            notify("Acte créé et validé.", "success");
             closeModal();
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1798,10 +2029,11 @@ export default function Index({
                     item.id === acte.id ? { ...item, statut } : item,
                 ),
             );
-            notify("Acte marqué comme effectué.");
+            notify("Acte marqué comme effectué.", "success");
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1809,9 +2041,10 @@ export default function Index({
     };
 
     /* ── ANNONCES HANDLERS ── */
-    const openAnnModal = (name, ann = null) => {
+    const openAnnModal = (name, ann = null, fromHistory = false) => {
         setActiveAnnonce(ann);
         setAnnCommentaire("");
+        setIsAnnHistoryDetail(fromHistory);
         setAnnModal(name);
         if (name === "reschedule" && ann) {
             const rawDate = ann.date_souhaitee || ann.date_annonce || "";
@@ -1841,6 +2074,7 @@ export default function Index({
         setActiveAnnonce(null);
         setAnnCommentaire("");
         setAnnonceStep(1);
+        setIsAnnHistoryDetail(false);
     };
 
     const getPasteurAnnonceAction = async (statut, id, commentaire = "") => {
@@ -1876,13 +2110,14 @@ export default function Index({
     const submitAnnDecision = async (statut) => {
         if (!activeAnnonce) return;
         if (statut === "REFUSEE_PAR_PASTEUR" && !annCommentaire.trim()) {
-            notify("Le motif du refus est obligatoire.");
+            notify("Le motif du refus est obligatoire.", "error");
             return;
         }
         if (statut === "VALIDEE") {
             if (activeAnnonce?.statut !== "TRANSMISE_AU_PASTEUR") {
                 notify(
                     "Cette annonce doit d'abord être transmise par le conducteur.",
+                    "error",
                 );
                 return;
             }
@@ -1908,7 +2143,7 @@ export default function Index({
                 );
                 setAnnoncesHistorique((prev) => [validatedAnnonce, ...prev]);
                 closeAnnModal();
-                notify("Demande de prière validée et publiée.");
+                notify("Demande de prière validée et publiée.", "success");
                 return;
             }
 
@@ -1927,7 +2162,7 @@ export default function Index({
                     ),
                 );
                 closeAnnModal();
-                notify("Demande de prière publiée avec succès.");
+                notify("Demande de prière publiée avec succès.", "success");
                 return;
             }
 
@@ -1943,7 +2178,7 @@ export default function Index({
                 );
                 setAnnoncesHistorique((prev) => [refusedAnnonce, ...prev]);
                 closeAnnModal();
-                notify("Demande de prière refusée.");
+                notify("Demande de prière refusée.", "success");
                 return;
             }
 
@@ -1952,6 +2187,7 @@ export default function Index({
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
@@ -1961,11 +2197,11 @@ export default function Index({
     const submitReschedule = async () => {
         if (!activeAnnonce) return;
         if (!rescheduleForm.date_annonce) {
-            notify("Veuillez choisir une date.");
+            notify("Veuillez choisir une date.", "error");
             return;
         }
         if (!rescheduleForm.motif.trim()) {
-            notify("Veuillez motiver ce changement de date/heure.");
+            notify("Veuillez motiver ce changement de date/heure.", "error");
             return;
         }
         try {
@@ -1996,11 +2232,13 @@ export default function Index({
             );
             closeAnnModal();
             notify(
-                "✅ Date/heure modifiées et la chaîne (chef de famille, conducteur, bureau des conducteurs) a été notifiée.",
+                "Date/heure modifiées et la chaîne (chef de famille, conducteur, bureau des conducteurs) a été notifiée.",
+                "success",
             );
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setReschedulingProcessing(false);
@@ -2010,22 +2248,22 @@ export default function Index({
     /* ── NOUVELLE ANNONCE (pasteur pour ses membres) ── */
     const submitAnnonce = async () => {
         if (!annonceForm.type_annonce || !annonceForm.message.trim()) {
-            notify("Veuillez remplir tous les champs obligatoires.");
+            notify("Veuillez remplir tous les champs obligatoires.", "error");
             return;
         }
         if (
             (annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") &&
             !annonceForm.motif
         ) {
-            notify("Veuillez sélectionner un motif.");
+            notify("Veuillez sélectionner un motif.", "error");
             return;
         }
         if (!annonceForm.membre_id) {
-            notify("Veuillez sélectionner un membre concerné.");
+            notify("Veuillez sélectionner un membre concerné.", "error");
             return;
         }
         if (!annonceForm.date_annonce) {
-            notify("La date de l'annonce est requise.");
+            notify("La date de l'annonce est requise.", "error");
             return;
         }
         try {
@@ -2036,7 +2274,7 @@ export default function Index({
             );
             const newA = res.data?.annonce || {
                 ...annonceForm,
-                id: Date.now(),
+                id: `temp_${Date.now()}_${++idCounter.current}`,
                 statut: "SOUMISE",
                 created_at: new Date().toISOString(),
             };
@@ -2047,9 +2285,11 @@ export default function Index({
             setSelectedFamily("all");
             setSelectedClasse("all");
             setSearchTerm("");
-            notify("✅ Demande de prière créée avec succès.");
+            notify("Demande de prière créée avec succès.", "success");
+            // Recharger les données pour synchroniser avec le serveur
+            router.reload({ only: ['actes', 'historique', 'annoncesParoissiales', 'demandesPriere', 'historiqueAnnonces', 'listesSacrements', 'historiqueSacrements'] });
         } catch (e) {
-            notify(e?.response?.data?.message || "Une erreur est survenue.");
+            notify(e?.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {
             setAnnonceProcessing(false);
         }
@@ -2059,12 +2299,13 @@ export default function Index({
         setSelectedAnnIds((prev) =>
             prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
         );
-    const selectAllAnn = () => setSelectedAnnIds(annonces.map((a) => a.id));
+    // Uniquement les annonces en attente affichées (filtres appliqués).
+    const selectAllAnn = () => setSelectedAnnIds(annFiltered.map((a) => a.id));
     const clearAnnSelection = () => setSelectedAnnIds([]);
 
-    const bulkApproveAnn = async () => {
+    const _bulkApproveAnn = async () => {
         if (!selectedAnnIds.length) {
-            notify("Sélectionnez au moins une demande de prière.");
+            notify("Sélectionnez au moins une demande de prière.", "error");
             return;
         }
         try {
@@ -2090,26 +2331,32 @@ export default function Index({
                 ...prev,
             ]);
             clearAnnSelection();
-            notify("Demandes de prière validées et publiées.");
+            notify("Demandes de prière validées et publiées.", "success");
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
         }
     };
 
-    const bulkRefuseAnn = async () => {
+    const _bulkRefuseAnn = () => {
         if (!selectedAnnIds.length) {
-            notify("Sélectionnez au moins une demande de prière.");
+            notify("Sélectionnez au moins une demande de prière.", "error");
             return;
         }
-        const motif = window.prompt("Motif du refus (obligatoire) :");
-        if (!motif || !motif.trim()) {
-            notify("Le motif du refus est obligatoire.");
-            return;
-        }
+        setRefusalModal({
+            title: "Motif du refus groupé (annonces)",
+            placeholder: "Indiquez le motif du refus pour toutes les annonces sélectionnées…",
+            onConfirm: (motif) => {
+                executeBulkRefuseAnn(motif);
+            },
+        });
+    };
+
+    const executeBulkRefuseAnn = async (motif) => {
         try {
             setProcessing(true);
             const selected = annonces.filter((a) =>
@@ -2133,25 +2380,42 @@ export default function Index({
                 ...prev,
             ]);
             clearAnnSelection();
-            notify("Refus groupé enregistré.");
+            notify("Refus groupé enregistré.", "success");
         } catch (error) {
             notify(
                 error?.response?.data?.message || "Une erreur est survenue.",
+                "error",
             );
         } finally {
             setProcessing(false);
         }
     };
 
-    const maxClass = Math.max(1, ...stats.classes.map((c) => c.count));
-    const sessionValides = historiqueList.filter(
-        (h) => h.statut === "VALIDEE",
+    const maxClass = Math.max(1, ...stats.traitesParClasse.map((c) => c.count), ...stats.enAttenteParClasse.map((c) => c.count));
+    // Une ligne par acte (dernier statut) : un acte validé puis célébré
+    // reste compté comme validé.
+    const sessionValides = historiqueList.filter((h) =>
+        isValidatedStatus(h.statut),
     ).length;
-    const sessionRefuses = historiqueList.filter(
-        (h) => h.statut === "REFUSEE_PAR_PASTEUR",
+    const sessionRefuses = historiqueList.filter((h) =>
+        isRejectedStatus(h.statut),
     ).length;
 
-    const tableStyles = {
+    // KPIs « En cours / Succès / Échec » : calculés par le serveur sur le statut
+    // ACTUEL de chaque acte (en attente ∪ déjà traités), dédupliqués par acte.
+    // Repli local si la prop est absente (ex. rendu partiel).
+    const kpis = kpisActes ?? (() => {
+        const hist = countActesParCategorie(historiqueList);
+        return {
+            en_cours: totalActes + hist.en_cours,
+            succes: hist.succes,
+            echec: hist.echec,
+            total: totalActes + hist.total,
+        };
+    })();
+    const kpiPct = (n) => (kpis.total ? Math.round((n / kpis.total) * 100) : 0);
+
+    const _tableStyles = {
         borderCollapse: "collapse",
         width: "100%",
         borderSpacing: 0,
@@ -2235,16 +2499,16 @@ export default function Index({
                                             {annStats.pending}
                                         </span>
                                         <span className="hero-stat-l">
-                                            Demandes de prière en attente
+                                            Annonces & Prières en attente
                                         </span>
                                     </div>
                                     <div className="hero-stat-sep" />
                                     <div className="hero-stat">
                                         <span className="hero-stat-n">
-                                            {sessionValides}
+                                            {kpis.succes}
                                         </span>
                                         <span className="hero-stat-l">
-                                            Validés aujourd'hui
+                                            Succès
                                         </span>
                                     </div>
                                 </div>
@@ -2297,7 +2561,7 @@ export default function Index({
                                             d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
                                         />
                                     </svg>
-                                    Nouvelle demande de prière
+                                    Nouvelle annonce / prière
                                 </button>
                                 <button
                                     className="btn-hero-acte"
@@ -2356,102 +2620,59 @@ export default function Index({
                         </div>
                     )}
 
-                    {/* KPI */}
+                    {/* KPI — En cours / Succès / Échec (dernier statut de chaque acte) */}
                     <div className="kpi-row">
                         <div className="kpi kpi-violet">
                             <div className="kpi-top">
                                 <div className="kpi-icon-wrap kpi-icon-violet">
-                                    <svg
-                                        width="20"
-                                        height="20"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                                        />
-                                    </svg>
+                                    <Clock size={20} strokeWidth={1.8} aria-hidden="true" />
                                 </div>
                                 <span className="kpi-badge kpi-badge-violet">
-                                    À valider
+                                    {stats.pending} à valider
                                 </span>
                             </div>
-                            <div className="kpi-number">{stats.pending}</div>
-                            <div className="kpi-label">Actes transmis</div>
+                            <div className="kpi-number">{kpis.en_cours}</div>
+                            <div className="kpi-label">En cours</div>
                             <div className="kpi-progress">
                                 <div
                                     className="kpi-progress-fill violet"
-                                    style={{
-                                        width: `${Math.min(100, stats.pending * 15)}%`,
-                                    }}
-                                />
-                            </div>
-                        </div>
-                        <div className="kpi kpi-gold">
-                            <div className="kpi-top">
-                                <div className="kpi-icon-wrap kpi-icon-gold">
-                                    <svg
-                                        width="20"
-                                        height="20"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                                        />
-                                    </svg>
-                                </div>
-                                <span className="kpi-badge kpi-badge-gold">
-                                    Total
-                                </span>
-                            </div>
-                            <div className="kpi-number">{stats.total}</div>
-                            <div className="kpi-label">Dossiers reçus</div>
-                            <div className="kpi-progress">
-                                <div
-                                    className="kpi-progress-fill gold"
-                                    style={{ width: "100%" }}
+                                    style={{ width: `${kpiPct(kpis.en_cours)}%` }}
                                 />
                             </div>
                         </div>
                         <div className="kpi kpi-green">
                             <div className="kpi-top">
                                 <div className="kpi-icon-wrap kpi-icon-green">
-                                    <svg
-                                        width="20"
-                                        height="20"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                                        />
-                                    </svg>
+                                    <CheckCircle2 size={20} strokeWidth={1.8} aria-hidden="true" />
                                 </div>
                                 <span className="kpi-badge kpi-badge-green">
-                                    Session
+                                    sur {kpis.total} dossiers
                                 </span>
                             </div>
-                            <div className="kpi-number">{sessionValides}</div>
-                            <div className="kpi-label">Validés</div>
+                            <div className="kpi-number">{kpis.succes}</div>
+                            <div className="kpi-label">Succès</div>
                             <div className="kpi-progress">
                                 <div
                                     className="kpi-progress-fill green"
-                                    style={{
-                                        width: `${stats.total ? Math.round((sessionValides / stats.total) * 100) : 0}%`,
-                                    }}
+                                    style={{ width: `${kpiPct(kpis.succes)}%` }}
+                                />
+                            </div>
+                        </div>
+                        <div className="kpi kpi-red">
+                            <div className="kpi-top">
+                                <div className="kpi-icon-wrap kpi-icon-red">
+                                    <XCircle size={20} strokeWidth={1.8} aria-hidden="true" />
+                                </div>
+                                <span className="kpi-badge kpi-badge-red">
+                                    sur {kpis.total} dossiers
+                                </span>
+                            </div>
+                            <div className="kpi-number">{kpis.echec}</div>
+                            <div className="kpi-label">Échec</div>
+                            <div className="kpi-progress">
+                                <div
+                                    className="kpi-progress-fill red"
+                                    style={{ width: `${kpiPct(kpis.echec)}%` }}
                                 />
                             </div>
                         </div>
@@ -2484,7 +2705,7 @@ export default function Index({
                                 </span>
                             </div>
                             <div className="kpi-number">{annStats.total}</div>
-                            <div className="kpi-label">Demandes de prière reçues</div>
+                            <div className="kpi-label">Annonces & Prières reçues</div>
                             <div className="kpi-progress">
                                 <div
                                     className="kpi-progress-fill ann"
@@ -2651,65 +2872,79 @@ export default function Index({
                                     🔍 Tous les contenus
                                 </option>
                                 <optgroup label="Types d'actes">
-                                    <option value="bapteme">💧 Baptême</option>
-                                    <option value="deces">🕯️ Décès</option>
-                                    <option value="mariage">💍 Mariage</option>
+                                    <option value="bapteme">Baptême</option>
+                                    <option value="bapteme_premiere_communion">
+                                        Baptême & Première Communion
+                                    </option>
+                                    <option value="confirmation">Confirmation</option>
+                                    <option value="deces">Décès</option>
+                                    <option value="mariage">Mariage</option>
                                     <option value="naissance">
-                                        👶 Naissance
+                                        Naissance
                                     </option>
                                     <option value="premiere_communion">
-                                        🍞 Première Communion
+                                        Première Communion
                                     </option>
+                                </optgroup>
+                                <optgroup label="Annonces">
+                                    <option value="annonce">Flash annonce</option>
+                                    <option value="annonce_liturgique">Annonce liturgique</option>
+                                    <option value="generale">Annonce générale</option>
+                                    <option value="felicitations">Félicitations</option>
                                 </optgroup>
                                 <optgroup label="Demandes de prière">
                                     <option value="grace">
-                                        🙌 Action de grâce
+                                        Action de grâce
                                     </option>
-                                    <option value="priere">🙏 Prière d'intercession</option>
+                                    <option value="priere">Prière d'intercession</option>
                                 </optgroup>
                                 <optgroup label="Mes contenus">
                                     <option value="mes_annonces">
-                                        🙏 Mes demandes de prière
+                                        Mes demandes de prière
                                     </option>
                                     <option value="mes_demandes">
-                                        📋 Mes demandes
+                                        Mes demandes
                                     </option>
                                 </optgroup>
                             </select>
                             <select
                                 className="quick-dropdown"
-                                value={selectedFamily}
-                                onChange={(e) =>
-                                    setSelectedFamily(e.target.value)
-                                }
-                                title="Filtrer par famille"
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                                title="Filtrer par statut"
+                                aria-label="Filtrer par statut"
                             >
-                                <option value="all">
-                                    👨‍👩‍👧‍👦 Toutes les familles
-                                </option>
-                                {availableFamilies.map((family) => (
-                                    <option key={family.id} value={family.id}>
-                                        👨‍👩‍👧‍👦 {family.nom}
-                                    </option>
-                                ))}
+                                <option value="all">Tous les statuts</option>
+                                <option value="TRANSMISE_AU_PASTEUR">En attente du pasteur</option>
+                                <option value="VALIDEE">Validée</option>
+                                <option value="CELEBRE">Célébré</option>
+                                <option value="TERMINE">Terminé</option>
+                                <option value="REFUSEE_PAR_PASTEUR">Refusée par le pasteur</option>
                             </select>
-                            <select
-                                className="quick-dropdown"
-                                value={selectedClasse}
-                                onChange={(e) =>
-                                    setSelectedClasse(e.target.value)
-                                }
-                                title="Filtrer par classe"
-                            >
-                                <option value="all">
-                                    🎓 Toutes les classes
-                                </option>
-                                {availableClasses.map((classe) => (
-                                    <option key={classe.id} value={classe.id}>
-                                        🎓 {classe.nom}
-                                    </option>
-                                ))}
-                            </select>
+                            {/* Listes potentiellement longues : Select2Single (recherche intégrée).
+                                Select2Single renvoie "" quand on efface → on revient à "all". */}
+                            <div className="quick-select2" title="Filtrer par famille">
+                                <Select2Single
+                                    name="filtre_famille"
+                                    value={selectedFamily === "all" ? "" : selectedFamily}
+                                    onChange={(e) => setSelectedFamily(e.target.value ? String(e.target.value) : "all")}
+                                    options={availableFamilies.map((family) => ({ value: String(family.id), label: family.nom }))}
+                                    placeholder="Toutes les familles"
+                                    noOptionsMessage="Aucune famille"
+                                    allowClearOption={false}
+                                />
+                            </div>
+                            <div className="quick-select2" title="Filtrer par classe">
+                                <Select2Single
+                                    name="filtre_classe"
+                                    value={selectedClasse === "all" ? "" : selectedClasse}
+                                    onChange={(e) => setSelectedClasse(e.target.value ? String(e.target.value) : "all")}
+                                    options={availableClasses.map((classe) => ({ value: String(classe.id), label: classe.nom }))}
+                                    placeholder="Toutes les classes"
+                                    noOptionsMessage="Aucune classe"
+                                    allowClearOption={false}
+                                />
+                            </div>
                             <input
                                 type="search"
                                 className="quick-search"
@@ -2718,7 +2953,7 @@ export default function Index({
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
-                            <button className="btn-see" type="button" onClick={() => { setQuickFilter('all'); setSelectedFamily('all'); setSelectedClasse('all'); setSearchTerm(''); setSelectedIds([]); setSelectedAnnIds([]); }}>Réinitialiser</button>
+                            <button className="btn-see" type="button" onClick={resetAllFilters}>Réinitialiser</button>
                         </div>
                     </div>
 
@@ -2814,20 +3049,22 @@ export default function Index({
                                                 </span>
                                             </div>
                                             <div className="acte-card-top">
-                                                <label className="acte-check" onClick={(e) => e.stopPropagation()}>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isActe ? selectedIds.includes(item.id) : selectedAnnIds.includes(item.id)}
-                                                        onChange={() => isActe ? toggleSelect(item.id) : toggleAnnSelect(item.id)}
-                                                    />
-                                                    <span />
-                                                </label>
+                                                {!isSacramentActe(item) && (
+                                                    <label className="acte-check" onClick={(e) => e.stopPropagation()}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isActe ? selectedIds.includes(item.id) : selectedAnnIds.includes(item.id)}
+                                                            onChange={() => isActe ? toggleSelect(item.id) : toggleAnnSelect(item.id)}
+                                                        />
+                                                        <span />
+                                                    </label>
+                                                )}
                                                 <div className={`acte-emoji-box${!isActe ? ` atype-${badge.color === '#d97706' ? 'amber' : badge.color === '#7c3aed' ? 'violet' : ''}` : ''}`}>
                                                     {item.membre?.profile_photo_url ? (
                                                         <img src={item.membre.profile_photo_url} alt={`${item.membre?.prenom} ${item.membre?.nom}`} className="member-photo" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
                                                     ) : (
                                                         <span className="photo-fallback">
-                                                            {isActe ? iconEmoji(item.type_acte) : badge.emoji}
+                                                            {isActe ? <ActeIcon type={item.type_acte} className="w-8 h-8" /> : (badge.icon ? <badge.icon className="w-8 h-8" /> : <ActeIcon type={badge.label.toLowerCase().replace(/\s+/g, '_')} className="w-8 h-8" />)}
                                                         </span>
                                                     )}
                                                 </div>
@@ -2893,10 +3130,14 @@ export default function Index({
                                                 </div>
                                             </div>
                                             <div className="acte-actions" onClick={(e) => e.stopPropagation()}>
-                                                <button className="btn-validate" onClick={() => isActe ? openModal('validate', item) : openAnnModal('validate', item)}>
-                                                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                                                    {isActe ? 'Valider l’acte' : 'Valider'}
-                                                </button>
+                                                {isActe && isSacramentActe(item) ? (
+                                                    <SacrementManageLink item={item} />
+                                                ) : (
+                                                    <button className="btn-validate" onClick={() => isActe ? openModal('validate', item) : openAnnModal('validate', item)}>
+                                                        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                                                        {isActe ? 'Valider l’acte' : 'Valider'}
+                                                    </button>
+                                                )}
                                                 <button className="btn-see" onClick={() => isActe ? openModal('detail', item) : openAnnModal('detail', item)}>
                                                     <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                                                     Voir détail
@@ -2927,10 +3168,12 @@ export default function Index({
                                                         Modifier date/heure
                                                     </button>
                                                 )}
-                                                <button className="btn-refuse-sm" onClick={() => isActe ? openModal('refuse', item) : openAnnModal('refuse', item)}>
-                                                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                                                    Refuser
-                                                </button>
+                                                {!isSacramentActe(item) && (
+                                                    <button className="btn-refuse-sm" onClick={() => isActe ? openModal('refuse', item) : openAnnModal('refuse', item)}>
+                                                        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                        Refuser
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
                                         );
@@ -2978,16 +3221,16 @@ export default function Index({
                                                         d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
                                                     />
                                                 </svg>
-                                                Actes par classe
+                                                Actes traités par classe
                                             </div>
                                         </div>
                                         <div className="stat-rows">
-                                            {stats.classes.length === 0 && (
+                                            {stats.traitesParClasse.length === 0 && (
                                                 <div className="empty-small">
                                                     Aucune donnée.
                                                 </div>
                                             )}
-                                            {stats.classes.map((c) => (
+                                            {stats.traitesParClasse.map((c) => (
                                                 <div
                                                     className="stat-item"
                                                     key={c.name}
@@ -3029,10 +3272,10 @@ export default function Index({
                                                         d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                                                     />
                                                 </svg>
-                                                En attente par classe
+                                                Actes en attente par classe (à traiter)
                                             </div>
                                         </div>
-                                        {stats.classes.length === 0 && (
+                                        {stats.enAttenteParClasse.length === 0 && (
                                             <div
                                                 className="empty-small"
                                                 style={{ padding: "16px 22px" }}
@@ -3040,7 +3283,7 @@ export default function Index({
                                                 Aucune classe en attente.
                                             </div>
                                         )}
-                                        {stats.classes.map((c) => (
+                                        {stats.enAttenteParClasse.map((c) => (
                                             <div
                                                 className="class-row"
                                                 key={`pending-${c.name}`}
@@ -3079,78 +3322,78 @@ export default function Index({
                                         </div>
                                         <div className="panel-sub">Toutes les approbations et refus effectués</div>
                                     </div>
-                                    {combinedHistorique.length > 0 && (
-                                        <>
-                                            <div className="panel-actions">
-                                                <button type="button" className="btn-mini" onClick={selectAllHistory} disabled={filteredHistorique.length === 0}>Tout sélectionner (actes)</button>
-                                                <button type="button" className="btn-mini" onClick={clearHistorySelection} disabled={selectedHistoryIds.length === 0}>Effacer</button>
-                                                <button type="button" className="btn-mini btn-mini-approve" onClick={bulkFinalizeHistory} disabled={selectedHistoryIds.length === 0 || processing}>Finaliser</button>
-                                                <button type="button" className="btn-mini" onClick={bulkDownloadHistory} disabled={selectedHistoryIds.length === 0}>Télécharger certifs</button>
-                                                {unsentBaptemeActes.length > 0 && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn-mini btn-mini-approve"
-                                                        onClick={openFicheBaptemeModal}
-                                                        style={{ background: '#3b82f6', color: '#fff', borderColor: '#3b82f6' }}
-                                                    >
-                                                        💧 Envoyer liste baptêmes ({unsentBaptemeActes.length})
-                                                    </button>
-                                                )}
-                                                {unsentCeremonyActes.length > 0 && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn-mini btn-mini-approve"
-                                                        onClick={openFicheModal}
-                                                        style={{ background: '#ec4899', color: '#fff', borderColor: '#ec4899' }}
-                                                    >
-                                                        💍 Envoyer liste mariages ({unsentCeremonyActes.length})
-                                                    </button>
-                                                )}
-                                                <span className="panel-badge">{combinedHistorique.length}</span>
-                                            </div>
-                                            <div className="hist-summary">
-                                                <span className="hs-pill green">{combinedHistorique.filter(h => !String(h.statut||'').startsWith('REFUSEE')).length} validé(e)s</span>
-                                                {combinedHistorique.filter(h => String(h.statut||'').startsWith('REFUSEE')).length > 0 && (
-                                                    <span className="hs-pill red">{combinedHistorique.filter(h => String(h.statut||'').startsWith('REFUSEE')).length} refusé(e)s</span>
-                                                )}
-                                            </div>
-                                        </>
-                                    )}
+                                    {/* Boutons d'action toujours visibles */}
+                                    <div className="panel-actions">
+                                        <button type="button" className="btn-mini" onClick={selectAllHistory} disabled={filteredHistorique.length === 0}>Tout sélectionner (actes)</button>
+                                        <button type="button" className="btn-mini" onClick={clearHistorySelection} disabled={selectedHistoryIds.length === 0}>Effacer</button>
+                                        <button type="button" className="btn-mini btn-mini-approve" onClick={bulkFinalizeHistory} disabled={selectedHistoryIds.length === 0 || processing}>Finaliser</button>
+                                        <button type="button" className="btn-mini" onClick={bulkDownloadHistory} disabled={selectedHistoryIds.length === 0}>Télécharger certifs</button>
+                                        {unsentBaptemeActes.length > 0 && (
+                                            <button
+                                                type="button"
+                                                className="btn-mini btn-mini-approve"
+                                                onClick={openFicheBaptemeModal}
+                                                style={{ background: '#3b82f6', color: '#fff', borderColor: '#3b82f6' }}
+                                            >
+                                                <Droplets className="w-4 h-4 inline mr-1" /> Envoyer liste baptêmes ({unsentBaptemeActes.length})
+                                            </button>
+                                        )}
+                                        {unsentCeremonyActes.length > 0 && (
+                                            <button
+                                                type="button"
+                                                className="btn-mini btn-mini-approve"
+                                                onClick={openFicheModal}
+                                                style={{ background: '#ec4899', color: '#fff', borderColor: '#ec4899' }}
+                                            >
+                                                <Heart className="w-4 h-4 inline mr-1" /> Envoyer liste mariages ({unsentCeremonyActes.length})
+                                            </button>
+                                        )}
+                                        <span className="panel-badge">{combinedHistorique.length}</span>
+                                    </div>
+                                    <div className="hist-summary">
+                                        <span className="hs-pill green">{combinedHistorique.filter(h => !String(h.statut||'').startsWith('REFUSEE')).length} validé(e)s</span>
+                                        {combinedHistorique.filter(h => String(h.statut||'').startsWith('REFUSEE')).length > 0 && (
+                                            <span className="hs-pill red">{combinedHistorique.filter(h => String(h.statut||'').startsWith('REFUSEE')).length} refusé(e)s</span>
+                                        )}
+                                    </div>
                                 </div>
-                                {combinedHistorique.length > 0 && (
-                                    <div className="ann-filters-bar">
-                                        {[{v:'tous',l:'Toutes'},{v:'en_cours',l:'En cours'},{v:'validees',l:'Validées'},{v:'refusees',l:'Refusées'}].map(f => (
-                                            <button key={f.v} className={`ann-filter-btn ${annFilter === f.v ? 'active' : ''}`} onClick={() => { setAnnFilter(f.v); setHistoryPage(1); }}>{f.l}</button>
-                                        ))}
-                                    </div>
-                                )}
-                                {combinedHistorique.length > 0 && (
-                                    <div style={{ position: 'relative', padding: '8px 24px 0' }}>
-                                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" style={{ position:'absolute', left:'34px', top:'50%', transform:'translateY(-30%)', color:'#9ca3af', pointerEvents:'none' }}>
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 111 11a6 6 0 0116 0z" />
-                                        </svg>
-                                        <input type="search" placeholder="Rechercher dans l'historique (nom, type, référence…)" value={historiqueSearchTerm} onChange={(e) => { setHistoriqueSearchTerm(e.target.value); setHistoryPage(1); }} style={{ width:'100%', padding:'7px 12px 7px 32px', border:'1px solid #e5e7eb', borderRadius:'7px', fontSize:'13px', outline:'none', background:'#f9fafb', color:'#374151', boxSizing:'border-box' }} />
-                                    </div>
-                                )}
-                                {combinedHistorique.length === 0 && (
+                                {/* Barre de filtres toujours visible */}
+                                <div className="ann-filters-bar">
+                                    {[{v:'tous',l:'Toutes'},{v:'en_cours',l:'En cours'},{v:'validees',l:'Validées'},{v:'refusees',l:'Refusées'}].map(f => (
+                                        <button key={f.v} className={`ann-filter-btn ${annFilter === f.v ? 'active' : ''}`} onClick={() => { setAnnFilter(f.v); setHistoryPage(1); }}>{f.l}</button>
+                                    ))}
+                                    <button type="button" className="btn-mini" onClick={resetAllFilters} style={{ marginLeft: 'auto' }}>Réinitialiser</button>
+                                </div>
+                                {/* Champ de recherche toujours visible */}
+                                <div style={{ position: 'relative', padding: '8px 24px 0' }}>
+                                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" style={{ position:'absolute', left:'34px', top:'50%', transform:'translateY(-30%)', color:'#9ca3af', pointerEvents:'none' }}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 111 11a6 6 0 0116 0z" />
+                                    </svg>
+                                    <input type="search" placeholder="Rechercher dans l'historique (nom, type, référence…)" value={historiqueSearchTerm} onChange={(e) => { setHistoriqueSearchTerm(e.target.value); setHistoryPage(1); }} style={{ width:'100%', padding:'7px 12px 7px 32px', border:'1px solid #e5e7eb', borderRadius:'7px', fontSize:'13px', outline:'none', background:'#f9fafb', color:'#374151', boxSizing:'border-box' }} />
+                                </div>
+                                {/* Message état vide avec bouton réinitialiser */}
+                                {pagedCombinedHist.length === 0 && (
                                     <div className="empty-state">
                                         <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1">
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
-                                        <span>Aucun élément traité pour le moment</span>
+                                        <span>{combinedHistorique.length === 0 ? 'Aucun élément traité pour le moment' : 'Aucun résultat pour ces filtres'}</span>
+                                        {combinedHistorique.length > 0 && (
+                                            <button type="button" className="btn-see" onClick={resetAllFilters} style={{ marginTop: 12 }}>Réinitialiser les filtres</button>
+                                        )}
                                     </div>
                                 )}
                                 {pagedCombinedHist.map((item) => {
                                     const isActe = item._histSource === 'acte';
                                     const typeKey = isActe ? item.type_acte : (item.type_annonce || item.type_acte);
-                                    const badge = TYPE_BADGE_CONFIG[typeKey] || { label: typeKey || '—', emoji: '📋', bg: '#f3f4f6', color: '#374151' };
+                                    const badge = TYPE_BADGE_CONFIG[typeKey] || { label: typeKey || '—', icon: FileText, bg: '#f3f4f6', color: '#374151' };
                                     const isRefuse = String(item.statut || '').startsWith('REFUSEE') || item.statut === 'ANNULEE';
                                     return (
                                         <div className="hist-item" key={`ch-${item._histSource}-${item.id}-${item.validated_at}`} style={{ flexWrap: 'wrap', gap: 10 }}>
                                             <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 9px', borderRadius:20, background: badge.bg, color: badge.color, fontSize:11, fontWeight:700, letterSpacing:'0.02em', flexShrink:0 }}>
-                                                {badge.emoji} {badge.label}
+                                                <badge.icon className="w-3 h-3" /> {badge.label}
                                             </span>
-                                            {isActe && (
+                                            {isActe && !isSacramentActe(item) && (
                                                 <label className="hist-check" onClick={e => e.stopPropagation()}>
                                                     <input type="checkbox" checked={selectedHistoryIds.includes(item.id)} onChange={() => toggleHistorySelect(item.id)} />
                                                     <span />
@@ -3160,9 +3403,9 @@ export default function Index({
                                                 {isActe ? (
                                                     item.membre?.profile_photo_url
                                                         ? <img src={item.membre.profile_photo_url} alt={`${item.membre?.prenom} ${item.membre?.nom}`} style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
-                                                        : iconEmoji(item.type_acte)
+                                                        : <ActeIcon type={item.type_acte} className="w-10 h-10" />
                                                 ) : (
-                                                    <span style={{ fontSize: 18 }}>{badge.emoji}</span>
+                                                    <span style={{ fontSize: 18 }}>{badge.icon ? <badge.icon className="w-6 h-6" /> : <ActeIcon type={badge.label.toLowerCase().replace(/\s+/g, '_')} className="w-6 h-6" />}</span>
                                                 )}
                                             </div>
                                             <div className="hist-info">
@@ -3208,6 +3451,40 @@ export default function Index({
                                                 )}
                                                 {isActe && item.type_acte === 'bapteme' && item.can_download_certificate && item.details?.fiche_bapteme_envoyee && (
                                                     <button className="btn-pdf" onClick={() => window.open(withBasePath("", `/pasteur/liturgie/${item.id}/certificat`), '_blank')}>Télécharger certificat</button>
+                                                )}
+                                                {/* Bouton Voir détail — actes non-sacraments */}
+                                                {isActe && !isSacramentActe(item) && (
+                                                    <button
+                                                        className="btn-pdf"
+                                                        onClick={(e) => { e.stopPropagation(); openModal("detail", item, true); }}
+                                                        style={{ marginTop: 4 }}
+                                                    >
+                                                        <Eye className="w-4 h-4 inline mr-1" /> Détails
+                                                    </button>
+                                                )}
+                                                {/* Bouton Fiche — actes non-sacraments */}
+                                                {isActe && !isSacramentActe(item) && (
+                                                    <button
+                                                        className="btn-pdf"
+                                                        onClick={(e) => { e.stopPropagation(); window.open(withBasePath("", `/pasteur/liturgie/${item.id}/fiche?preview=1`), '_blank'); }}
+                                                        style={{ marginTop: 4 }}
+                                                    >
+                                                        <FileText className="w-4 h-4 inline mr-1" /> Fiche
+                                                    </button>
+                                                )}
+                                                {/* Bouton Voir détail — annonces */}
+                                                {!isActe && (
+                                                    <button
+                                                        className="btn-pdf"
+                                                        onClick={(e) => { e.stopPropagation(); openAnnModal("detail", item, true); }}
+                                                        style={{ marginTop: 4 }}
+                                                    >
+                                                        <Eye className="w-4 h-4 inline mr-1" /> Détails
+                                                    </button>
+                                                )}
+                                                {/* Lien Gérer dans Sacrements pour les dossiers sacrements */}
+                                                {isActe && isSacramentActe(item) && (
+                                                    <SacrementManageLink item={item} />
                                                 )}
                                             </div>
                                         </div>
@@ -3903,7 +4180,7 @@ export default function Index({
                                                                 label="Tél. conducteur"
                                                                 value={
                                                                     <a href={`tel:${conducteurActeur.telephone}`} style={{ color:'#2563eb', fontWeight:600, textDecoration:'none' }}>
-                                                                        📞 {conducteurActeur.telephone}
+                                                                        <Phone className="w-4 h-4 inline mr-1" /> {conducteurActeur.telephone}
                                                                     </a>
                                                                 }
                                                             />
@@ -3913,7 +4190,7 @@ export default function Index({
                                                                 label="Email conducteur"
                                                                 value={
                                                                     <a href={`mailto:${conducteurActeur.email}`} style={{ color:'#2563eb', fontWeight:600, textDecoration:'none' }}>
-                                                                        ✉️ {conducteurActeur.email}
+                                                                        <Mail className="w-4 h-4 inline mr-1" /> {conducteurActeur.email}
                                                                     </a>
                                                                 }
                                                             />
@@ -4054,46 +4331,55 @@ export default function Index({
                             >
                                 Fermer
                             </button>
-                            <button
-                                className="btn-modal btn-refuse-modal"
-                                onClick={() => setModal("refuse")}
-                            >
-                                <svg
-                                    width="12"
-                                    height="12"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                                Refuser
-                            </button>
-                            <button
-                                className="btn-modal btn-gold"
-                                onClick={() => setModal("validate")}
-                            >
-                                <svg
-                                    width="12"
-                                    height="12"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M5 13l4 4L19 7"
-                                    />
-                                </svg>
-                                Valider
-                            </button>
+                            {/* Sacrements : la décision se prend dans l'espace Sacrements */}
+                            {activeActe?.statut === 'TRANSMISE_AU_PASTEUR' && isSacramentActe(activeActe) && (
+                                <SacrementManageLink item={activeActe} />
+                            )}
+                            {/* Masquer Valider/Refuser si le statut n'est pas TRANSMISE_AU_PASTEUR ou si on est dans l'historique */}
+                            {activeActe?.statut === 'TRANSMISE_AU_PASTEUR' && !isSacramentActe(activeActe) && !isHistoryDetail && (
+                                <>
+                                    <button
+                                        className="btn-modal btn-refuse-modal"
+                                        onClick={() => setModal("refuse")}
+                                    >
+                                        <svg
+                                            width="12"
+                                            height="12"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                            stroke="currentColor"
+                                            strokeWidth="2.5"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                d="M6 18L18 6M6 6l12 12"
+                                            />
+                                        </svg>
+                                        Refuser
+                                    </button>
+                                    <button
+                                        className="btn-modal btn-gold"
+                                        onClick={() => setModal("validate")}
+                                    >
+                                        <svg
+                                            width="12"
+                                            height="12"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                            stroke="currentColor"
+                                            strokeWidth="2.5"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                d="M5 13l4 4L19 7"
+                                            />
+                                        </svg>
+                                        Valider
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -4324,7 +4610,8 @@ export default function Index({
                                     <Field label="Date souhaitée" required>
                                         <input
                                             type="date"
-                                            max={new Date().toISOString().split('T')[0]}
+                                            min={["mariage", "confirmation"].includes(createForm.type_acte) ? new Date().toISOString().split('T')[0] : undefined}
+                                            max={["naissance", "deces"].includes(createForm.type_acte) ? new Date().toISOString().split('T')[0] : undefined}
                                             className="modal-input"
                                             value={createForm.date_souhaitee}
                                             onChange={(e) =>
@@ -4460,7 +4747,7 @@ export default function Index({
                                     />
                                 ) : (
                                     <span className="modal-acte-emoji">
-                                        {iconEmoji(activeActe.type_acte)}
+                                        <ActeIcon type={activeActe.type_acte} className="w-8 h-8" />
                                     </span>
                                 )}
                                 <div>
@@ -4633,7 +4920,7 @@ export default function Index({
                                     />
                                 ) : (
                                     <span className="modal-acte-emoji">
-                                        {iconEmoji(activeActe.type_acte)}
+                                        <ActeIcon type={activeActe.type_acte} className="w-8 h-8" />
                                     </span>
                                 )}
                                 <div>
@@ -5253,7 +5540,7 @@ export default function Index({
                                             className="modal-acte-emoji"
                                             style={{ fontSize: 26 }}
                                         >
-                                            {t?.emoji || "📢"}
+                                            {t?.icon ? <t.icon className="w-6 h-6" /> : <Megaphone className="w-6 h-6" />}
                                         </span>
                                         <div>
                                             <div className="modal-acte-name">
@@ -5332,7 +5619,7 @@ export default function Index({
                                             href={`tel:${activeAnnonce.conducteur.telephone}`}
                                             style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
                                         >
-                                            📞 {activeAnnonce.conducteur.telephone}
+                                            <Phone className="w-4 h-4 inline mr-1" /> {activeAnnonce.conducteur.telephone}
                                         </a>
                                     }
                                 />
@@ -5345,7 +5632,7 @@ export default function Index({
                                             href={`mailto:${activeAnnonce.conducteur.email}`}
                                             style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
                                         >
-                                            ✉️ {activeAnnonce.conducteur.email}
+                                            <Mail className="w-4 h-4 inline mr-1" /> {activeAnnonce.conducteur.email}
                                         </a>
                                     }
                                 />
@@ -5378,7 +5665,7 @@ export default function Index({
                                             href={`tel:${activeAnnonce.bureauConducteur.telephone}`}
                                             style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
                                         >
-                                            📞 {activeAnnonce.bureauConducteur.telephone}
+                                            <Phone className="w-4 h-4 inline mr-1" /> {activeAnnonce.bureauConducteur.telephone}
                                         </a>
                                     }
                                 />
@@ -5452,10 +5739,12 @@ export default function Index({
                             >
                                 Fermer
                             </button>
-                            <button
-                                className="btn-modal btn-refuse-modal"
-                                onClick={() => setAnnModal("refuse")}
-                            >
+                            {!isAnnHistoryDetail && (
+                                <>
+                                    <button
+                                        className="btn-modal btn-refuse-modal"
+                                        onClick={() => setAnnModal("refuse")}
+                                    >
                                 <svg
                                     width="12"
                                     height="12"
@@ -5492,6 +5781,8 @@ export default function Index({
                                 </svg>
                                 Valider
                             </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -5510,11 +5801,19 @@ export default function Index({
                             <div>
                                 <div className="modal-title">
                                     {annonceStep === 1 &&
-                                        "✦ Nouvelle demande de prière pastorale"}
-                                    {annonceStep === 2 &&
-                                        `${selectedType?.emoji || "🙏"} ${selectedType?.label || "Demande de prière"}`}
+                                        "Nouvelle demande de prière pastorale"}
+                                    {annonceStep === 2 && (
+                                        <>
+                                            {selectedType?.icon ? (
+                                                <selectedType.icon className="w-5 h-5 inline mr-1" />
+                                            ) : (
+                                                <Heart className="w-5 h-5 inline mr-1" />
+                                            )}
+                                            {selectedType?.label || "Demande de prière"}
+                                        </>
+                                    )}
                                     {annonceStep === 3 &&
-                                        "✓ Confirmation avant soumission"}
+                                        "Confirmation avant soumission"}
                                 </div>
                                 <div className="modal-sub">
                                     Étape {annonceStep} / 3 · En tant que
@@ -5527,20 +5826,7 @@ export default function Index({
                                 className="modal-close"
                                 onClick={closeAnnModal}
                             >
-                                <svg
-                                    width="14"
-                                    height="14"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
+                                <X className="w-5 h-5" />
                             </button>
                         </div>
 
@@ -5553,7 +5839,7 @@ export default function Index({
                                         className={`asb-step ${annonceStep > i + 1 ? "done" : annonceStep === i + 1 ? "active" : ""}`}
                                     >
                                         <div className="asb-dot">
-                                            {annonceStep > i + 1 ? "✓" : i + 1}
+                                            {annonceStep > i + 1 ? <Check className="w-4 h-4" /> : i + 1}
                                         </div>
                                         <span>{s}</span>
                                     </div>
@@ -5898,7 +6184,7 @@ export default function Index({
                                             (annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") &&
                                             !annonceForm.motif
                                         ) {
-                                            notify("Veuillez sélectionner un motif.");
+                                            notify("Veuillez sélectionner un motif.", "error");
                                             return;
                                         }
                                         if (
@@ -5907,6 +6193,7 @@ export default function Index({
                                         ) {
                                             notify(
                                                 "Veuillez sélectionner un membre.",
+                                                "error",
                                             );
                                             return;
                                         }
@@ -5916,6 +6203,7 @@ export default function Index({
                                         ) {
                                             notify(
                                                 "Le message est obligatoire.",
+                                                "error",
                                             );
                                             return;
                                         }
@@ -5925,6 +6213,7 @@ export default function Index({
                                         ) {
                                             notify(
                                                 "La date de l'annonce est requise.",
+                                                "error",
                                             );
                                             return;
                                         }
@@ -6028,7 +6317,7 @@ export default function Index({
                                             className="modal-acte-emoji"
                                             style={{ fontSize: 26 }}
                                         >
-                                            {t?.emoji || "📢"}
+                                            {t?.icon ? <t.icon className="w-6 h-6" /> : <Megaphone className="w-6 h-6" />}
                                         </span>
                                         <div>
                                             <div className="modal-acte-name">
@@ -6140,7 +6429,7 @@ export default function Index({
                         </div>
                         <div className="modal-body">
                             <div className="modal-acte-recap">
-                                <span className="modal-acte-emoji" style={{ fontSize: 26 }}>🗓️</span>
+                                <span className="modal-acte-emoji" style={{ fontSize: 26 }}><Calendar className="w-6 h-6" /></span>
                                 <div>
                                     <div className="modal-acte-name">
                                         {activeAnnonce.membre
@@ -6161,7 +6450,7 @@ export default function Index({
                                 <label className="modal-label">Date du culte</label>
                                 <input
                                     type="date"
-                                    max={new Date().toISOString().split('T')[0]}
+                                    min={new Date().toISOString().split('T')[0]}
                                     className="modal-textarea"
                                     style={{ minHeight: "auto" }}
                                     value={rescheduleForm.date_annonce}
@@ -6360,7 +6649,7 @@ export default function Index({
                                             className="modal-acte-emoji"
                                             style={{ fontSize: 26 }}
                                         >
-                                            {t?.emoji || "📢"}
+                                            {t?.icon ? <t.icon className="w-6 h-6" /> : <Megaphone className="w-6 h-6" />}
                                         </span>
                                         <div>
                                             <div className="modal-acte-name">
@@ -6450,12 +6739,50 @@ export default function Index({
                 </div>
             )}
 
-            {toast && <div className="toast" role="status">{toast}<button type="button" aria-label="Fermer le message" onClick={() => setToast("")} style={{ marginLeft: 16 }}>×</button></div>}
+            {/* Racine de la page (hors de tout conteneur overflow) : position fixed fiable. */}
+            <ToastContainer toasts={toasts} removeToast={removeToast} />
+            {refusalModal && (
+                <RefusalModal
+                    isOpen
+                    onClose={() => setRefusalModal(null)}
+                    onConfirm={refusalModal.onConfirm}
+                    title={refusalModal.title}
+                    placeholder={refusalModal.placeholder}
+                    processing={processing}
+                />
+            )}
         </div>
     );
 }
 
 /* ── HELPERS ── */
+
+/* Bouton « Gérer dans Sacrements » : ouvre le module Sacrements dans un nouvel
+   onglet, pré-filtré sur la campagne du dossier quand elle est connue.
+   Lien <a> natif (et non <Link> Inertia) car on veut un vrai nouvel onglet. */
+function SacrementManageLink({ item }) {
+    const query = item?.campagne_id
+        ? `?${new URLSearchParams({ campagne_id: String(item.campagne_id) })}`
+        : "";
+    return (
+        <a
+            href={withBasePath("", `/sacrements${query}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-sacrement-manage"
+            title="Ouvrir le dossier dans le module Sacrements (nouvel onglet)"
+            onClick={(e) => e.stopPropagation()}
+        >
+            <span className="btn-sacrement-manage__icon" aria-hidden="true">
+                <BookOpen className="w-4 h-4" />
+            </span>
+            <span>Gérer dans Sacrements</span>
+            <ExternalLink className="w-3.5 h-3.5 btn-sacrement-manage__ext" aria-hidden="true" />
+            <span className="sr-only"> (s'ouvre dans un nouvel onglet)</span>
+        </a>
+    );
+}
+
 function DetailRow({ label, value, mono }) {
     return (
         <div className="modal-info-row">
@@ -6514,17 +6841,6 @@ function ceremonyStatusLabel(status) {
     if (status === "CEREMONIE_VALIDE_PAR_PASTEUR") return "DATE VALIDÉE";
     if (status === "CEREMONIE_REFUSEE_PAR_PASTEUR") return "DATE REFUSÉE";
     return historyStatusLabel(status);
-}
-function iconEmoji(type) {
-    const m = {
-        bapteme: "🕊️",
-        premiere_communion: "🍞",
-        confirmation: "✝️",
-        mariage: "💍",
-        naissance: "👶",
-        deces: "🕯️",
-    };
-    return m[type] || "📜";
 }
 function prettyKey(key) {
     return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -6685,7 +7001,7 @@ h1.hero-title{
 .kpi-number{font-size:40px;font-weight:700;line-height:1;color:var(--text);margin-bottom:4px}.kpi-label{font-size:12px;color:var(--text2);font-weight:500;margin-bottom:14px}
 .kpi-progress{height:3px;background:rgba(255,255,255,0.08);border-radius:10px;overflow:hidden}
 .kpi-progress-fill{height:100%;border-radius:10px;transition:width .7s ease}
-.kpi-progress-fill.violet{background:var(--violet)}.kpi-progress-fill.gold{background:var(--gold)}.kpi-progress-fill.green{background:var(--green)}.kpi-progress-fill.ann{background:var(--ann)}
+.kpi-progress-fill.violet{background:var(--violet)}.kpi-progress-fill.gold{background:var(--gold)}.kpi-progress-fill.green{background:var(--green)}.kpi-progress-fill.ann{background:var(--ann)}.kpi-progress-fill.red{background:var(--red)}.kpi-icon-red{background:var(--red-dim);color:var(--red)}.kpi-badge-red{background:var(--red-dim);color:var(--red);border:1px solid var(--red-border)}
 
 /* PASTORAL BOX */
 .pastoral-box{display:flex;align-items:center;gap:20px;background:var(--surface2);border:1px solid var(--border2);border-radius:14px;padding:20px 26px;margin-bottom:24px;backdrop-filter:blur(12px)}
@@ -6932,7 +7248,8 @@ h1.hero-title{
 
 @media(max-width:1100px){.kpi-row{grid-template-columns:repeat(2,1fr)}.layout-grid{grid-template-columns:1fr}.hero-header-inner{flex-wrap:wrap;justify-content:center}.hero-header-center{order:1;width:100%}.hero-header-actions{order:2;flex-direction:row}}
 @media(max-width:700px){.content{padding:14px}.kpi-row{grid-template-columns:1fr 1fr}.acte-actions{flex-direction:column}.pastoral-box{flex-wrap:wrap}.pastoral-stats{width:100%;justify-content:center}.tab-toolbar{align-items:stretch}.main-tabs{width:100%}.quick-tools{width:100%;justify-content:flex-start}.quick-dropdown{width:100%;min-width:0}.quick-search{width:100%;min-width:0}.ann-type-grid{grid-template-columns:1fr}.hero-stats-row{flex-wrap:wrap}.h1.hero-title{font-size:20px}.date-shell-head{flex-direction:column;align-items:flex-start}.date-shell-tools{width:100%;justify-content:flex-start}.date-shell-count{min-width:0}.date-card{min-height:auto;padding:18px}.date-history-head{flex-direction:column;align-items:flex-start}.date-history-tools{width:100%;justify-content:flex-start}.date-history-search{min-width:0;width:100%}.date-history-count{min-width:0}}
-@media(max-width:480px){.kpi-row{grid-template-columns:1fr}.hero-header-actions{flex-direction:column;width:100%}.btn-hero-annonce,.btn-hero-acte{width:100%;justify-content:center}}
+@media(max-width:768px){.hero-header-inner{padding:16px!important}.hero-title{font-size:20px!important}.hero-subtitle{font-size:12px!important}.hero-stats-row{flex-wrap:wrap;gap:12px}.hero-stat{min-width:80px}.hero-stat-l{font-size:11px}.hero-header-actions{gap:8px}.hero-header-actions a,.hero-header-actions button{font-size:12px!important;padding:8px 12px!important}}
+@media(max-width:480px){.kpi-row{grid-template-columns:1fr}.hero-header-actions{flex-direction:column;width:100%}.btn-hero-annonce,.btn-hero-acte{width:100%;justify-content:center}.hero-title{font-size:18px!important}.hero-subtitle{display:none}.hero-stats-row{justify-content:center}.hero-stat-n{font-size:22px}.hero-header-inner{padding:12px!important}}
 
 /* ════════════════ FORMATIONS HISTORIQUE TABLE ════════════════ */
 table{border-collapse:collapse;width:100%;margin:16px 0;background:rgba(255,255,255,0.94);border-radius:8px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.08)}
@@ -7041,4 +7358,32 @@ table tbody input[type="checkbox"]{cursor:pointer}
 .pastor-followup-modal.is-grouped{max-width:960px}
 
 .pastor-candidate-sacrament{width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid #93c5fd;border-radius:8px;background:#fff;color:#1e3a8a;font-size:12px}
+
+/* ════════════════ BOUTON « GÉRER DANS SACREMENTS » ════════════════ */
+.btn-sacrement-manage{display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:6px 14px 6px 6px;border-radius:12px;background:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);color:#fff!important;font-size:13px;font-weight:700;line-height:1.2;text-decoration:none!important;white-space:nowrap;box-shadow:0 6px 16px rgba(79,70,229,.28);transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
+.btn-sacrement-manage:hover{transform:translateY(-1px);box-shadow:0 10px 22px rgba(79,70,229,.36);filter:brightness(1.06)}
+.btn-sacrement-manage:focus-visible{outline:3px solid #c7d2fe;outline-offset:2px}
+.btn-sacrement-manage__icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28)}
+.btn-sacrement-manage__ext{flex-shrink:0;opacity:.8;transition:transform .18s ease,opacity .18s ease}
+.btn-sacrement-manage:hover .btn-sacrement-manage__ext{opacity:1;transform:translate(2px,-2px)}
+@media(prefers-reduced-motion:reduce){.btn-sacrement-manage,.btn-sacrement-manage__ext{transition:none}.btn-sacrement-manage:hover{transform:none}}
+
+/* ════════════════ FILTRES Select2Single DANS LA BARRE ════════════════ */
+.pastor-page .quick-select2{flex:0 1 230px;min-width:200px}
+
+/* ════════════════ MOBILE / TABLETTE : LIGNES EMPILÉES ════════════════ */
+@media(max-width:768px){
+  .pastor-page .quick-select2{flex:1 1 100%;min-width:0}
+  .pastor-page .acte-card{display:flex;flex-direction:column;padding:16px}
+  .pastor-page .acte-card-top{flex-wrap:wrap}
+  .pastor-page .acte-card-top .acte-info{flex:1 1 180px;min-width:0}
+  .pastor-page .acte-actions{flex-direction:column;align-items:stretch;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid #e2e8f0}
+  .pastor-page .acte-actions>*{width:100%;justify-content:center}
+  .pastor-page .hist-item{display:grid!important;grid-template-columns:1fr;align-items:stretch;gap:10px;padding:14px 16px}
+  .pastor-page .hist-item>*{min-width:0}
+  .pastor-page .hist-item>span,.pastor-page .hist-item>.hist-check,.pastor-page .hist-item>.hist-icon-box{justify-self:start}
+  .pastor-page .hist-right{align-items:stretch;padding-top:10px;border-top:1px solid #e2e8f0}
+  .pastor-page .hist-right>button,.pastor-page .hist-right>a,.pastor-page .hist-right>div{width:100%;justify-content:center}
+  .btn-sacrement-manage{width:100%;justify-content:center}
+}
 `

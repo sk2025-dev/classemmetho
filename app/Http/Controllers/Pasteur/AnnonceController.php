@@ -71,7 +71,10 @@ class AnnonceController extends Controller
                 \App\Models\ActeLiturgique::TYPE_GRACE,
                 \App\Models\ActeLiturgique::TYPE_GENERALE,
                 \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
+                \App\Models\ActeLiturgique::TYPE_ANNOUNCE,
+                \App\Models\ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
             ])],
+            'cible'             => ['nullable', 'in:all,conducteur,responsable_famille,pasteur'],
             'motif'              => 'nullable|string|max:100',
             'temoignage_public'  => 'nullable|boolean',
             'membre_id'        => 'nullable|exists:users,id',
@@ -89,7 +92,10 @@ class AnnonceController extends Controller
             $membre = User::findOrFail($validated['membre_id']);
         }
 
-        $type    = $validated['type_annonce'] ?? 'generale';
+        $typeInput = $validated['type_annonce'] ?? 'generale';
+        // Mapper flash_annonce vers 'annonce' pour compatibilité avec l'Admin
+        $type = $typeInput === 'flash_annonce' ? 'annonce' : $typeInput;
+
         $titre   = $validated['details']['titre'] ?? $validated['message'] ?? '';
         $contenu = $validated['details']['contenu'] ?? $validated['message'] ?? '';
         $details = [
@@ -101,13 +107,18 @@ class AnnonceController extends Controller
         $datePublication = $validated['date_publication'] ?? now();
         $reference = 'ANN-' . strtoupper(uniqid());
 
+        // Les flash annonces (paroissiales) sont publiées directement par le pasteur.
+        // Les demandes de prière passent en TRANSMISE_AU_PASTEUR pour traitement.
+        $paroissialTypes = [\App\Models\ActeLiturgique::TYPE_ANNOUNCE, \App\Models\ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE];
+        $isParoissiale = in_array($type, $paroissialTypes, true);
+
         $acte = ActeLiturgique::create([
             'reference' => $reference,
             'type_acte' => $type,
-            'statut' => ActeLiturgique::STATUT_VALIDEE,
+            'statut' => $isParoissiale ? ActeLiturgique::STATUT_PUBLIEE : ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
             'details' => $details,
             'date_souhaitee' => $validated['date_annonce'] ?? now(),
-            'date_publication' => $datePublication,
+            'date_publication' => $isParoissiale ? now() : $datePublication,
             'date_expiration' => $validated['date_expiration'] ?? null,
             'membre_id' => $validated['membre_id'] ?? null,
             'classe_id' => $membre?->classe_id ?? null,
@@ -115,8 +126,22 @@ class AnnonceController extends Controller
             'created_by' => $user->id,
             'conducteur_id' => $user->id,
             'pasteur_id' => $user->id,
+            'publiee_par' => $isParoissiale ? $user->id : null,
             'est_annonce' => true,
+            'target_role' => $validated['cible'] ?? 'all',
         ]);
+
+        // Pour les flash annonces publiées directement, créer une entrée d'historique
+        // pour qu'elles apparaissent dans l'historique pastoral
+        if ($isParoissiale) {
+            ActeLiturgiqueHistorique::create([
+                'acte_id' => $acte->id,
+                'statut_precedent' => ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+                'statut_nouveau' => ActeLiturgique::STATUT_PUBLIEE,
+                'acteur_id' => $user->id,
+                'commentaire' => 'Publiée directement par le pasteur.',
+            ]);
+        }
 
         return response()->json([
             'success' => true,

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { candidateSacrements, groupProblem } from './sacrementFollowUp';
 import { withBasePath } from '../../../Utils/urlHelper';
@@ -6,6 +6,10 @@ import { withBasePath } from '../../../Utils/urlHelper';
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
 const titles = { planifier: 'Préparation et cérémonie', celebrer: 'Confirmer le sacrement reçu', reporter: 'Absence ou report', rectifier: 'Rectifier le certificat' };
 const messages = { planifier: 'Préparation et cérémonie enregistrées.', celebrer: 'Sacrement confirmé. La fiche du membre et son certificat sont actualisés.', reporter: 'Report enregistré avec son motif.', rectifier: 'Certificat rectifié. La version précédente reste disponible.' };
+
+// Regex Unicode strictes pour la validation des noms et lieux
+const STRICT_NAME_REGEX = /^[\p{L}\p{M}'-]+(?:\s[\p{L}\p{M}'-]+)*$/u;
+const STRICT_LIEU_REGEX = /^[\p{L}\p{M}0-9\s'.,\-()°/]+$/u;
 
 export default function SacrementFollowUpModal({ rows, action, sacrement, onClose, onSuccess }) {
     const row = rows[0];
@@ -63,9 +67,29 @@ export default function SacrementFollowUpModal({ rows, action, sacrement, onClos
             event.preventDefault(); items[0]?.focus();
         }
     };
+    const validateUnicodeFields = () => {
+        // Validation du nom du célébrant
+        if (form.celebrant && !STRICT_NAME_REGEX.test(form.celebrant)) {
+            return "Le nom du célébrant contient des caractères non autorisés. Seules les lettres, espaces, tirets et apostrophes sont acceptés.";
+        }
+        // Validation du lieu
+        if (form.lieu && !STRICT_LIEU_REGEX.test(form.lieu)) {
+            return "Le lieu contient des caractères non autorisés. Seules les lettres, chiffres, espaces, ponctuation basique (.,-'()°/) sont acceptés.";
+        }
+        return null;
+    };
+
     const submit = event => {
         event.preventDefault();
         if (busy) return;
+
+        // Validation Unicode avant soumission
+        const unicodeError = validateUnicodeFields();
+        if (unicodeError) {
+            setError(unicodeError);
+            return;
+        }
+
         const problem = groupProblem(rows, action);
         setError(problem);
         if (problem) return;

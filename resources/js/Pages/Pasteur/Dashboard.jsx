@@ -1,5 +1,4 @@
-import React from "react";
-import { Link, router } from "@inertiajs/react";
+import { Link } from "@inertiajs/react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
 
@@ -116,7 +115,7 @@ const NotificationBadge = ({ count }) => (
 );
 
 export default function Dashboard({
-    role,
+    _role,
     pendingInscriptions = 0,
     pendingLiturgieCount = 0,
     pendingSacrementsCount = 0,
@@ -226,11 +225,6 @@ export default function Dashboard({
             : []),
     ];
 
-    const handleLogout = (e) => {
-        e.preventDefault();
-        router.post(withBasePath("", "/logout"));
-    };
-
     // Utilise uniquement le layout MainLayout qui fournit déjà le header
     return (
         <div
@@ -302,9 +296,6 @@ export default function Dashboard({
                                         <span className="absolute top-4 right-4 inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold shadow animate-pulse">
                                             {(pendingLiturgieCount + pendingSacrementsCount) > 99 ? "99+" : (pendingLiturgieCount + pendingSacrementsCount)}
                                         </span>
-                                    )}
-                                {item.icon === "liturgique" && pendingSacrementsCount > 0 && (
-                                        <NotificationBadge count={pendingSacrementsCount} />
                                     )}
                                 {item.icon === "sondage" &&
                                     surveyBadgeCount > 0 && (

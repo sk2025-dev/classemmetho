@@ -845,7 +845,7 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
                                             excludedFunctionIds={forbiddenFonctionIds}
                                             excludedFunctions={[
                                                 "Marqueur de présence",
-                                                "Président des conducteurs",
+                                                "Bureau des conducteurs",
                                             ]}
                                         />
                                         {(fieldErrors.fonction_id ||

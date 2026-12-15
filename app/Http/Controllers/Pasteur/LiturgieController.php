@@ -10,6 +10,7 @@ use App\Models\ActeLiturgique;
 use App\Models\ActeLiturgiqueHistorique;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
+use App\Services\CampagneSacrementService;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Illuminate\Support\Facades\Auth;
@@ -22,22 +23,18 @@ use Inertia\Inertia;
 
 class LiturgieController extends Controller
 {
+    /** Statuts pour lesquels la fiche finale de baptême peut être envoyée. */
+    private const FICHE_BAPTEME_STATUTS_ELIGIBLES = ['TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'];
+
     public function __construct(private ActeLiturgiqueService $service) {}
 
     public function index(Request $request)
     {
         $user = Auth::user();
 
-        $actes = ActeLiturgique::with([
-            'membre.family',
-            'classe',
-            'family',
-            'conducteur',
-            'bureauConducteur',
-            'historiques.acteur',
-        ])
+        // Actes en attente de décision pastorale (base partagée liste + KPIs).
+        $pendingQuery = ActeLiturgique::query()
             ->where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR)
-            ->whereNotIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
             ->where(function ($q) {
                 $q->where('est_annonce', false)
                     ->orWhereNull('est_annonce');
@@ -46,9 +43,18 @@ class LiturgieController extends Controller
             ->where(function ($q) {
                 $q->whereNull('details->ceremonie_statut')
                     ->orWhere('details->ceremonie_statut', '<>', 'CEREMONIE_TRANSMISE_AU_PASTEUR');
-            })
+            });
+
+        $actes = (clone $pendingQuery)->with([
+            'membre.family',
+            'classe',
+            'family',
+            'conducteur',
+            'bureauConducteur',
+            'historiques.acteur',
+        ])
             ->latest()
-            ->paginate(10, ['*'], 'actes_page')
+            ->paginate(5, ['*'], 'actes_page')
             ->through(function (ActeLiturgique $acte) use ($user) {
                 return $this->enrichActeWithPermissions($acte, $user);
             });
@@ -58,11 +64,14 @@ class LiturgieController extends Controller
             'acte.classe',
             'acte.family',
         ])
+            // Mêmes exclusions que $actes : les sacrements sont gérés dans l'onglet
+            // « Baptême / communion », les annonces dans leur propre flux.
             ->whereHas('acte', function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('est_annonce', false)
                         ->orWhereNull('est_annonce');
-                })->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES);
+                })
+                ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES);
             })
             ->where(function ($q) use ($user) {
                 $q->where('acteur_id', $user->id)
@@ -84,6 +93,7 @@ class LiturgieController extends Controller
                     'family' => $acte?->family ?? $acte?->membre?->family,
                     'family_id' => $acte?->family_id ?? $acte?->membre?->family_id,
                     'reference' => $acte?->reference,
+                    'created_by' => $acte?->created_by,
                     'date_souhaitee' => $acte?->date_souhaitee,
                     'details' => $acte?->details,
                     'statut' => $item->statut_nouveau,
@@ -91,7 +101,23 @@ class LiturgieController extends Controller
                     'validated_at' => optional($item->created_at)->toISOString(),
                 ];
             })
+            // Une ligne d'historique existe par transition (VALIDEE → CELEBRE → TERMINE).
+            // On ne garde que la plus récente par acte (tri latest()) pour que les
+            // compteurs correspondent aux lignes affichées.
+            ->unique('id')
             ->values();
+
+        // KPIs « En cours / Succès / Échec » : chaque acte (en attente ou déjà traité
+        // par ce pasteur) est compté UNE fois, d'après son statut ACTUEL. L'historique
+        // ci-dessus porte la décision pastorale, qui a pu évoluer depuis (ex. annulation).
+        $kpiActeIds = (clone $pendingQuery)->pluck('id')
+            ->merge($historique->pluck('id'))
+            ->filter()
+            ->unique()
+            ->values();
+        $kpisActes = ActeLiturgique::compterParCategorie(
+            ActeLiturgique::whereIn('id', $kpiActeIds)->get(['id', 'statut', 'suivi_sacrement'])
+        );
 
         $columns = ['id', 'nom', 'prenom', 'classe_id', 'genre'];
         $optionalColumns = ['date_naissance', 'lieu_naissance', 'pere', 'mere'];
@@ -144,8 +170,8 @@ class LiturgieController extends Controller
             ->annoncesParoissiales()
             ->where('statut', 'TRANSMISE_AU_PASTEUR')
             ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
+            ->paginate(5, ['*'], 'annonces_page')
+            ->through(function (ActeLiturgique $acte) use ($user) {
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
@@ -161,8 +187,8 @@ class LiturgieController extends Controller
             ->prieresFamiliales()
             ->where('statut', 'TRANSMISE_AU_PASTEUR')
             ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
+            ->paginate(5, ['*'], 'demandes_page')
+            ->through(function (ActeLiturgique $acte) use ($user) {
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
@@ -180,7 +206,12 @@ class LiturgieController extends Controller
             ->whereHas('acte', function ($q) {
                 $q->annoncesParoissiales();
             })
-            ->where('acteur_id', $user->id)
+            ->where(function ($q) use ($user) {
+                $q->where('acteur_id', $user->id)
+                    ->orWhereHas('acte', function ($sub) use ($user) {
+                        $sub->where('created_by', $user->id);
+                    });
+            })
             ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'PUBLIEE', 'ARCHIVEE'])
             ->latest()
             ->get()
@@ -221,7 +252,12 @@ class LiturgieController extends Controller
             ->whereHas('acte', function ($q) {
                 $q->prieresFamiliales();
             })
-            ->where('acteur_id', $user->id)
+            ->where(function ($q) use ($user) {
+                $q->where('acteur_id', $user->id)
+                    ->orWhereHas('acte', function ($sub) use ($user) {
+                        $sub->where('created_by', $user->id);
+                    });
+            })
             ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'PUBLIEE', 'ARCHIVEE'])
             ->latest()
             ->get()
@@ -383,13 +419,55 @@ class LiturgieController extends Controller
             'historiqueSacrements' => $historiqueSacrements,
             'actes' => $actes,
             'historique' => $historique,
+            'kpisActes' => $kpisActes,
             'familyMembers' => $familyMembers,
             'allMembers' => $allMembers,
-            'annonces' => $annonces,
+            'annoncesParoissiales' => $annoncesParoissiales,
+            'demandesPriere' => $demandesPriere,
             'annoncesHistorique' => $annoncesHistorique,
             'calendarEvents' => $calendarEvents,
             'mesDemandes' => $mesDemandes,
+            'baptemesFicheEnAttente' => $this->baptemesFicheEnAttente($user),
         ]);
+    }
+
+    /**
+     * Baptêmes dont la fiche finale n'a pas encore été envoyée.
+     *
+     * Prop dédiée : $historique exclut désormais les sacrements (pour que les
+     * compteurs correspondent aux actes affichés), mais le bouton
+     * « Envoyer liste baptêmes » a toujours besoin de cette liste.
+     */
+    private function baptemesFicheEnAttente(User $user)
+    {
+        return ActeLiturgique::query()
+            ->where('type_acte', ActeLiturgique::TYPE_BAPTEME)
+            ->whereIn('statut', self::FICHE_BAPTEME_STATUTS_ELIGIBLES)
+            ->where(function ($q) use ($user) {
+                $q->where('pasteur_id', $user->id)
+                    ->orWhereHas('historiques', fn ($h) => $h
+                        ->where('acteur_id', $user->id)
+                        ->whereIn('statut_nouveau', ['VALIDEE', 'CELEBRE', 'TERMINE']));
+            })
+            ->get(['id', 'type_acte', 'statut', 'details'])
+            ->reject(fn (ActeLiturgique $acte) => $this->isFicheBaptemeEnvoyee($acte))
+            ->map(fn (ActeLiturgique $acte) => [
+                'id' => $acte->id,
+                'type_acte' => $acte->type_acte,
+                'statut' => $acte->statut,
+            ])
+            ->values();
+    }
+
+    private function isFicheBaptemeEnvoyee(ActeLiturgique $acte): bool
+    {
+        $flag = ((array) ($acte->details ?? []))['fiche_bapteme_envoyee'] ?? null;
+
+        if ($flag === true || $flag === 1) {
+            return true;
+        }
+
+        return is_string($flag) && in_array(strtolower(trim($flag)), ['1', 'true'], true);
     }
 
     public function create(Request $request)
@@ -467,6 +545,16 @@ class LiturgieController extends Controller
     {
         $user = Auth::user();
         $acte = ActeLiturgique::findOrFail($id);
+
+        // Les sacrements (baptême, première communion, baptême + communion)
+        // sont gérés exclusivement via le module Sacrements, pas via cette route.
+        $sacrementTypes = ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'];
+        if (in_array(strtolower($acte->type_acte), $sacrementTypes, true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Les sacrements doivent être gérés via le module Sacrements.',
+            ], 422);
+        }
 
         $extraDetails = null;
         $statut = $request->string('statut')->toString();
@@ -1168,20 +1256,10 @@ class LiturgieController extends Controller
             ->whereIn('id', $acteIds)
             ->get()
             ->filter(function (ActeLiturgique $acte) {
-                $details = (array) ($acte->details ?? []);
-                $ficheSentFlag = $details['fiche_bapteme_envoyee'] ?? null;
-
-                $isSent = false;
-                if ($ficheSentFlag === true || $ficheSentFlag === 1) {
-                    $isSent = true;
-                } elseif (is_string($ficheSentFlag)) {
-                    $isSent = in_array(strtolower(trim($ficheSentFlag)), ['1', 'true'], true);
-                }
-
                 $statut = strtoupper(trim((string) ($acte->statut ?? '')));
-                $eligible = in_array($statut, ['TRANSMISE_AU_PASTEUR', 'VALIDEE', 'PUBLIEE', 'ARCHIVEE', 'CELEBRE', 'TERMINE'], true);
+                $eligible = in_array($statut, self::FICHE_BAPTEME_STATUTS_ELIGIBLES, true);
 
-                return $eligible && !$isSent;
+                return $eligible && !$this->isFicheBaptemeEnvoyee($acte);
             })->values();
 
         if ($actes->isEmpty()) {

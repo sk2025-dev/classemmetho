@@ -1,38 +1,67 @@
 import HistoriqueSacrements from "./HistoriqueSacrements";
 import { downloadSacrements } from "./exportSacrements";
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { withBasePath } from '../../../Utils/urlHelper';
 
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
-const stages = { admis: 'Admis', partiel: 'Célébration partielle', celebre: 'Célébré', reporte: 'Reporté', archive: 'Archivé', refuse: 'Refusé', soumis: 'À vérifier', controle: 'Contrôlé', transmis: 'Transmis', annule: 'Annulé' };
+const stages = { admis: 'Admis', partiel: 'Célébration partielle', celebre: 'Célébré', reporte: 'Reporté', archive: 'Archivé', refuse: 'Refusé', soumis: 'À vérifier', controle: 'Contrôlé', transmis: 'Transmis', a_corriger: 'À corriger', annule: 'Annulé' };
+
+// Le contrôleur Pasteur envoie { type_acte, membre, classe_nom, campagne_annee }
+// alors que le snapshot de liste stocke { nom, type } et que les dossiers
+// peuvent être absents : on normalise pour que l'écran accepte les deux formes.
+const toList = list => ({
+    ...list,
+    classe: list.classe || { id: list.classe_id, nom: list.classe_nom },
+    campagne: list.campagne || { id: list.campagne_id, annee: list.campagne_annee },
+});
+const toRow = (list, candidate) => {
+    const dossier = (list.dossiers || []).find(d => Number(d.id) === Number(candidate.id)) || candidate;
+    const type = candidate.type || candidate.type_acte;
+    const nom = candidate.nom || [candidate.membre?.prenom, candidate.membre?.nom].filter(Boolean).join(' ');
+    // « pending » : seul un dossier transmis au pasteur peut recevoir une décision.
+    const pending = dossier?.statut === 'TRANSMISE_AU_PASTEUR' && dossier?.suivi_sacrement?.etape === 'transmis' && type in types;
+    return { ...candidate, type, nom, list, dossier, pending };
+};
+
 export default function ListesSacrements({ listes = [], historique = [] }) {
     const [view, setView] = useState('pending');
     const [decision, setDecision] = useState(null);
     const [selected, setSelected] = useState([]);
     const [search, setSearch] = useState('');
+    const [campagne, setCampagne] = useState('');
     const [classe, setClasse] = useState('');
     const [typeActe, setTypeActe] = useState('');
     const [statut, setStatut] = useState('');
     const [motif, setMotif] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [selectionError, setSelectionError] = useState('');
     const [success, setSuccess] = useState('');
     const [exporting, setExporting] = useState('');
     const [exportError, setExportError] = useState('');
-    useEffect(() => setSelected([]), [listes, search, classe, typeActe, statut]);
-    const rows = listes.flatMap(list => list.candidats.map(c => {
-        const dossier = (list.dossiers || []).find(d => Number(d.id) === Number(c.id));
-        return { ...c, list, dossier, pending: dossier?.statut === 'TRANSMISE_AU_PASTEUR' && dossier?.suivi_sacrement?.etape === 'transmis' };
-    }));
+    useEffect(() => { setSelected([]); setSelectionError(''); }, [listes, search, campagne, classe, typeActe, statut]);
+    const normalizedLists = listes.map(toList);
+    const rows = normalizedLists.flatMap(list => (list.candidats || []).map(candidate => toRow(list, candidate)));
+    const campaigns = [...new Map(normalizedLists.map(list => [list.campagne_id, list.campagne])).entries()];
+    const classes = [...new Map(normalizedLists.map(list => [list.classe_id, list.classe])).entries()];
     const normalize = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    const visible = rows.filter(row =>
-        (!classe || String(row.list.classe_id) === classe) &&
-        (!typeActe || row.type === typeActe) &&
-        (!statut || row.dossier?.suivi_sacrement?.etape === statut) &&
-        normalize(`${row.nom} ${row.reference} ${row.list.classe?.nom} ${types[row.type]}`).includes(normalize(search.trim()))
-    );
+    const visible = rows.filter(row => {
+        // Logique inclusive pour baptême et première communion
+        const matchesType = !typeActe ||
+            (typeActe === 'bapteme' && (row.type === 'bapteme' || row.type === 'bapteme_premiere_communion')) ||
+            (typeActe === 'premiere_communion' && (row.type === 'premiere_communion' || row.type === 'bapteme_premiere_communion')) ||
+            (typeActe === 'bapteme_premiere_communion' && row.type === 'bapteme_premiere_communion');
+
+        return (!campagne || String(row.list.campagne_id) === campagne) &&
+            (!classe || String(row.list.classe_id) === classe) &&
+            matchesType &&
+            (!statut || row.dossier?.suivi_sacrement?.etape === statut) &&
+            normalize(`${row.nom} ${row.reference} ${row.list.classe?.nom} ${types[row.type]}`).includes(normalize(search.trim()));
+    });
     const pending = visible.filter(row => row.pending);
+    const selectedPending = pending.filter(row => selected.includes(row.id));
+    const resetFilters = () => { setSearch(''); setCampagne(''); setClasse(''); setTypeActe(''); setStatut(''); };
     const exportFile = async format => {
         if (exporting || !visible.length) return;
         setExporting(format); setExportError('');
@@ -40,10 +69,21 @@ export default function ListesSacrements({ listes = [], historique = [] }) {
         catch { setExportError('Le téléchargement a échoué. Veuillez réessayer.'); }
         finally { setExporting(''); }
     };
-    const choose = (items, action) => { if (!items.length) return; setDecision({ items, action }); setMotif(''); setError(''); };
+    // Une décision groupée ne part que si TOUS les dossiers sont encore en attente
+    // (statut TRANSMISE_AU_PASTEUR + étape « transmis ») : sinon on bloque et on explique.
+    const choose = (items, action) => {
+        if (!items.length) return;
+        const notPending = items.filter(row => !row.pending);
+        if (notPending.length) {
+            setSelectionError(`${notPending.length} dossier(s) ne sont plus en attente de décision (${notPending.map(row => row.nom).join(', ')}). Actualisez la page puis refaites la sélection.`);
+            return;
+        }
+        setSelectionError('');
+        setDecision({ items, action }); setMotif(''); setError('');
+    };
     const submit = e => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || !decision?.items.every(row => row.pending)) return;
         router.post(withBasePath('', '/sacrements/candidats/decision-pastorale'), {
             decision: decision.action, commentaire: motif,
             candidats: decision.items.map(row => ({ id: row.id, liste_id: row.list.id, revision: row.dossier.suivi_sacrement.revision })),
@@ -63,9 +103,13 @@ export default function ListesSacrements({ listes = [], historique = [] }) {
         {view === 'history' ? <HistoriqueSacrements listes={historique} /> : <>
         <div className="flex flex-wrap gap-3 mb-4">
             <input type="search" aria-label="Rechercher un candidat" placeholder="Nom, classe, référence, sacrement…" value={search} onChange={e => setSearch(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-300 p-3 text-sm"/>
+            <select aria-label="Campagne" className="rounded-lg border border-slate-300 p-3 text-sm min-w-[160px]" value={campagne} onChange={e => setCampagne(e.target.value)}>
+                <option value="">Toutes les campagnes</option>
+                {campaigns.map(([id, value]) => <option key={id} value={id}>{[value?.annee, value?.titre].filter(Boolean).join(' · ') || `Campagne ${id}`}</option>)}
+            </select>
             <select aria-label="Classe" className="rounded-lg border border-slate-300 p-3 text-sm min-w-[150px]" value={classe} onChange={e => setClasse(e.target.value)}>
                 <option value="">Toutes les classes</option>
-                {[...new Map(listes.map(list => [list.classe_id, list.classe])).entries()].map(([id, value]) => <option key={id} value={id}>{value?.nom}</option>)}
+                {classes.map(([id, value]) => <option key={id} value={id}>{value?.nom}</option>)}
             </select>
             <select aria-label="Type d'acte" className="rounded-lg border border-slate-300 p-3 text-sm min-w-[180px]" value={typeActe} onChange={e => setTypeActe(e.target.value)}>
                 <option value="">Tous les sacrements</option>
@@ -75,12 +119,13 @@ export default function ListesSacrements({ listes = [], historique = [] }) {
                 <option value="">Tous les statuts</option>
                 {Object.entries(stages).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <button className="btn-see" onClick={() => { setSearch(''); setClasse(''); setTypeActe(''); setStatut(''); }}>Réinitialiser</button>
+            <button type="button" className="btn-see" onClick={resetFilters}>Réinitialiser</button>
         </div>
         <div className="flex flex-wrap items-center gap-3 mb-4"><button type="button" className="btn-see" disabled={!!exporting || !visible.length} onClick={() => exportFile('pdf')}>{exporting === 'pdf' ? 'Préparation du PDF…' : 'Télécharger PDF'}</button><button type="button" className="btn-see" disabled={!!exporting || !visible.length} onClick={() => exportFile('excel')}>{exporting === 'excel' ? 'Préparation Excel…' : 'Télécharger Excel'}</button><span className="text-xs text-slate-500">{visible.length} candidat(s) · Les exports respectent les filtres affichés.</span></div>
         {exportError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-red-800">{exportError}</p>}
-        <div className="pastor-list-actions mb-4"><button className="btn-validate" disabled={busy || !selected.length} onClick={() => choose(pending.filter(row => selected.includes(row.id)), 'valider')}>Valider la sélection ({selected.length})</button><button className="btn-see" disabled={busy || !pending.length} onClick={() => choose(pending, 'valider')}>Valider tous les candidats affichés ({pending.length})</button><button className="btn-refuse-sm" disabled={busy || !selected.length} onClick={() => choose(pending.filter(row => selected.includes(row.id)), 'refuser')}>Refuser la sélection</button></div>
-        <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats en attente affichés" disabled={!pending.length || busy} checked={!!pending.length && pending.every(row => selected.includes(row.id))} onChange={e => setSelected(e.target.checked ? pending.map(row => row.id) : [])}/></th><th>Candidat</th><th>Classe</th><th>Contact</th><th>Sacrement</th><th>État</th><th>Actions</th></tr></thead><tbody>{visible.map(row => <tr key={`${row.list.id}-${row.id}`}><td>{row.pending && <input type="checkbox" aria-label={`Sélectionner ${row.nom}`} disabled={busy} checked={selected.includes(row.id)} onChange={e => setSelected(e.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))}/>}</td><td><strong>{row.nom}</strong><p className="text-xs text-slate-500 mt-1">{row.reference}</p><Link className="pastor-detail-link mt-2" href={withBasePath('', `/sacrements?campagne_id=${row.list.campagne_id}&search=${encodeURIComponent(row.nom)}#listes-transmises`)}>Dossier et contrôles →</Link></td><td>{row.list.classe?.nom}<p className="text-xs text-slate-500">{row.list.campagne?.annee} · Liste v{row.list.version}</p></td><td>{row.details?.telephone || '—'}</td><td>{types[row.type] || row.type}</td><td><span className={`pastor-history-status is-${row.dossier?.suivi_sacrement?.etape || 'soumis'}`}>{stages[row.dossier?.suivi_sacrement?.etape] || row.dossier?.suivi_sacrement?.etape}</span></td><td>{row.pending ? <div className="pastor-list-actions"><button className="btn-validate" disabled={busy} onClick={() => choose([row], 'valider')}>Valider</button><button className="btn-refuse-sm" disabled={busy} onClick={() => choose([row], 'refuser')}>Refuser</button></div> : <span className="font-semibold">{row.dossier?.suivi_sacrement?.etape === 'refuse' ? 'Refusé' : row.dossier?.suivi_sacrement?.etape === 'admis' ? 'Admis par le pasteur' : 'Déjà traité'}</span>}</td></tr>)}{!visible.length && <tr><td colSpan={6} className="pastor-empty">Aucun candidat pour ces critères.</td></tr>}</tbody></table></div>
+        <div className="pastor-list-actions mb-4"><button type="button" className="btn-validate" disabled={busy || !selectedPending.length} onClick={() => choose(selectedPending, 'valider')}>Valider la sélection ({selectedPending.length})</button><button type="button" className="btn-see" disabled={busy || !pending.length} onClick={() => choose(pending, 'valider')}>Valider tous les candidats affichés ({pending.length})</button><button type="button" className="btn-refuse-sm" disabled={busy || !selectedPending.length} onClick={() => choose(selectedPending, 'refuser')}>Refuser la sélection ({selectedPending.length})</button></div>
+        {selectionError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-red-800">{selectionError}</p>}
+        <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[820px] text-left text-sm"><thead className="whitespace-nowrap"><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats en attente affichés" disabled={!pending.length || busy} checked={!!pending.length && pending.every(row => selected.includes(row.id))} onChange={e => setSelected(e.target.checked ? pending.map(row => row.id) : [])}/></th><th>Candidat</th><th>Classe</th><th>Contact</th><th>Détails / Famille</th><th>Sacrement</th><th>État</th><th>Actions</th></tr></thead><tbody>{visible.map(row => <tr key={`${row.list.id}-${row.id}`}><td>{row.pending && <input type="checkbox" aria-label={`Sélectionner ${row.nom}`} disabled={busy} checked={selected.includes(row.id)} onChange={e => setSelected(e.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))}/>}</td><td><strong>{row.nom}</strong><p className="text-xs text-slate-500 mt-1">{row.reference}</p><Link className="pastor-detail-link mt-2" href={withBasePath('', `/sacrements?campagne_id=${row.list.campagne_id}&search=${encodeURIComponent(row.nom)}#listes-transmises`)}>Dossier et contrôles →</Link></td><td>{row.list.classe?.nom}<p className="text-xs text-slate-500">{row.list.campagne?.annee} · Liste v{row.list.version}</p></td><td>{row.details?.telephone || '—'}</td><td><div className="space-y-1 text-xs"><div className="flex items-center gap-2"><span className="text-slate-500">Père:</span><span className="font-medium">{row.details?.pere || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Mère:</span><span className="font-medium">{row.details?.mere || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Parrain:</span><span className="font-medium">{row.details?.parrain || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Marraine:</span><span className="font-medium">{row.details?.marraine || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">FIMECO:</span><span className={row.details?.fimeco_ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{row.details?.fimeco_ok ? '✓ À jour' : '✗ En retard'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Assiduité:</span><span className={row.details?.assiduite_ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{row.details?.assiduite_ok ? '✓ Bonne' : '✗ Faible'}</span></div></div></td><td>{types[row.type] || row.type}</td><td><span className={`pastor-history-status is-${row.dossier?.suivi_sacrement?.etape || 'soumis'}`}>{stages[row.dossier?.suivi_sacrement?.etape] || row.dossier?.suivi_sacrement?.etape}</span></td><td>{row.pending ? <div className="pastor-list-actions"><button className="btn-validate" disabled={busy} onClick={() => choose([row], 'valider')}>Valider</button><button className="btn-refuse-sm" disabled={busy} onClick={() => choose([row], 'refuser')}>Refuser</button></div> : <span className="font-semibold">{row.dossier?.suivi_sacrement?.etape === 'refuse' ? 'Refusé' : row.dossier?.suivi_sacrement?.etape === 'admis' ? 'Admis par le pasteur' : 'Déjà traité'}</span>}</td></tr>)}{!visible.length && <tr><td colSpan={8} className="pastor-empty">Aucun candidat pour ces critères.</td></tr>}</tbody></table></div>
         </>}
         {decision && <DecisionModal decision={decision} motif={motif} setMotif={setMotif} busy={busy} error={error} onClose={() => setDecision(null)} onSubmit={submit} />}
     </section>;
