@@ -227,6 +227,8 @@ export default function FimecoIndex({
         setOpenLogErrors((current) => ({ ...current, [id]: !current[id] }));
     const [classesView, setClassesView] = useState("cards");
     const [classesSort, setClassesSort] = useState("classe");
+    const [classesPage, setClassesPage] = useState(1);
+    const CLASSES_PER_PAGE = 10;
     const [versementSearch, setVersementSearch] = useState("");
     const [versementClasseId, setVersementClasseId] = useState("");
     const [versementMode, setVersementMode] = useState("");
@@ -304,6 +306,8 @@ export default function FimecoIndex({
         [sortedClasses, classesSort],
     );
 
+    const totalClassesPages = Math.max(1, Math.ceil(sortedClasses.length / CLASSES_PER_PAGE));
+
     const classesTotals = useMemo(
         () =>
             classes.reduce(
@@ -332,7 +336,7 @@ export default function FimecoIndex({
         });
     }, [familles, search, classeFilter, statusFilter]);
 
-    const perPage = 25;
+    const perPage = 10;
     const totalPages = Math.max(1, Math.ceil(filteredFamilies.length / perPage));
     const visibleFamilies = filteredFamilies.slice((page - 1) * perPage, page * perPage);
 
@@ -911,7 +915,7 @@ export default function FimecoIndex({
 
                         {classes.length > 0 && classesView === "cards" && (
                             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                                {sortedClasses.map((item, index) => {
+                                {sortedClasses.slice((classesPage - 1) * CLASSES_PER_PAGE, classesPage * CLASSES_PER_PAGE).map((item, index) => {
                                     const tone = progressTone(item.progression);
                                     const ratio = item.familles
                                         ? Math.round((item.familles_souscrites / item.familles) * 100)
@@ -965,6 +969,15 @@ export default function FimecoIndex({
                                         </div>
                                     );
                                 })}
+                            </div>
+                        )}
+                        {totalClassesPages > 1 && (
+                            <div className="flex items-center justify-between border-t border-slate-200 px-5 py-4 text-sm">
+                                <span className="text-slate-500">Page {classesPage} sur {totalClassesPages}</span>
+                                <div className="flex gap-2">
+                                    <button type="button" disabled={classesPage === 1} onClick={() => setClassesPage((current) => Math.max(1, current - 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold disabled:opacity-40">Précédent</button>
+                                    <button type="button" disabled={classesPage === totalClassesPages} onClick={() => setClassesPage((current) => Math.min(totalClassesPages, current + 1))} className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold disabled:opacity-40">Suivant</button>
+                                </div>
                             </div>
                         )}
 

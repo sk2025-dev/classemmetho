@@ -251,12 +251,12 @@ export default function Dashboard({
             : []),
     ];
 
-    const isPresidentConducteurs = !!auth?.user?.is_president_conducteurs;
+    const isBureauConducteurs = auth?.user?.role === 'bureau_conducteur' || !!auth?.user?.is_president_conducteurs;
 
-    if (isPresidentConducteurs) {
+    if (isBureauConducteurs) {
         menuItems.push({
             title: "Bureau des Conducteurs",
-            desc: "Espace du président des conducteurs",
+            desc: "Espace du Bureau des conducteurs",
             icon: "bureau",
             href: "/president-conducteurs/dashboard",
             color: "text-orange-600",
