@@ -58,7 +58,7 @@ function AppHeader({ auth, onLogout, basePath }) {
             tresorier: "Trésorier",
             fimeco_responsable: "Responsable Fimeco",
             fimeco_point_focal: "Point focal Fimeco",
-            president_conducteurs: "Président des conducteurs",
+            president_conducteurs: "Bureau des conducteurs",
         };
         return labels[role?.toLowerCase()] || "Utilisateur";
     };

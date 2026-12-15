@@ -158,6 +158,143 @@ export function isRejectedStatus(statut) {
     return statut?.startsWith('REFUSEE') || statut?.startsWith('CEREMONIE_REFUSEE') || statut === 'ANNULEE';
 }
 
+// ──────────────────────────────────────────────
+// ANNONCE_TYPES - Types d'annonces et prières
+// Source unique de vérité pour l'affichage des types d'annonces
+// ──────────────────────────────────────────────
+export const ANNONCE_TYPES = [
+    // Types de prières / actions de grâce (familiales)
+    {
+        value: "grace",
+        label: "Prière d'action de grâce / remerciement",
+        icon: "🙌",
+        color: "gold",
+        category: "priere"
+    },
+    {
+        value: "priere",
+        label: "Prière d'intercession",
+        icon: "🙏",
+        color: "violet",
+        category: "priere"
+    },
+    {
+        value: "generale",
+        label: "Annonce libre / générale",
+        icon: "📢",
+        color: "blue",
+        category: "annonce"
+    },
+    {
+        value: "felicitations",
+        label: "Félicitations",
+        icon: "⭐",
+        color: "pink",
+        category: "annonce"
+    },
+    // Types d'annonces paroissiales (flash info)
+    {
+        value: "annonce",
+        label: "Flash annonce",
+        icon: "📢",
+        color: "blue",
+        category: "annonce"
+    },
+    {
+        value: "annonce_liturgique",
+        label: "Annonce liturgique",
+        icon: "📜",
+        color: "indigo",
+        category: "annonce"
+    },
+];
+
+// ──────────────────────────────────────────────
+// KPIs « En cours / Succès / Échec »
+// Calculés UNIQUEMENT sur le dernier statut de chaque acte.
+// Miroir PHP : App\Models\ActeLiturgique::categorieStatut()
+// ──────────────────────────────────────────────
+export const KPI_CATEGORIES = {
+    EN_COURS: 'en_cours',
+    SUCCES: 'succes',
+    ECHEC: 'echec',
+};
+
+export const KPI_LABELS = {
+    en_cours: 'En cours',
+    succes: 'Succès',
+    echec: 'Échec',
+};
+
+const STATUTS_EN_COURS = new Set([
+    'SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_BUREAU_CONDUCTEUR', 'VALIDEE_CONDUCTEUR',
+    'TRANSMISE_A_ADMIN', 'TRANSMISE_AU_PASTEUR',
+    'CEREMONIE_SOUMISE_AU_CONDUCTEUR', 'CEREMONIE_TRANSMISE_AU_PASTEUR',
+    // Étapes du circuit sacrements (suivi_sacrement.etape)
+    'brouillon', 'soumis', 'controle', 'transmis', 'bureau', 'pasteur', 'a_corriger', 'partiel', 'reporte',
+]);
+
+const STATUTS_SUCCES = new Set([
+    'VALIDEE', 'PUBLIEE', 'CELEBRE', 'TERMINE', 'ARCHIVEE', 'CEREMONIE_VALIDEE_PAR_PASTEUR',
+    'admis', 'celebre', 'archive',
+]);
+
+const STATUTS_ECHEC = new Set([
+    'ANNULEE', 'REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_BUREAU_CONDUCTEUR', 'REFUSEE_PAR_PASTEUR',
+    'REFUSEE_PAR_ADMIN', 'CEREMONIE_REFUSEE_PAR_CONDUCTEUR', 'CEREMONIE_REFUSEE_PAR_PASTEUR',
+    'refuse', 'annule',
+]);
+
+/**
+ * Dernier statut significatif d'un acte.
+ * - Sacrement : l'étape suivi_sacrement.etape ; si le dossier est archivé,
+ *   son issue réelle (celebre, refuse, annule, reporte).
+ * - Autres actes : le champ `statut`.
+ * @param {Object} acte
+ * @returns {string|null}
+ */
+export function getDernierStatut(acte) {
+    const suivi = acte?.suivi_sacrement || acte?.details?.suivi_sacrement || null;
+    const etape = suivi?.etape || null;
+
+    if (etape === 'archive') {
+        const issue = suivi?.issue || null;
+        // Un dossier archivé « reporté » est clos sans célébration : c'est un échec.
+        return issue === 'reporte' ? 'annule' : (issue || 'archive');
+    }
+
+    return etape || acte?.statut || null;
+}
+
+/**
+ * Catégorie KPI d'un acte : 'en_cours' | 'succes' | 'echec' | null (statut inconnu).
+ * @param {Object} acte
+ * @returns {string|null}
+ */
+export function getKpiCategorie(acte) {
+    const dernier = getDernierStatut(acte);
+    if (!dernier) return null;
+    if (STATUTS_ECHEC.has(dernier)) return KPI_CATEGORIES.ECHEC;
+    if (STATUTS_SUCCES.has(dernier)) return KPI_CATEGORIES.SUCCES;
+    if (STATUTS_EN_COURS.has(dernier)) return KPI_CATEGORIES.EN_COURS;
+    return null;
+}
+
+/**
+ * Compte une liste d'actes par catégorie KPI.
+ * @param {Array<Object>} actes
+ * @returns {{en_cours: number, succes: number, echec: number, total: number}}
+ */
+export function countActesParCategorie(actes = []) {
+    const compteurs = { en_cours: 0, succes: 0, echec: 0, total: 0 };
+    for (const acte of actes || []) {
+        compteurs.total += 1;
+        const categorie = getKpiCategorie(acte);
+        if (categorie) compteurs[categorie] += 1;
+    }
+    return compteurs;
+}
+
 /**
  * Détermine si un statut est "terminal" (ne peut plus évoluer)
  * @param {string} statut
@@ -245,7 +382,7 @@ export function getDossierStageLabel(dossier) {
         case 'soumis':
             return 'Soumis — en attente de vérification par le conducteur';
         case 'controle':
-            return 'Validé par le conducteur — en attente de transmission au Président des conducteurs';
+            return 'Validé par le conducteur — en attente de transmission au Bureau des conducteurs';
         case 'transmis':
             // TRANSMISE_AU_BUREAU_CONDUCTEUR = "Liste transmise", Bureau des conducteurs actif
             return 'Liste transmise — en attente du Bureau des conducteurs';

@@ -4,19 +4,9 @@ import { router } from "@inertiajs/react";
 import { Sparkles, Megaphone, User, MessageSquare, Calendar, Clock, HandHeart, ChevronRight } from "lucide-react";
 import Select2Single from "./Select2Single";
 import { withBasePath } from "../Utils/urlHelper";
-
-const ANNONCE_TYPES = [
-    {
-        value: "grace",
-        label: "Prière d'action de grâce / remerciement",
-        emoji: "🙌",
-    },
-    {
-        value: "priere",
-        label: "Prière d'intercession",
-        emoji: "🙏",
-    },
-];
+import {
+    ANNONCE_TYPES
+} from "../Pages/Liturgie/constants/workflowLabels";
 
 const MOTIFS_GRACE = [
     { value: "guerison", label: "Guérison" },

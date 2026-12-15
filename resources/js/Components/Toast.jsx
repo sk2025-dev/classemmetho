@@ -9,11 +9,11 @@ const Toast = ({
     onClose,
     action = null,
 }) => {
+    // Fermeture automatique : ignorée si aucune durée valide ou aucun callback,
+    // et le timer est toujours nettoyé au démontage (pas d'appel sur un toast disparu).
     useEffect(() => {
-        const timer = setTimeout(() => {
-            onClose(id);
-        }, duration);
-
+        if (typeof onClose !== "function" || !(duration > 0)) return undefined;
+        const timer = setTimeout(() => onClose(id), duration);
         return () => clearTimeout(timer);
     }, [id, duration, onClose]);
 
@@ -48,7 +48,7 @@ const Toast = ({
         if (action && action.onClick) {
             action.onClick();
         }
-        onClose(id);
+        onClose?.(id);
     };
 
     return (
@@ -85,6 +85,7 @@ const Toast = ({
                 </div>
                 {action && action.label && (
                     <button
+                        type="button"
                         onClick={handleActionClick}
                         className={`
                             flex-shrink-0 ml-2 px-3 py-1 rounded text-white text-xs font-medium
@@ -99,7 +100,9 @@ const Toast = ({
                     </button>
                 )}
                 <button
-                    onClick={() => onClose(id)}
+                    type="button"
+                    aria-label="Fermer la notification"
+                    onClick={() => onClose?.(id)}
                     className={`
                         flex-shrink-0 inline-flex text-gray-400 hover:text-gray-600
                         focus:outline-none transition-colors duration-200
@@ -112,7 +115,9 @@ const Toast = ({
     );
 };
 
-export const ToastContainer = ({ toasts, onRemoveToast }) => {
+export const ToastContainer = ({ toasts = [], removeToast, onRemoveToast }) => {
+    // Accepte les deux noms de prop utilisés dans le projet.
+    const handleClose = removeToast || onRemoveToast || (() => {});
     return (
         <div className="fixed top-6 right-6 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3 z-[9999] pointer-events-none">
             {toasts.map((toast) => (
@@ -122,7 +127,7 @@ export const ToastContainer = ({ toasts, onRemoveToast }) => {
                         message={toast.message}
                         type={toast.type}
                         duration={toast.duration || 3000}
-                        onClose={onRemoveToast}
+                        onClose={handleClose}
                         action={toast.action}
                     />
                 </div>
@@ -132,15 +137,18 @@ export const ToastContainer = ({ toasts, onRemoveToast }) => {
 };
 
 // Hook personnalisé pour utiliser les toasts
-export const useToast = ({ toasts, setToasts }) => {
+// Les appelants passent encore { toasts, setToasts } : seul setToasts est nécessaire.
+export const useToast = ({ setToasts }) => {
+    // Mises à jour fonctionnelles : on part toujours de l'état le plus récent
+    // (`prev`) et non de `toasts` capturé au rendu (closure obsolète).
     const addToast = (message, type = 'success', duration = 3000) => {
-        const id = Date.now();
-        setToasts([...toasts, { id, message, type, duration }]);
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setToasts((prev) => [...prev, { id, message, type, duration }]);
         return id;
     };
 
     const removeToast = (id) => {
-        setToasts(toasts.filter((toast) => toast.id !== id));
+        setToasts((prev) => prev.filter((toast) => toast.id !== id));
     };
 
     const success = (message) => addToast(message, 'success', 3000);

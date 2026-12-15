@@ -25,38 +25,47 @@ export default function QrCodeScanner({ onScan, active = true }) {
         if (!active) return;
 
         let cancelled = false;
-        const scanner = new Html5Qrcode(containerId);
-        scannerRef.current = scanner;
+        let scanner = null;
 
-        scanner
-            .start(
-                { facingMode: "environment" },
-                { fps: 10, qrbox: 240 },
-                (decodedText) => {
-                    if (!cancelled) onScanRef.current?.(decodedText);
-                },
-                () => {
-                    // erreurs de décodage image par image, ignorées volontairement
-                },
-            )
-            .catch(() => {
-                if (!cancelled) {
-                    setError(
-                        "Impossible d'accéder à la caméra. Vérifiez les autorisations de votre navigateur.",
-                    );
-                }
-            });
+        try {
+            scanner = new Html5Qrcode(containerId);
+            scannerRef.current = scanner;
+
+            scanner
+                .start(
+                    { facingMode: "environment" },
+                    { fps: 10, qrbox: 240 },
+                    (decodedText) => {
+                        if (!cancelled) onScanRef.current?.(decodedText);
+                    },
+                    () => {
+                        // erreurs de décodage image par image, ignorées volontairement
+                    },
+                )
+                .catch(() => {
+                    if (!cancelled) {
+                        setError(
+                            "Impossible d'accéder à la caméra. Vérifiez les autorisations de votre navigateur.",
+                        );
+                    }
+                });
+        } catch (err) {
+            setError("Erreur lors de l'initialisation du scanner.");
+        }
 
         return () => {
             cancelled = true;
-            const scannerToStop = scannerRef.current;
-            scannerRef.current = null;
-            if (scannerToStop) {
-                scannerToStop
-                    .stop()
-                    .then(() => scannerToStop.clear())
-                    .catch(() => {});
+            if (scanner) {
+                try {
+                    scanner
+                        .stop()
+                        .then(() => scanner.clear())
+                        .catch(() => {});
+                } catch (e) {
+                    // Ignorer les erreurs lors du stop
+                }
             }
+            scannerRef.current = null;
         };
     }, [active, containerId]);
 

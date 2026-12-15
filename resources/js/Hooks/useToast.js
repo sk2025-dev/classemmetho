@@ -4,7 +4,8 @@ const useToast = () => {
     const [toasts, setToasts] = useState([]);
 
     const addToast = useCallback((message, type = "info", duration = 4000, action = null) => {
-        const id = Date.now();
+        // Id unique même si deux toasts sont créés dans la même milliseconde.
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         setToasts((prevToasts) => [
             ...prevToasts,
             { id, message, type, duration, action },
@@ -42,6 +43,11 @@ const useToast = () => {
         error,
         warning,
         info,
+        // Aliases for backward compatibility
+        notifySuccess: success,
+        notifyError: error,
+        notifyWarning: warning,
+        notifyInfo: info,
     };
 };
 
