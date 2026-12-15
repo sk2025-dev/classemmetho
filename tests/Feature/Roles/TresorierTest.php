@@ -5,6 +5,7 @@ namespace Tests\Feature\Roles;
 use App\Models\User;
 use Tests\TestCase;
 use Tests\Traits\TestsRoleAccess;
+use Tests\Fixtures\ParoisseTestFixtures;
 
 class TresorierTest extends RoleTestCase
 {
@@ -14,16 +15,44 @@ class TresorierTest extends RoleTestCase
 
     public function test_tresorier_can_access_assigned_routes(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+
         $routes = $this->getRoutesForRole($this->roleKey);
 
         foreach ($routes as $route) {
             if ($route['has_params']) {
-                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']}");
+                $paramId = $this->getValidParamId($route['uri'], $fixtures);
+                if ($paramId) {
+                    $uri = str_replace(['{id}', '{acte}', '{campagne}', '{sondage}', '{fimeco}'], (string)$paramId, $route['uri']);
+                    $this->assertRoleCanAccess($this->roleKey, $uri, $route['method']);
+                    continue;
+                }
+                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']} - pas d'ID valide dans les fixtures");
                 continue;
             }
 
             $this->assertRoleCanAccess($this->roleKey, $route['uri'], $route['method']);
         }
+    }
+
+    private function getValidParamId(string $uri, array $fixtures): ?int
+    {
+        if (str_contains($uri, 'liturgie') && isset($fixtures['actes'][0])) {
+            return $fixtures['actes'][0];
+        }
+        if (str_contains($uri, 'sacrements') && isset($fixtures['listes_sacrements'][0])) {
+            return $fixtures['listes_sacrements'][0];
+        }
+        if (str_contains($uri, 'fimeco') && isset($fixtures['paiements'][0])) {
+            return $fixtures['paiements'][0];
+        }
+        if (str_contains($uri, 'sondages') && isset($fixtures['sondages'][0])) {
+            return $fixtures['sondages'][0];
+        }
+        if (str_contains($uri, 'campagnes') && isset($fixtures['campagnes'][0])) {
+            return $fixtures['campagnes'][0];
+        }
+        return null;
     }
 
     public function test_tresorier_cannot_access_admin_routes(): void
@@ -110,6 +139,9 @@ class TresorierTest extends RoleTestCase
 
     public function test_tresorier_can_manage_tresorerie(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $paiementId = $fixtures['paiements'][0] ?? null;
+
         $user = $this->createUserForRole($this->roleKey);
         $this->actingAs($user);
 
@@ -126,6 +158,12 @@ class TresorierTest extends RoleTestCase
 
         $response = $this->post('/tresorier/tresorerie/rappels', []);
         $this->assertNotEquals(500, $response->getStatusCode());
+
+        // Si on a un paiement, tester l'accès
+        if ($paiementId) {
+            $response = $this->get("/tresorier/tresorerie/paiements/{$paiementId}");
+            $this->assertNotEquals(500, $response->getStatusCode());
+        }
     }
 
     public function test_tresorier_security_role_mapping(): void

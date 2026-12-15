@@ -5,6 +5,7 @@ namespace Tests\Feature\Roles;
 use App\Models\User;
 use Tests\TestCase;
 use Tests\Traits\TestsRoleAccess;
+use Tests\Fixtures\ParoisseTestFixtures;
 
 class ResponsableFamilleTest extends RoleTestCase
 {
@@ -14,16 +15,44 @@ class ResponsableFamilleTest extends RoleTestCase
 
     public function test_responsable_famille_can_access_assigned_routes(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+
         $routes = $this->getRoutesForRole($this->roleKey);
 
         foreach ($routes as $route) {
             if ($route['has_params']) {
-                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']}");
+                $paramId = $this->getValidParamId($route['uri'], $fixtures);
+                if ($paramId) {
+                    $uri = str_replace(['{id}', '{acte}', '{campagne}', '{sondage}', '{fimeco}'], (string)$paramId, $route['uri']);
+                    $this->assertRoleCanAccess($this->roleKey, $uri, $route['method']);
+                    continue;
+                }
+                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']} - pas d'ID valide dans les fixtures");
                 continue;
             }
 
             $this->assertRoleCanAccess($this->roleKey, $route['uri'], $route['method']);
         }
+    }
+
+    private function getValidParamId(string $uri, array $fixtures): ?int
+    {
+        if (str_contains($uri, 'liturgie') && isset($fixtures['actes'][0])) {
+            return $fixtures['actes'][0];
+        }
+        if (str_contains($uri, 'sacrements') && isset($fixtures['listes_sacrements'][0])) {
+            return $fixtures['listes_sacrements'][0];
+        }
+        if (str_contains($uri, 'fimeco') && isset($fixtures['paiements'][0])) {
+            return $fixtures['paiements'][0];
+        }
+        if (str_contains($uri, 'sondages') && isset($fixtures['sondages'][0])) {
+            return $fixtures['sondages'][0];
+        }
+        if (str_contains($uri, 'campagnes') && isset($fixtures['campagnes'][0])) {
+            return $fixtures['campagnes'][0];
+        }
+        return null;
     }
 
     public function test_responsable_famille_cannot_access_admin_routes(): void
@@ -124,6 +153,9 @@ class ResponsableFamilleTest extends RoleTestCase
 
     public function test_responsable_famille_security_family_isolation(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $familyId = $fixtures['families'][0] ?? null;
+
         // Créer une autre famille
         $otherResponsable = User::factory()->responsableFamille()->create();
         $otherFamily = $otherResponsable->family;

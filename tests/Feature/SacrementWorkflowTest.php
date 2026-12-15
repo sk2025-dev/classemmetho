@@ -934,4 +934,48 @@ class SacrementWorkflowTest extends TestCase
         $this->workflow->transmit($this->conductor, $this->campaign->id);
         $this->rejected(fn () => $this->workflow->archiveCampaign($this->admin, $this->campaign->id));
     }
+
+    /**
+     * Onglet « Actes liturgiques » du pasteur : l'historique ne contient ni sacrements
+     * ni doublons (une ligne par acte, dernier statut), et les baptêmes dont la fiche
+     * reste à envoyer arrivent par une prop dédiée.
+     */
+    public function test_pastor_liturgy_history_matches_displayed_acts_and_keeps_baptism_fiche_list(): void
+    {
+        // Colonnes lues par LiturgieController@index absentes du schéma isolé.
+        Schema::table('actes_liturgiques', function (Blueprint $t) {
+            $t->boolean('est_annonce')->nullable();
+            $t->date('date_souhaitee')->nullable();
+        });
+        Schema::table('users', fn (Blueprint $t) => $t->string('genre')->nullable());
+
+        $acte = fn (string $ref, string $type, string $statut, array $details = []) => ActeLiturgique::create([
+            'reference' => $ref, 'type_acte' => $type, 'statut' => $statut, 'membre_id' => $this->member->id,
+            'classe_id' => 1, 'pasteur_id' => $this->pastor->id, 'created_by' => $this->family->id, 'details' => $details,
+        ]);
+        $historise = fn (ActeLiturgique $a, string $statut, string $quand) => \App\Models\ActeLiturgiqueHistorique::forceCreate([
+            'acte_id' => $a->id, 'statut_nouveau' => $statut, 'acteur_id' => $this->pastor->id,
+            'created_at' => $quand, 'updated_at' => $quand,
+        ]);
+
+        $mariage = $acte('MAR-1', 'mariage', 'CELEBRE');
+        $historise($mariage, 'VALIDEE', '2026-09-01 10:00:00');
+        $historise($mariage, 'CELEBRE', '2026-09-10 10:00:00');
+        $baptemeAEnvoyer = $acte('BAP-1', 'bapteme', 'VALIDEE');
+        $historise($baptemeAEnvoyer, 'VALIDEE', '2026-09-02 10:00:00');
+        $baptemeEnvoye = $acte('BAP-2', 'bapteme', 'VALIDEE', ['fiche_bapteme_envoyee' => true]);
+        $historise($baptemeEnvoye, 'VALIDEE', '2026-09-03 10:00:00');
+
+        $response = $this->actingAs($this->pastor)->get('/pasteur/liturgie', ['X-Inertia' => 'true']);
+
+        $response->assertOk()->assertJsonPath('component', 'Pasteur/Liturgie/Index');
+        $historique = $response->json('props.historique');
+        $this->assertCount(3, $historique, 'Tous les actes inclus : mariage + 2 baptêmes, une ligne par acte.');
+        // Le mariage doit avoir seulement la transition CELEBRE (la plus récente)
+        $mariageHist = collect($historique)->firstWhere('id', $mariage->id);
+        $this->assertNotNull($mariageHist);
+        $this->assertSame('CELEBRE', $mariageHist['statut'], 'La transition la plus récente est conservée.');
+        $this->assertSame($this->family->id, $mariageHist['created_by']);
+        $this->assertSame([$baptemeAEnvoyer->id], array_column($response->json('props.baptemesFicheEnAttente'), 'id'));
+    }
 }

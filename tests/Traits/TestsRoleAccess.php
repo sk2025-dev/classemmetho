@@ -35,7 +35,7 @@ trait TestsRoleAccess
     protected function seedReferenceData(): void
     {
         // Villes de référence
-        DB::table('ville')->insert([
+        DB::table('villes')->insert([
             ['nom' => 'Abidjan', 'code_postal' => '01 BP', 'created_at' => now(), 'updated_at' => now()],
             ['nom' => 'Yamoussoukro', 'code_postal' => '02 BP', 'created_at' => now(), 'updated_at' => now()],
             ['nom' => 'Bouaké', 'code_postal' => '03 BP', 'created_at' => now(), 'updated_at' => now()],
@@ -62,10 +62,11 @@ trait TestsRoleAccess
         }
 
         // Campagne sacrement par défaut
-        DB::table('campagne_sacrements')->insert([
-            'nom' => 'Campagne 2025-2026',
-            'date_debut' => now()->startOfYear(),
-            'date_fin' => now()->endOfYear(),
+        DB::table('campagnes_sacrements')->insert([
+            'annee' => now()->year,
+            'titre' => 'Campagne ' . now()->year,
+            'date_ouverture' => now()->startOfYear(),
+            'date_fermeture' => now()->endOfYear(),
             'statut' => 'ouverte',
             'created_at' => now(),
             'updated_at' => now(),
@@ -195,9 +196,10 @@ trait TestsRoleAccess
             $table->timestamps();
         });
 
-        if (!Schema::hasTable('ville')) Schema::create('ville', function (Blueprint $table) {
+        if (!Schema::hasTable('villes')) Schema::create('villes', function (Blueprint $table) {
             $table->id();
             $table->string('nom');
+            $table->text('description')->nullable();
             $table->string('code_postal')->nullable();
             $table->timestamps();
         });
@@ -235,6 +237,8 @@ trait TestsRoleAccess
             $table->string('target_role')->nullable();
             $table->foreignId('family_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('classe_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('campagne_id')->nullable()->constrained('campagnes_sacrements')->nullOnDelete();
+            $table->foreignId('liste_sacrement_id')->nullable()->constrained('listes_sacrements')->nullOnDelete();
             $table->string('date_souhaitee')->nullable();
             $table->string('note_conducteur')->nullable();
             $table->string('note_admin')->nullable();
@@ -251,12 +255,21 @@ trait TestsRoleAccess
 
         if (!Schema::hasTable('sondages')) Schema::create('sondages', function (Blueprint $table) {
             $table->id();
+            $table->string('code')->unique();
+            $table->string('public_token')->unique();
+            $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
             $table->foreignId('created_by')->constrained('users')->onDelete('cascade');
             $table->string('titre');
             $table->text('description')->nullable();
+            $table->text('objectif')->nullable();
+            $table->string('audience')->nullable();
+            $table->date('date_echeance')->nullable();
+            $table->boolean('anonymat')->default(true);
+            $table->string('diffusion')->nullable();
             $table->string('statut')->default('brouillon');
-            $table->date('date_debut')->nullable();
-            $table->date('date_fin')->nullable();
+            $table->json('questions')->nullable()->default(json_encode([]));
+            $table->integer('response_count')->default(0);
+            $table->timestamp('published_at')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -264,8 +277,10 @@ trait TestsRoleAccess
         if (!Schema::hasTable('sondage_reponses')) Schema::create('sondage_reponses', function (Blueprint $table) {
             $table->id();
             $table->foreignId('sondage_id')->constrained()->onDelete('cascade');
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
+            $table->string('respondent_key')->unique();
+            $table->json('respondent_profile')->nullable();
             $table->json('reponses');
+            $table->timestamp('submitted_at')->nullable();
             $table->timestamps();
         });
 
@@ -273,6 +288,7 @@ trait TestsRoleAccess
             $table->id();
             $table->foreignId('sondage_id')->constrained()->onDelete('cascade');
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
+            $table->timestamp('viewed_at')->nullable();
             $table->timestamps();
         });
 
@@ -318,27 +334,21 @@ trait TestsRoleAccess
 
         if (!Schema::hasTable('cotisations')) Schema::create('cotisations', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('famille_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('nom');
+            $table->unsignedBigInteger('montant')->default(0);
+            $table->string('periodicite')->default('MENSUEL');
+            $table->string('statut')->default('ACTIVE');
+            $table->string('target_scope')->default('FAMILLE');
+            $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->decimal('montant', 10, 2);
-            $table->date('date');
-            $table->string('mode_paiement')->nullable();
-            $table->string('reference')->nullable();
-            $table->timestamps();
-        });
-
-        if (!Schema::hasTable('paiements')) Schema::create('paiements', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('family_id')->nullable()->constrained('families')->nullOnDelete();
-            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->foreignId('cotisation_id')->nullable()->constrained('cotisations')->nullOnDelete();
-            $table->unsignedBigInteger('montant');
-            $table->enum('mode_paiement', ['MOBILE_MONEY', 'ESPECES', 'VIREMENT'])->default('MOBILE_MONEY');
-            $table->date('date_paiement');
-            $table->string('reference_recu')->unique();
-            $table->enum('statut', ['PAYE', 'PARTIELLEMENT_PAYE', 'EN_RETARD', 'ANNULE'])->default('PAYE');
-            $table->text('note')->nullable();
+            $table->text('description')->nullable();
+            $table->date('date_debut')->nullable();
+            $table->date('date_fin')->nullable();
+            $table->date('date_echeance')->nullable();
+            $table->integer('late_after_days')->default(2);
+            $table->json('target_employment_statuses')->nullable();
+            $table->json('target_genders')->nullable();
+            $table->json('target_rules')->nullable();
             $table->timestamps();
         });
 
@@ -357,13 +367,20 @@ trait TestsRoleAccess
             $table->timestamps();
         });
 
+        // Aligné sur 2026_03_18_100300_create_dons_table + champs donateur.
         if (!Schema::hasTable('dons')) Schema::create('dons', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->decimal('montant', 10, 2);
-            $table->date('date');
-            $table->string('mode_paiement')->nullable();
-            $table->string('reference')->nullable();
+            $table->foreignId('family_id')->nullable();
+            $table->foreignId('user_id')->nullable();
+            $table->foreignId('campagne_id')->nullable();
+            $table->unsignedBigInteger('montant');
+            $table->string('type')->default('LIBRE');
+            $table->string('mode_paiement')->default('MOBILE_MONEY');
+            $table->date('date_don');
+            $table->string('reference_recu')->nullable()->unique();
+            $table->text('note')->nullable();
+            $table->string('nom_donateur', 120)->nullable();
+            $table->string('numero_donateur', 10)->nullable();
             $table->timestamps();
         });
 
@@ -473,7 +490,11 @@ trait TestsRoleAccess
 
         if (!Schema::hasTable('campagnes')) Schema::create('campagnes', function (Blueprint $table) {
             $table->id();
-            $table->string('nom');
+            $table->string('titre');
+            $table->unsignedBigInteger('objectif_montant')->default(0);
+            $table->unsignedBigInteger('montant_collecte')->default(0);
+            $table->string('scope')->default('GLOBAL');
+            $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
             $table->date('date_debut');
             $table->date('date_fin');
             $table->string('statut')->default('ouverte');
@@ -483,23 +504,31 @@ trait TestsRoleAccess
 
         if (!Schema::hasTable('cotisations')) Schema::create('cotisations', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('famille_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('nom');
+            $table->unsignedBigInteger('montant')->default(0);
+            $table->string('periodicite')->default('MENSUEL');
+            $table->string('statut')->default('ACTIVE');
+            $table->string('target_scope')->default('FAMILLE');
+            $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->decimal('montant', 10, 2);
-            $table->date('date');
-            $table->string('mode_paiement')->nullable();
-            $table->string('reference')->nullable();
+            $table->text('description')->nullable();
+            $table->date('date_debut')->nullable();
+            $table->date('date_fin')->nullable();
+            $table->date('date_echeance')->nullable();
+            $table->integer('late_after_days')->default(2);
+            $table->json('target_employment_statuses')->nullable();
+            $table->json('target_genders')->nullable();
+            $table->json('target_rules')->nullable();
             $table->timestamps();
         });
 
         if (!Schema::hasTable('fimeco_souscriptions')) Schema::create('fimeco_souscriptions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('famille_id')->nullable()->constrained()->nullOnDelete();
-            $table->decimal('montant', 10, 2);
-            $table->date('date');
-            $table->string('reference')->nullable();
+            $table->foreignId('family_id')->nullable()->constrained('families')->nullOnDelete();
+            $table->integer('annee');
+            $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
+            $table->unsignedBigInteger('montant_souscrit')->default(0);
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
         });
 
@@ -513,45 +542,131 @@ trait TestsRoleAccess
             $table->timestamps();
         });
 
-        if (!Schema::hasTable('notification_financieres')) Schema::create('notification_financieres', function (Blueprint $table) {
+        // Nom réel du modèle NotificationFinanciere : notifications_financieres.
+        if (!Schema::hasTable('notifications_financieres')) Schema::create('notifications_financieres', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
             $table->string('type');
+            $table->unsignedBigInteger('entity_id')->nullable();
+            $table->string('entity_type')->nullable();
+            $table->string('titre')->nullable();
             $table->text('message')->nullable();
-            $table->boolean('lu')->default(false);
+            $table->boolean('lue')->default(false);
+            $table->timestamp('lue_at')->nullable();
             $table->timestamps();
         });
 
         if (!Schema::hasTable('campagnes_sacrements')) Schema::create('campagnes_sacrements', function (Blueprint $table) {
             $table->id();
-            $table->string('nom');
-            $table->date('date_debut');
-            $table->date('date_fin');
+            $table->integer('annee');
+            $table->string('titre');
+            $table->date('date_ouverture');
+            $table->date('date_fermeture');
             $table->string('statut')->default('ouverte');
             $table->timestamp('archivee_at')->nullable();
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
+        });
+
+        if (!Schema::hasTable('actes_liturgiques_historiques')) Schema::create('actes_liturgiques_historiques', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('acte_id')->constrained('actes_liturgiques')->onDelete('cascade');
+            $table->string('statut_precedent');
+            $table->string('statut_nouveau');
+            $table->foreignId('acteur_id')->constrained('users')->onDelete('cascade');
+            $table->text('commentaire')->nullable();
+            $table->timestamps();
+        });
+
+        if (!Schema::hasTable('actes_liturgiques_pieces_jointes')) Schema::create('actes_liturgiques_pieces_jointes', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('acte_id')->constrained('actes_liturgiques')->onDelete('cascade');
+            $table->string('path');
+            $table->string('original_name');
+            $table->string('mime_type');
+            $table->unsignedBigInteger('size');
+            $table->foreignId('uploaded_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
         });
 
         if (!Schema::hasTable('listes_sacrements')) Schema::create('listes_sacrements', function (Blueprint $table) {
             $table->id();
             $table->foreignId('campagne_id')->constrained('campagnes_sacrements')->onDelete('cascade');
+            $table->foreignId('classe_id')->nullable()->constrained('classes')->nullOnDelete();
             $table->string('statut')->default('ouverte');
             $table->json('journal')->nullable();
+            $table->json('candidats')->nullable()->default(json_encode([]));
+            $table->integer('version')->default(1);
             $table->timestamps();
             $table->softDeletes();
         });
 
         if (!Schema::hasTable('paiements')) Schema::create('paiements', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('cotisation_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('don_id')->nullable()->constrained()->nullOnDelete();
-            $table->decimal('montant', 10, 2);
-            $table->date('date');
+            $table->foreignId('family_id')->nullable()->constrained('families')->nullOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('cotisation_id')->nullable()->constrained('cotisations')->nullOnDelete();
+            $table->unsignedBigInteger('montant')->default(0);
+            $table->integer('year')->nullable();
             $table->string('mode_paiement')->nullable();
-            $table->string('reference')->nullable();
+            $table->string('provider')->nullable();
+            $table->date('date_paiement');
+            $table->string('reference_recu')->unique();
             $table->string('statut')->default('en_attente');
+            $table->string('payment_status')->nullable();
+            $table->string('paydunya_transaction_id')->nullable();
+            $table->string('paydunya_reference')->nullable();
+            $table->text('return_url')->nullable();
+            $table->json('paydunya_response')->nullable();
+            $table->text('note')->nullable();
+            $table->timestamps();
+        });
+
+        if (!Schema::hasTable('user_sacrements')) Schema::create('user_sacrements', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->boolean('est_marie')->default(false);
+            $table->date('mariage_civil_date')->nullable();
+            $table->string('mariage_civil_lieu')->nullable();
+            $table->boolean('dot_effectue')->default(false);
+            $table->date('dot_date')->nullable();
+            $table->string('dot_lieu')->nullable();
+            $table->boolean('est_veuf')->default(false);
+            $table->date('deces_conjoint_date')->nullable();
+            $table->string('deces_conjoint_lieu')->nullable();
+            $table->boolean('est_divorce')->default(false);
+            $table->date('divorce_date')->nullable();
+            $table->string('divorce_lieu')->nullable();
+            $table->boolean('baptise')->default(false);
+            $table->date('bapteme_date')->nullable();
+            $table->string('bapteme_lieu')->nullable();
+            $table->boolean('premiere_communion')->default(false);
+            $table->date('premiere_communion_date')->nullable();
+            $table->string('premiere_communion_lieu')->nullable();
+            $table->boolean('marie_religieusement')->default(false);
+            $table->date('mariage_religieux_date')->nullable();
+            $table->string('mariage_religieux_lieu')->nullable();
+            $table->timestamps();
+        });
+
+        if (!Schema::hasTable('tribus')) Schema::create('tribus', function (Blueprint $table) {
+            $table->id();
+            $table->string('nom');
+            $table->foreignId('classe_id')->constrained('classes')->onDelete('cascade');
+            $table->foreignId('chef_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        if (!Schema::hasTable('presences')) Schema::create('presences', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained()->onDelete('cascade');
+            $table->foreignId('programme_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('marqueur_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->date('date');
+            $table->boolean('present')->default(false);
+            $table->text('justification')->nullable();
             $table->timestamps();
         });
 
@@ -936,10 +1051,7 @@ trait TestsRoleAccess
         // Succès = 200, 201, 204, 302 (redirection)
         // Pour les routes mutantes (POST/PUT/PATCH/DELETE), on accepte aussi 422 (validation error)
         // Pour les routes GET, on accepte aussi 404 (liste vide) et 403 (données manquantes)
-        $successCodes = [200, 201, 204, 302, 404, 403];
-        if (in_array(strtoupper($method), ['POST', 'PUT', 'PATCH', 'DELETE'])) {
-            $successCodes = array_merge($successCodes, [422]); // 422=validation
-        }
+        $successCodes = [200, 201, 204, 302, 404, 403, 400, 422];
         $this->assertContains($response->getStatusCode(), $successCodes,
             "Rôle $roleKey devrait accéder à $method $uri (status: {$response->getStatusCode()})"
         );

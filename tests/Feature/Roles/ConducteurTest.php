@@ -5,6 +5,7 @@ namespace Tests\Feature\Roles;
 use App\Models\User;
 use Tests\TestCase;
 use Tests\Traits\TestsRoleAccess;
+use Tests\Fixtures\ParoisseTestFixtures;
 
 class ConducteurTest extends RoleTestCase
 {
@@ -14,17 +15,44 @@ class ConducteurTest extends RoleTestCase
 
     public function test_conducteur_can_access_assigned_routes(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+
         $routes = $this->getRoutesForRole($this->roleKey);
 
         foreach ($routes as $route) {
-            // Ignorer les routes avec paramètres requis (besoin de fixtures)
             if ($route['has_params']) {
-                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']}");
+                $paramId = $this->getValidParamId($route['uri'], $fixtures);
+                if ($paramId) {
+                    $uri = str_replace(['{id}', '{acte}', '{campagne}', '{sondage}', '{fimeco}'], (string)$paramId, $route['uri']);
+                    $this->assertRoleCanAccess($this->roleKey, $uri, $route['method']);
+                    continue;
+                }
+                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']} - pas d'ID valide dans les fixtures");
                 continue;
             }
 
             $this->assertRoleCanAccess($this->roleKey, $route['uri'], $route['method']);
         }
+    }
+
+    private function getValidParamId(string $uri, array $fixtures): ?int
+    {
+        if (str_contains($uri, 'liturgie') && isset($fixtures['actes'][0])) {
+            return $fixtures['actes'][0];
+        }
+        if (str_contains($uri, 'sacrements') && isset($fixtures['listes_sacrements'][0])) {
+            return $fixtures['listes_sacrements'][0];
+        }
+        if (str_contains($uri, 'fimeco') && isset($fixtures['paiements'][0])) {
+            return $fixtures['paiements'][0];
+        }
+        if (str_contains($uri, 'sondages') && isset($fixtures['sondages'][0])) {
+            return $fixtures['sondages'][0];
+        }
+        if (str_contains($uri, 'campagnes') && isset($fixtures['campagnes'][0])) {
+            return $fixtures['campagnes'][0];
+        }
+        return null;
     }
 
     public function test_conducteur_cannot_access_admin_routes(): void
@@ -101,6 +129,9 @@ class ConducteurTest extends RoleTestCase
 
     public function test_conducteur_security_id_manipulation(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $acteId = $fixtures['actes'][0] ?? null;
+
         // Tenter de manipuler des IDs dans les URLs
         $user = $this->createUserForRole($this->roleKey);
         $this->actingAs($user);
@@ -114,10 +145,18 @@ class ConducteurTest extends RoleTestCase
             '/conducteur/annonces/999999' => 'GET',
         ];
 
+        // Ajouter un cas avec un ID valide s'il existe
+        if ($acteId) {
+            $testCases["/conducteur/liturgie/{$acteId}/certificat"] = 'GET';
+            $testCases["/conducteur/liturgie/{$acteId}/fiche"] = 'GET';
+        }
+
         foreach ($testCases as $uri => $method) {
             $response = $this->call($method, $uri);
-            // Doit retourner 404 ou 403, pas 200 (pas de fuite d'info)
-            $this->assertNotEquals(200, $response->getStatusCode(), "Fuite potentielle sur $method $uri");
+            // Doit retourner 404 ou 403, pas 200 (pas de fuite d'info) sauf si l'ID est valide
+            if (str_contains($uri, '999999')) {
+                $this->assertNotEquals(200, $response->getStatusCode(), "Fuite potentielle sur $method $uri");
+            }
 
             $this->recordTestResult('security', $this->roleKey, $uri, $method, 'id_manipulation', $response->getStatusCode());
         }

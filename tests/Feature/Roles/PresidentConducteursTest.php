@@ -5,6 +5,7 @@ namespace Tests\Feature\Roles;
 use App\Models\User;
 use Tests\TestCase;
 use Tests\Traits\TestsRoleAccess;
+use Tests\Fixtures\ParoisseTestFixtures;
 
 class PresidentConducteursTest extends RoleTestCase
 {
@@ -14,16 +15,44 @@ class PresidentConducteursTest extends RoleTestCase
 
     public function test_president_conducteurs_can_access_assigned_routes(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+
         $routes = $this->getRoutesForRole($this->roleKey);
 
         foreach ($routes as $route) {
             if ($route['has_params']) {
-                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']}");
+                $paramId = $this->getValidParamId($route['uri'], $fixtures);
+                if ($paramId) {
+                    $uri = str_replace(['{id}', '{acte}', '{campagne}', '{sondage}', '{fimeco}'], (string)$paramId, $route['uri']);
+                    $this->assertRoleCanAccess($this->roleKey, $uri, $route['method']);
+                    continue;
+                }
+                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']} - pas d'ID valide dans les fixtures");
                 continue;
             }
 
             $this->assertRoleCanAccess($this->roleKey, $route['uri'], $route['method']);
         }
+    }
+
+    private function getValidParamId(string $uri, array $fixtures): ?int
+    {
+        if (str_contains($uri, 'liturgie') && isset($fixtures['actes'][0])) {
+            return $fixtures['actes'][0];
+        }
+        if (str_contains($uri, 'sacrements') && isset($fixtures['listes_sacrements'][0])) {
+            return $fixtures['listes_sacrements'][0];
+        }
+        if (str_contains($uri, 'fimeco') && isset($fixtures['paiements'][0])) {
+            return $fixtures['paiements'][0];
+        }
+        if (str_contains($uri, 'sondages') && isset($fixtures['sondages'][0])) {
+            return $fixtures['sondages'][0];
+        }
+        if (str_contains($uri, 'campagnes') && isset($fixtures['campagnes'][0])) {
+            return $fixtures['campagnes'][0];
+        }
+        return null;
     }
 
     public function test_president_conducteurs_cannot_access_admin_routes(): void
@@ -93,12 +122,20 @@ class PresidentConducteursTest extends RoleTestCase
 
     public function test_president_conducteurs_can_validate_liturgie(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $acteId = $fixtures['actes'][0] ?? null;
+
         $user = $this->createUserForRole($this->roleKey);
         $this->actingAs($user);
 
         // Peut valider les actes liturgiques (accessible mais peut retourner 403 si pas de données)
         $response = $this->get('/president-conducteurs/liturgie/historique');
         $this->assertContains($response->getStatusCode(), [200, 403, 404]);
+
+        if ($acteId) {
+            $response = $this->get("/president-conducteurs/liturgie/{$acteId}/fiche-conducteur");
+            $this->assertContains($response->getStatusCode(), [200, 302, 403, 404]);
+        }
     }
 
     public function test_president_conducteurs_can_manage_flash_info(): void
@@ -135,6 +172,9 @@ class PresidentConducteursTest extends RoleTestCase
      */
     public function test_president_conducteurs_can_access_fiche_conducteur(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $acteId = $fixtures['actes'][0] ?? null;
+
         // Créer un pasteur pour l'acte
         $pasteur = User::factory()->create(['role' => 'pasteur']);
 
@@ -218,7 +258,7 @@ class PresidentConducteursTest extends RoleTestCase
         ]);
         $this->assertEquals(403, $response->getStatusCode(), "Responsable de famille ne peut pas nommer un président");
 
-        // Cas 4: Admin PEUT nommer un président
+        // Cas 4: Admin PEUT nommer un membre au Bureau des conducteurs
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin);
         $response = $this->put("/admin/membres/{$targetUser->id}", [
@@ -227,8 +267,10 @@ class PresidentConducteursTest extends RoleTestCase
             'email' => $targetUser->email,
             'is_president_conducteurs' => true,
         ]);
-        $this->assertContains($response->getStatusCode(), [200, 302], "Admin peut nommer un président");
-        $this->assertTrue($targetUser->fresh()->is_president_conducteurs);
+        $this->assertContains($response->getStatusCode(), [200, 302], "Admin peut nommer un membre au Bureau des conducteurs");
+        // Le rôle doit être bureau_conducteur et is_president_conducteurs = false
+        $this->assertEquals('bureau_conducteur', $targetUser->fresh()->role);
+        $this->assertFalse($targetUser->fresh()->is_president_conducteurs);
     }
 
     /**
@@ -285,6 +327,9 @@ class PresidentConducteursTest extends RoleTestCase
      */
     public function test_bureau_conducteur_role_can_access_fiche_conducteur(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $acteId = $fixtures['actes'][0] ?? null;
+
         // Créer un pasteur pour l'acte
         $pasteur = User::factory()->create(['role' => 'pasteur']);
 

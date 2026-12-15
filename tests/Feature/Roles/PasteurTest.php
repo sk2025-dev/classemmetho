@@ -4,6 +4,7 @@ namespace Tests\Feature\Roles;
 
 use Tests\TestCase;
 use Tests\Traits\TestsRoleAccess;
+use Tests\Fixtures\ParoisseTestFixtures;
 
 class PasteurTest extends RoleTestCase
 {
@@ -13,16 +14,46 @@ class PasteurTest extends RoleTestCase
 
     public function test_pasteur_can_access_assigned_routes(): void
     {
+        // Seeder les fixtures une seule fois
+        $fixtures = (new ParoisseTestFixtures())->seed();
+
         $routes = $this->getRoutesForRole($this->roleKey);
 
         foreach ($routes as $route) {
             if ($route['has_params']) {
-                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']}");
+                // Récupérer un ID valide depuis les fixtures pour les routes paramétrées
+                $paramId = $this->getValidParamId($route['uri'], $fixtures);
+                if ($paramId) {
+                    $uri = str_replace(['{id}', '{acte}', '{campagne}', '{sondage}', '{fimeco}'], (string)$paramId, $route['uri']);
+                    $this->assertRoleCanAccess($this->roleKey, $uri, $route['method']);
+                    continue;
+                }
+                $this->markTestSkipped("Route avec paramètre requis: {$route['uri']} - pas d'ID valide dans les fixtures");
                 continue;
             }
 
             $this->assertRoleCanAccess($this->roleKey, $route['uri'], $route['method']);
         }
+    }
+
+    private function getValidParamId(string $uri, array $fixtures): ?int
+    {
+        if (str_contains($uri, 'liturgie') && isset($fixtures['actes'][0])) {
+            return $fixtures['actes'][0];
+        }
+        if (str_contains($uri, 'sacrements') && isset($fixtures['listes_sacrements'][0])) {
+            return $fixtures['listes_sacrements'][0];
+        }
+        if (str_contains($uri, 'fimeco') && isset($fixtures['paiements'][0])) {
+            return $fixtures['paiements'][0];
+        }
+        if (str_contains($uri, 'sondages') && isset($fixtures['sondages'][0])) {
+            return $fixtures['sondages'][0];
+        }
+        if (str_contains($uri, 'campagnes') && isset($fixtures['campagnes'][0])) {
+            return $fixtures['campagnes'][0];
+        }
+        return null;
     }
 
     public function test_pasteur_cannot_access_admin_routes(): void
@@ -96,12 +127,21 @@ class PasteurTest extends RoleTestCase
 
     public function test_pasteur_security_liturgie_access(): void
     {
+        $fixtures = (new ParoisseTestFixtures())->seed();
+        $acteId = $fixtures['actes'][0] ?? null;
+
         $user = $this->createUserForRole($this->roleKey);
         $this->actingAs($user);
 
         // Pasteur gère les actes liturgiques
         $response = $this->get('/pasteur/liturgie');
         $this->assertContains($response->getStatusCode(), [200, 302, 403, 404, 500]);
+
+        // Si on a un acte, tester la route avec paramètre
+        if ($acteId) {
+            $response = $this->get("/pasteur/liturgie/{$acteId}");
+            $this->assertContains($response->getStatusCode(), [200, 302, 403, 404]);
+        }
 
         // Mais pas d'accès aux routes conducteur/liturgie
         $response = $this->get('/conducteur/liturgie');
