@@ -597,7 +597,7 @@ class ActeLiturgique extends Model
         // 3. Vérifier les statuts de cérémonie
         $details = $this->details ?? [];
         $ceremonyStatut = $details['ceremonie_statut'] ?? null;
-        if (str_starts_with($ceremonyStatut, 'CEREMONIE_REFUSEE_')) {
+        if ($ceremonyStatut && str_starts_with($ceremonyStatut, 'CEREMONIE_REFUSEE_')) {
             return match (true) {
                 $ceremonyStatut === 'CEREMONIE_REFUSEE_PAR_CONDUCTEUR' => 'Conducteur',
                 $ceremonyStatut === 'CEREMONIE_REFUSEE_PAR_PASTEUR' => 'Pasteur',

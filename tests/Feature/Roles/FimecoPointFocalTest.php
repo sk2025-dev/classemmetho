@@ -113,16 +113,15 @@ class FimecoPointFocalTest extends RoleTestCase
     public function test_fimeco_point_focal_cannot_access_other_roles(): void
     {
         // Point Focal EST un conducteur avec fonction spéciale
-        // Il a accès aux routes conducteur (c'est un conducteur)
-        // Mais PAS aux routes admin, pasteur, responsable_famille, membre_famille, president_conducteurs, secretariat, tresorier
+        // Il a accès aux routes conducteur (c'est un conducteur) ET à la trésorerie (scopé à sa classe)
+        // Mais PAS aux routes admin, pasteur, responsable_famille, membre_famille, president_conducteurs, secretariat
         $this->testCrossRoleAccess($this->roleKey, 'admin');
         $this->testCrossRoleAccess($this->roleKey, 'pasteur');
         $this->testCrossRoleAccess($this->roleKey, 'responsable_famille');
         $this->testCrossRoleAccess($this->roleKey, 'membre_famille');
         $this->testCrossRoleAccess($this->roleKey, 'president_conducteurs');
         $this->testCrossRoleAccess($this->roleKey, 'secretariat');
-        $this->testCrossRoleAccess($this->roleKey, 'tresorier');
-        // Note: conducteur est OK car Point Focal EST un conducteur
+        // Note: trésorerie est maintenant accessible (scopé à la classe du point focal)
     }
 
     public function test_fimeco_point_focal_security_function_and_classe_required(): void

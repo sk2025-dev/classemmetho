@@ -115,9 +115,14 @@ class PresidentConducteursTest extends RoleTestCase
         $this->testCrossRoleAccess($this->roleKey, 'fimeco_point_focal');
     }
 
-    public function test_president_conducteurs_cannot_access_tresorier_routes(): void
+    public function test_president_conducteurs_can_access_tresorier_routes(): void
     {
-        $this->testCrossRoleAccess($this->roleKey, 'tresorier');
+        // Le président des conducteurs (role=bureau_conducteur) a accès à la trésorerie
+        $user = $this->createUserForRole($this->roleKey);
+        $this->actingAs($user);
+
+        $response = $this->get('/tresorier/tresorerie');
+        $this->assertEquals(200, $response->getStatusCode(), "Le président des conducteurs doit accéder à la trésorerie");
     }
 
     public function test_president_conducteurs_can_validate_liturgie(): void

@@ -95,9 +95,14 @@ class ConducteurTest extends RoleTestCase
         $this->testCrossRoleAccess($this->roleKey, 'fimeco_point_focal');
     }
 
-    public function test_conducteur_cannot_access_tresorier_routes(): void
+    public function test_conducteur_can_access_tresorier_routes(): void
     {
-        $this->testCrossRoleAccess($this->roleKey, 'tresorier');
+        // Le conducteur a maintenant accès à la trésorerie de sa classe
+        $user = $this->createUserForRole($this->roleKey);
+        $this->actingAs($user);
+
+        $response = $this->get('/tresorier/tresorerie');
+        $this->assertEquals(200, $response->getStatusCode(), "Le conducteur doit accéder à la trésorerie de sa classe");
     }
 
     public function test_conducteur_security_direct_url_access(): void
