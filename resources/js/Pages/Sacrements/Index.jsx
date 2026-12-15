@@ -103,7 +103,7 @@ function Stepper({ currentStep, isRefused, isCancelled, isACorriger, correctionM
     );
 }
 
-const labels = { brouillon: 'Brouillon', soumis: 'À vérifier', a_corriger: 'À corriger par la famille', controle: 'Validé par le conducteur — en attente de transmission au Président des conducteurs', transmis: 'Liste transmise', admis: 'Admis par le pasteur', partiel: 'Célébration partielle', celebre: 'Célébré', refuse: 'Refusé / exclu', annule: 'Annulé', reporte: 'Reporté', archive: 'Archivé', bureau: 'En attente du bureau', pasteur: 'En attente du pasteur', retour_bureau: 'Retournée par le bureau', retour_pasteur: 'Retournée par le pasteur', validee: 'Validée par le pasteur', refusee: 'Refusée' };
+const labels = { brouillon: 'Brouillon', soumis: 'À vérifier', a_corriger: 'À corriger par la famille', controle: 'Validé par le conducteur — en attente de transmission au Bureau des conducteurs', transmis: 'Liste transmise', admis: 'Admis par le pasteur', partiel: 'Célébration partielle', celebre: 'Célébré', refuse: 'Refusé / exclu', annule: 'Annulé', reporte: 'Reporté', archive: 'Archivé', bureau: 'En attente du bureau', pasteur: 'En attente du pasteur', retour_bureau: 'Retournée par le bureau', retour_pasteur: 'Retournée par le pasteur', validee: 'Validée par le pasteur', refusee: 'Refusée' };
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
 const emptyDetails = { bapteme_date: '', bapteme_lieu: '', telephone: '', telephone2: '', email: '', parents: '', parrain: '', marraine: '', observations: '' };
 const url = (path = '') => withBasePath('', `/sacrements${path}`);

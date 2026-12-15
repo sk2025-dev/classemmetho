@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useForm, Link, router, usePage } from "@inertiajs/react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import WelcomeLoader from "../Components/WelcomeLoader";
 import { withBasePath } from "../Utils/urlHelper";
 
@@ -251,35 +251,52 @@ export default function Login() {
                                     className="space-y-6"
                                 >
                                     <div className="text-left relative">
-                                        <label className="block text-gray-700 font-medium mb-2">
+                                        <label
+                                            htmlFor="password"
+                                            className="block text-gray-700 font-medium mb-2"
+                                        >
                                             Mot de passe
                                         </label>
-                                        <input
-                                            type={
-                                                showPassword
-                                                    ? "text"
-                                                    : "password"
-                                            }
-                                            value={data.password}
-                                            onChange={(e) =>
-                                                setData(
-                                                    "password",
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="Votre mot de passe"
-                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-400 focus:outline-none"
-                                            required
-                                        />
-                                        {/* <button
-                                            type="button"
-                                            onClick={() =>
-                                                setShowPassword(!showPassword)
-                                            }
-                                            className="absolute right-3 top-9 text-gray-500 hover:text-[#1e2a78]"
-                                        >
-                                            {showPassword ? "🙈" : "👁️"}
-                                        </button> */}
+                                        <div className="relative flex items-center">
+                                            <input
+                                                id="password"
+                                                type={
+                                                    showPassword
+                                                        ? "text"
+                                                        : "password"
+                                                }
+                                                value={data.password}
+                                                onChange={(e) =>
+                                                    setData(
+                                                        "password",
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Votre mot de passe"
+                                                autoComplete="current-password"
+                                                className="w-full pl-4 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-400 focus:outline-none"
+                                                required
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowPassword(!showPassword)
+                                                }
+                                                aria-label={
+                                                    showPassword
+                                                        ? "Masquer le mot de passe"
+                                                        : "Afficher le mot de passe"
+                                                }
+                                                aria-pressed={showPassword}
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-500 hover:text-slate-700 focus:outline-none focus-visible:text-slate-700"
+                                            >
+                                                {showPassword ? (
+                                                    <EyeOff className="h-5 w-5" aria-hidden="true" />
+                                                ) : (
+                                                    <Eye className="h-5 w-5" aria-hidden="true" />
+                                                )}
+                                            </button>
+                                        </div>
                                     </div>
 
                                     {/* Zone d'erreur avec compte à rebours */}
@@ -324,8 +341,15 @@ export default function Login() {
                     </div>
                 </div>
 
-                {/* Animations CSS */}
+                {/* Animations CSS + Masquage icônes natives navigateurs */}
                 <style>{`
+          /* Masquer les icônes natives du navigateur pour le mot de passe */
+          input[type="password"]::-ms-reveal,
+          input[type="password"]::-ms-clear,
+          input[type="password"]::-webkit-credentials-auto-fill-button {
+            display: none !important;
+          }
+
           @keyframes fadeIn {
             from { opacity: 0; transform: translateY(20px); }
             to { opacity: 1; transform: translateY(0); }
