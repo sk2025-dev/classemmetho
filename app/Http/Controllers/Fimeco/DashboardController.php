@@ -22,7 +22,7 @@ class DashboardController extends Controller
 {
     private const MIN_ANNEE = 1900;
     private const MAX_ANNEE = 2100;
-    private const VERSEMENTS_PER_PAGE = 20;
+    private const VERSEMENTS_PER_PAGE = 10;
     private const FAMILY_VERSEMENTS_PER_PAGE = 10;
     private const MODES_PAIEMENT = ['MOBILE_MONEY', 'ESPECES', 'VIREMENT', 'CHEQUE'];
 
@@ -34,9 +34,31 @@ class DashboardController extends Controller
 
         $currentYear = (int) now()->year;
         $requestedYear = $request->integer('annee');
+
+        // Récupérer toutes les années disponibles (souscriptions + paiements)
+        $availableYears = FimecoSouscription::query()
+            ->distinct()
+            ->pluck('annee')
+            ->merge(
+                Paiement::query()
+                    ->whereIn('cotisation_id', $this->fimecoCotisations()->pluck('id'))
+                    ->whereNotNull('year')
+                    ->distinct()
+                    ->pluck('year')
+            )
+            ->map(fn ($value) => (int) $value)
+            ->filter(fn (int $value) => $value >= self::MIN_ANNEE && $value <= self::MAX_ANNEE)
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        // Si aucune année demandée ou invalide, utiliser la plus récente disponible (pas nécessairement l'année courante)
+        // Cela permet d'afficher les données des exercices passés créés par les seeders
+        $defaultYear = $availableYears->first() ?? $currentYear;
+
         $year = $requestedYear >= self::MIN_ANNEE && $requestedYear <= self::MAX_ANNEE
             ? $requestedYear
-            : $currentYear;
+            : $defaultYear;
 
         $fimecoCotisations = $this->fimecoCotisations()->get(['id', 'nom', 'classe_id', 'statut']);
         $fimecoCotisationIds = $fimecoCotisations->pluck('id');

@@ -25,7 +25,7 @@ class TribuController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur' || !$user->classe_id) {
+        if (!$user->hasConducteurAccess() || !$user->classe_id) {
             abort(403, 'Accès non autorisé au module tribu.');
         }
 
@@ -151,7 +151,7 @@ class TribuController extends Controller
             return back()->withErrors(['error' => 'Ce membre n\'est pas dans votre classe.']);
         }
 
-        if (!in_array($membre->role, ['membre_famille', 'responsable_famille', 'conducteur'], true)) {
+        if (!in_array($membre->role, ['membre_famille', 'responsable_famille', 'conducteur', 'bureau_conducteur'], true)) {
             return back()->withErrors(['error' => 'Ce membre ne peut pas être affecté à une tribu.']);
         }
 

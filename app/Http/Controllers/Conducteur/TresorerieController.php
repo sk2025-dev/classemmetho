@@ -1160,7 +1160,7 @@ class TresorerieController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['message' => 'Seul le conducteur peut assigner un trésorier.'], 403);
         }
 
@@ -1231,7 +1231,7 @@ class TresorerieController extends Controller
     {
         $user = Auth::user();
 
-        if ($user->role !== 'conducteur') {
+        if (!$user->hasConducteurAccess()) {
             return response()->json(['message' => 'Seul le conducteur peut retirer le trésorier.'], 403);
         }
 
@@ -1359,16 +1359,12 @@ class TresorerieController extends Controller
             return false;
         }
 
-        if ($user->role === 'conducteur') {
+        // Le conducteur et le bureau_conducteur de la classe ont accès
+        if ($user->hasConducteurAccess()) {
             return true;
         }
 
-        if (!in_array($user->role, ['membre_famille', 'tresorier', 'responsable_famille'], true)) {
-            return false;
-        }
-
-        // Utiliser la table pivot (fonctions) pour détecter le trésorier
-        // permet qu'une personne soit à la fois trésorier et marqueur de présence
+        // Les membres de la classe désignés trésorier ont aussi accès
         $tresorierFonction = Fonction::query()
             ->whereRaw('LOWER(nom) = ?', ['trésorier'])
             ->orWhereRaw('LOWER(nom) = ?', ['tresorier'])
@@ -1378,7 +1374,8 @@ class TresorerieController extends Controller
             return false;
         }
 
-        // Vérifier via la table pivot (fonctions) au lieu de fonction_id (legacy)
+        // Vérifier : l'utilisateur a la fonction trésorier
+        // (le contrôleur scope ensuite toutes les requêtes à $user->classe_id)
         return $user->fonctions->contains('id', $tresorierFonction->id);
     }
 }
