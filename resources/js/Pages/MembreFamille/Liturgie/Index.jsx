@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "@inertiajs/react";
-import { ArrowLeft, Download, FileText, User, Calendar, Phone, Mail, Users, Info, Megaphone, Church, Heart, CheckCircle, XCircle, AlertTriangle, AlertCircle, ClipboardList, Building, Cross, Globe, Check, Sparkles, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, FileText, User, Calendar, Phone, Mail, Users, Info, Megaphone, Church, Heart, CheckCircle, XCircle, AlertTriangle, AlertCircle, ClipboardList, Building, Cross, Globe, Check, Sparkles, Loader2, BookOpen } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -11,7 +11,7 @@ import {
 import {
     getRefusalInfo,
 } from "../../Liturgie/helpers/acteTypes";
-import { getStatusLabel, getDossierStepIndex, getDossierStageLabel } from "../../Liturgie/constants/workflowLabels";
+import { getStatusLabel, getDossierStepIndex, getDossierStageLabel, countActesParCategorie } from "../../Liturgie/constants/workflowLabels";
 
 /* eslint-disable react-hooks/set-state-in-effect */
 
@@ -170,10 +170,13 @@ export default function Index({
     }, [localActes, normalizedSacrementsDossiers]);
 
     const total = combinedActeRequests.length;
-    const enCours = combinedActeRequests.filter((a) =>
-        IN_PROGRESS.includes(a.statut),
-    ).length;
-    const valides = combinedActeRequests.filter((a) => VALID.includes(a.statut)).length;
+    // KPIs calculés sur le DERNIER statut de chaque acte (En cours / Succès / Échec)
+    const kpisActes = useMemo(
+        () => countActesParCategorie(combinedActeRequests),
+        [combinedActeRequests],
+    );
+    const enCours = kpisActes.en_cours;
+    const succes = kpisActes.succes;
     const familyName = guessFamilyName(familyMembers);
     const detailRows = useMemo(
         () => formatDetails(selectedActe?.details),
@@ -325,8 +328,8 @@ export default function Index({
                             Bonjour, <span>{familyName}</span>
                         </div>
                         <div className="welcome-sub">
-                            {enCours} demande(s) en cours · {valides} acte(s)
-                            validé(s) · Certificats disponibles au
+                            {enCours} demande(s) en cours · {succes} acte(s)
+                            abouti(s) · Certificats disponibles au
                             téléchargement
                         </div>
                     </div>
@@ -335,7 +338,7 @@ export default function Index({
                             {enCours} en cours
                         </span>
                         <span className="chip chip-sage">
-                            {valides} validés
+                            {succes} succès
                         </span>
                         <span className="chip chip-amber">
                             {familyMembers.length} membres
@@ -345,23 +348,24 @@ export default function Index({
 
                 {/* ── KPI ── */}
                 <div className="kpi-row">
-                    <Kpi
-                        tone="terra"
-                        tag="Total"
-                        value={total}
-                        label="Demandes soumises"
-                    />
+                    {/* Le total reste visible dans les libellés « sur N demandes » */}
                     <Kpi
                         tone="amber"
                         tag="En cours"
                         value={enCours}
-                        label="En attente de validation"
+                        label={`Dossiers en traitement · sur ${total} demandes`}
                     />
                     <Kpi
                         tone="sage"
-                        tag="Validés"
-                        value={valides}
-                        label="Actes validés & certifiés"
+                        tag="Succès"
+                        value={succes}
+                        label={`Validés, publiés ou célébrés · sur ${total}`}
+                    />
+                    <Kpi
+                        tone="red"
+                        tag="Échec"
+                        value={kpisActes.echec}
+                        label={`Refusés ou annulés · sur ${total}`}
                     />
                     <Kpi
                         tone="violet"
@@ -447,13 +451,20 @@ export default function Index({
                                         </div>
                                     </div>
                                     <Link
-                                        href={withBasePath(
-                                            "",
-                                            "/membre-famille/liturgie/nouvelle",
-                                        )}
+                                        href={withBasePath("", "/sacrements")}
                                         className="ph-link"
+                                        style={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: 6,
+                                            background: "linear-gradient(90deg, #7C3AED, #4F46E5)",
+                                            color: "#fff",
+                                            border: "none",
+                                            fontWeight: 700,
+                                        }}
+                                        title="Accéder au module Baptême & Première communion"
                                     >
-                                        + Nouvelle
+                                        <BookOpen size={14} /> <Sparkles size={14} /> Baptême & Communion
                                     </Link>
                                 </div>
                                 {localActes.length === 0 && (
@@ -1451,7 +1462,7 @@ export default function Index({
                                             <div className="ann-cs-line" />
                                             <div className="ann-cs-text">
                                                 <strong>
-                                                    Président des conducteurs
+                                                    Bureau des conducteurs
                                                 </strong>
                                                 <span>Bureau des conducteurs</span>
                                             </div>
@@ -2615,10 +2626,10 @@ const styles = `
 .kpi{background:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.7);border-radius:12px;padding:18px;position:relative;overflow:hidden;box-shadow:0 10px 25px rgba(15,23,42,.16);backdrop-filter:blur(8px);transition:transform .2s,box-shadow .2s}
 .kpi:hover{transform:translateY(-2px)}
 .kpi-bar{position:absolute;left:0;top:0;bottom:0;width:4px}
-.kpi-bar.terra{background:#C06040}.kpi-bar.amber{background:#B87A20}.kpi-bar.sage{background:#4A7C5E}.kpi-bar.sky{background:#3A7CA8}.kpi-bar.violet{background:#5B3FAF}
+.kpi-bar.terra{background:#C06040}.kpi-bar.amber{background:#B87A20}.kpi-bar.sage{background:#4A7C5E}.kpi-bar.sky{background:#3A7CA8}.kpi-bar.violet{background:#5B3FAF}.kpi-bar.red{background:#B03A2E}
 .kpi-inner{padding-left:12px}.kpi-top{display:flex;justify-content:flex-end;margin-bottom:8px}
 .kpi-tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px}
-.kpi-tag.terra{background:rgba(192,96,64,.08);color:#C06040}.kpi-tag.amber{background:rgba(184,122,32,.08);color:#B87A20}.kpi-tag.sage{background:rgba(74,124,94,.08);color:#4A7C5E}.kpi-tag.sky{background:rgba(58,124,168,.08);color:#3A7CA8}.kpi-tag.violet{background:rgba(91,63,175,.08);color:#5B3FAF}
+.kpi-tag.terra{background:rgba(192,96,64,.08);color:#C06040}.kpi-tag.amber{background:rgba(184,122,32,.08);color:#B87A20}.kpi-tag.sage{background:rgba(74,124,94,.08);color:#4A7C5E}.kpi-tag.sky{background:rgba(58,124,168,.08);color:#3A7CA8}.kpi-tag.violet{background:rgba(91,63,175,.08);color:#5B3FAF}.kpi-tag.red{background:rgba(176,58,46,.08);color:#B03A2E}
 .kpi-n{font-size:36px;font-weight:800;line-height:1}.kpi-l{font-size:12px;color:#9C9484;margin-top:4px}
 
 /* ── tabs ── */

@@ -390,7 +390,7 @@ export default function RegisterFamille({
     // IDs des fonctions interdites pour le responsable / membres (CM-021)
     // Calculés à partir de churchRoles chargé depuis le serveur
     const forbiddenFonctionIds = useMemo(() => {
-        const excludedNames = ["Marqueur de présence", "Président des conducteurs"];
+        const excludedNames = ["Marqueur de présence", "Bureau des conducteurs"];
         return churchRoles
             .filter((role) => excludedNames.includes(role.nom))
             .map((role) => String(role.id));
@@ -1740,7 +1740,7 @@ export default function RegisterFamille({
                                     excludedFunctionIds={forbiddenFonctionIds}
                                     excludedFunctions={[
                                         "Marqueur de présence",
-                                        "Président des conducteurs",
+                                        "Bureau des conducteurs",
                                     ]}
                                 />
                             </FormField>
@@ -2440,7 +2440,7 @@ export default function RegisterFamille({
                                                 excludedFunctionIds={forbiddenFonctionIds}
                                                 excludedFunctions={[
                                                     "Marqueur de présence",
-                                                    "Président des conducteurs",
+                                                    "Bureau des conducteurs",
                                                 ]}
                                             />
                                         </FormField>

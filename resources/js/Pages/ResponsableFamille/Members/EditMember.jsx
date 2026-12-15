@@ -764,7 +764,7 @@ export default function EditMember({ member, family, villes = [], forbiddenFonct
                                     excludedFunctionIds={forbiddenFonctionIds}
                                     excludedFunctions={[
                                         "Marqueur de présence",
-                                        "Président des conducteurs",
+                                        "Bureau des conducteurs",
                                     ]}
                                 />
                             </FormField>

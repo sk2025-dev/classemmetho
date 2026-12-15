@@ -48,7 +48,7 @@ class ProfileController extends Controller
             $requestedValue = (bool) $request->input('is_president_conducteurs');
             $currentValue = (bool) $user->is_president_conducteurs;
             if ($requestedValue !== $currentValue) {
-                abort(403, 'Seul un administrateur peut nommer ou révoquer le Président des conducteurs.');
+                abort(403, 'Seul un administrateur peut nommer ou révoquer un membre du Bureau des conducteurs.');
             }
         }
 

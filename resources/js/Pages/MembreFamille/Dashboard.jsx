@@ -181,6 +181,14 @@ export default function Dashboard({
             bg: "bg-pink-100",
         },
         {
+            title: "Liturgie",
+            desc: "Suivi de mes demandes d'actes",
+            icon: "liturgique",
+            href: "/membre-famille/liturgie",
+            color: "text-purple-600",
+            bg: "bg-purple-100",
+        },
+        {
             title: "Sujets de Prières",
             desc: "Partagez vos intentions",
             icon: "priere",
@@ -316,7 +324,7 @@ export default function Dashboard({
                             className="group block relative"
                         >
                             {/* Filigrane logo supprimé */}
-                            <div className="bg-white text-gray-800 rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 p-6 h-full border-2 border-yellow-400 group-hover:border-t-4 group-hover:border-blue-500 relative overflow-hidden z-10">
+                            <div className="bg-white text-gray-800 rounded-xl shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 p-6 h-full border-t-4 border-yellow-400 group-hover:border-blue-500 relative overflow-hidden z-10">
                                 <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
                                     <Icon
                                         name={item.icon}

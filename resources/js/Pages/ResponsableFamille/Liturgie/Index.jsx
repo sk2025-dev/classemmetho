@@ -18,7 +18,7 @@ import {
     isPriere,
     getRefusalInfo,
 } from "../../Liturgie/helpers/acteTypes";
-import { getStatusLabel, getDossierStepIndex, getDossierStageLabel } from "../../Liturgie/constants/workflowLabels";
+import { getStatusLabel, getDossierStepIndex, getDossierStageLabel, countActesParCategorie } from "../../Liturgie/constants/workflowLabels";
 
 /* eslint-disable react-hooks/set-state-in-effect */
 
@@ -863,21 +863,6 @@ export default function Index({
     }, [localActes, normalizedSacrementsDossiers]);
 
     const acteRequests = combinedActeRequests;
-    const total = acteRequests.length;
-    const enCours = acteRequests.filter((a) =>
-        IN_PROGRESS.includes(
-            String(a.statut || "")
-                .trim()
-                .toUpperCase(),
-        ),
-    ).length;
-    const valides = acteRequests.filter((a) =>
-        VALID.includes(
-            String(a.statut || "")
-                .trim()
-                .toUpperCase(),
-        ),
-    ).length;
     const familyName = guessFamilyName(familyMembers);
     const isMarriage =
         String(selectedActe?.type_acte || "")
@@ -934,17 +919,23 @@ export default function Index({
             result = result.filter((a) => !isAnnonceRecord(a));
         }
 
+        // Types de filtre qui incluent le type combiné bapteme_premiere_communion
+        const baptemeInclusive = ['bapteme', 'premiere_communion'];
+        const shouldIncludeCombined = baptemeInclusive.includes(quickFilter);
+
         if (
             quickFilter &&
             quickFilter !== "all" &&
             quickFilter !== "mes_demandes" &&
             quickFilter !== "mes_annonces"
         ) {
-            result = result.filter((a) =>
-                String(a.type_acte || "")
-                    .toLowerCase()
-                    .includes(quickFilter.toLowerCase()),
-            );
+            result = result.filter((a) => {
+                const type = String(a.type_acte || "").toLowerCase();
+                if (shouldIncludeCombined && type === 'bapteme_premiere_communion') {
+                    return true;
+                }
+                return type.includes(quickFilter.toLowerCase());
+            });
         }
 
         if (!filterNeedle) return result;
@@ -1055,32 +1046,11 @@ export default function Index({
         annPage * ANN_PER_PAGE,
     );
 
-    /* ── stats annonces ── */
-    const annStats = useMemo(
-        () => ({
-            total: annoncesForTab.length,
-            enCours: annoncesForTab.filter((a) =>
-                IN_PROGRESS.includes(
-                    String(a.statut || "")
-                        .trim()
-                        .toUpperCase(),
-                ),
-            ).length,
-            validees: annoncesForTab.filter((a) =>
-                VALID.includes(
-                    String(a.statut || "")
-                        .trim()
-                        .toUpperCase(),
-                ),
-            ).length,
-            refusees: annoncesForTab.filter((a) =>
-                String(a.statut || "")
-                    .trim()
-                    .toUpperCase()
-                    .startsWith("REFUSEE"),
-            ).length,
-        }),
-        [annoncesForTab],
+    /* ── KPIs actes + annonces : catégorie calculée sur le DERNIER statut
+          (En cours / Succès / Échec), même règle que les autres tableaux de bord ── */
+    const kpisActes = useMemo(
+        () => countActesParCategorie([...acteRequests, ...annoncesForTab]),
+        [acteRequests, annoncesForTab],
     );
 
     /* ── helpers ── */
@@ -1346,17 +1316,17 @@ export default function Index({
                             Bonjour, <span>{familyName}</span>
                         </div>
                         <div className="welcome-sub">
-                            {enCours + annStats.enCours} demande(s) en cours · {valides + annStats.validees} acte(s)
-                            validé(s) · Certificats disponibles au
+                            {kpisActes.en_cours} demande(s) en cours · {kpisActes.succes} acte(s)
+                            abouti(s) · Certificats disponibles au
                             téléchargement
                         </div>
                     </div>
                     <div className="chips">
                         <span className="chip chip-terra">
-                            {enCours + annStats.enCours} en cours
+                            {kpisActes.en_cours} en cours
                         </span>
                         <span className="chip chip-sage">
-                            {valides + annStats.validees} validés
+                            {kpisActes.succes} succès
                         </span>
                         <span className="chip chip-amber">
                             {familyMembers.length} membres
@@ -1366,23 +1336,24 @@ export default function Index({
 
                 {/* ── KPI ── */}
                 <div className="kpi-row">
-                    <Kpi
-                        tone="terra"
-                        tag="Total"
-                        value={total + annStats.total}
-                        label="Demandes soumises"
-                    />
+                    {/* Le total reste visible dans les libellés « sur N demandes » */}
                     <Kpi
                         tone="amber"
                         tag="En cours"
-                        value={enCours + annStats.enCours}
-                        label="En attente de validation"
+                        value={kpisActes.en_cours}
+                        label={`Dossiers en traitement · sur ${kpisActes.total} demandes`}
                     />
                     <Kpi
                         tone="sage"
-                        tag="Validés"
-                        value={valides + annStats.validees}
-                        label="Actes validés & certifiés"
+                        tag="Succès"
+                        value={kpisActes.succes}
+                        label={`Validés, publiés ou célébrés · sur ${kpisActes.total}`}
+                    />
+                    <Kpi
+                        tone="red"
+                        tag="Échec"
+                        value={kpisActes.echec}
+                        label={`Refusés ou annulés · sur ${kpisActes.total}`}
                     />
                     <Kpi
                         tone="violet"
@@ -1435,9 +1406,9 @@ export default function Index({
                                 />
                             </svg>
                             Mes actes
-                            {(enCours + annStats.enCours) > 0 && (
+                            {kpisActes.en_cours > 0 && (
                                 <span className="tbadge tbadge-terra">
-                                    {enCours + annStats.enCours}
+                                    {kpisActes.en_cours}
                                 </span>
                             )}
                         </button>
@@ -1451,10 +1422,13 @@ export default function Index({
                             <option value="all">🔎 Tous les contenus</option>
                             <optgroup label="Actes liturgiques">
                                 <option value="bapteme">Baptême</option>
-                                <option value="mariage">Mariage</option>
                                 <option value="premiere_communion">
                                     Première Communion
                                 </option>
+                                <option value="bapteme_premiere_communion">
+                                    Baptême & Première communion
+                                </option>
+                                <option value="mariage">Mariage</option>
                                 <option value="naissance">Naissance</option>
                                 <option value="deces">Décès</option>
                             </optgroup>
@@ -3532,10 +3506,10 @@ const styles = `
 .kpi{background:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.7);border-radius:12px;padding:18px;position:relative;overflow:hidden;box-shadow:0 10px 25px rgba(15,23,42,.16);backdrop-filter:blur(8px);transition:transform .2s,box-shadow .2s}
 .kpi:hover{transform:translateY(-2px)}
 .kpi-bar{position:absolute;left:0;top:0;bottom:0;width:4px}
-.kpi-bar.terra{background:#C06040}.kpi-bar.amber{background:#B87A20}.kpi-bar.sage{background:#4A7C5E}.kpi-bar.sky{background:#3A7CA8}.kpi-bar.violet{background:#5B3FAF}
+.kpi-bar.terra{background:#C06040}.kpi-bar.amber{background:#B87A20}.kpi-bar.sage{background:#4A7C5E}.kpi-bar.sky{background:#3A7CA8}.kpi-bar.violet{background:#5B3FAF}.kpi-bar.red{background:#B03A2E}
 .kpi-inner{padding-left:12px}.kpi-top{display:flex;justify-content:flex-end;margin-bottom:8px}
 .kpi-tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px}
-.kpi-tag.terra{background:rgba(192,96,64,.08);color:#C06040}.kpi-tag.amber{background:rgba(184,122,32,.08);color:#B87A20}.kpi-tag.sage{background:rgba(74,124,94,.08);color:#4A7C5E}.kpi-tag.sky{background:rgba(58,124,168,.08);color:#3A7CA8}.kpi-tag.violet{background:rgba(91,63,175,.08);color:#5B3FAF}
+.kpi-tag.terra{background:rgba(192,96,64,.08);color:#C06040}.kpi-tag.amber{background:rgba(184,122,32,.08);color:#B87A20}.kpi-tag.sage{background:rgba(74,124,94,.08);color:#4A7C5E}.kpi-tag.sky{background:rgba(58,124,168,.08);color:#3A7CA8}.kpi-tag.violet{background:rgba(91,63,175,.08);color:#5B3FAF}.kpi-tag.red{background:rgba(176,58,46,.08);color:#B03A2E}
 .kpi-n{font-size:36px;font-weight:800;line-height:1}.kpi-l{font-size:12px;color:#9C9484;margin-top:4px}
 
 /* ── tabs ── */
