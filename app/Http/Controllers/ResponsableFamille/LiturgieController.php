@@ -35,6 +35,12 @@ class LiturgieController extends Controller
     /** Nombre d'actes affichés par page dans le flux unifié « Mes actes ». */
     private const ACTES_PER_PAGE = 5;
 
+    /** Nombre d'annonces affichées par page dans l'onglet « Mes annonces ». */
+    private const ANNONCES_PER_PAGE = 5;
+
+    /** Groupes de statut du filtre « Mes annonces » (regroupement 4 états réels). */
+    private const ANN_STATUT_GROUPES = ['attente', 'publiee', 'refusee', 'archivee'];
+
     /** Types proposés dans le filtre « Type » du flux unifié (actes + demandes de prière). */
     private const TYPES_FILTRABLES = [
         ActeLiturgique::TYPE_BAPTEME,
@@ -59,7 +65,7 @@ class LiturgieController extends Controller
             $user,
             $familyMembers->pluck('id')
         );
-        [$flashAnnonces, $flashInfoBadgeCount] = $this->loadFlashAnnonces($user);
+        [$flashAnnonces, $flashInfoBadgeCount, $annoncesFilters] = $this->loadFlashAnnonces($request, $user);
 
         $classeIds = $familyMembers->pluck('classe_id')->filter()->unique();
         $conducteurs = User::query()
@@ -88,6 +94,7 @@ class LiturgieController extends Controller
             'familyMembers' => $familyMembers,
             'conducteurs' => $conducteurs,
             'flashAnnonces' => $flashAnnonces,
+            'annoncesFilters' => $annoncesFilters,
             'annoncesParoisse' => $annoncesParoisse,
             'flashInfoBadgeCount' => $flashInfoBadgeCount,
         ]);
@@ -877,24 +884,97 @@ class LiturgieController extends Controller
     }
 
     /**
-     * Flash info soumises par le responsable (onglet « Mes annonces ») + badge des
-     * publications non encore vues, qui sont ensuite marquées comme vues.
-     *
-     * @return array{0: Collection, 1: int}
+     * Valide les filtres dédiés de l'onglet « Mes annonces » reçus dans la query string.
+     * Toute valeur inconnue est ignorée (aucune erreur, aucun filtre appliqué).
      */
-    private function loadFlashAnnonces(User $user): array
+    private function resolveAnnoncesFilters(Request $request): array
     {
-        $flashAnnonces = ActeLiturgique::where('created_by', $user->id)
-            ->annoncesParoissiales()
-            ->whereNull('family_id')
-            ->latest()
-            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'type_acte'])
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                return $this->enrichActeWithPermissions($acte, $user);
+        $texte = function (string $key) use ($request): string {
+            $value = $request->query($key);
+            return is_string($value) ? trim($value) : '';
+        };
+
+        $statut = $texte('ann_statut');
+
+        // Clés alignées sur les noms de paramètres query (annoncesFilters.ann_q / annoncesFilters.ann_statut)
+        return [
+            'ann_q' => mb_substr($texte('ann_q'), 0, 100),
+            'ann_statut' => in_array($statut, self::ANN_STATUT_GROUPES, true) ? $statut : '',
+        ];
+    }
+
+    /**
+     * Annonces soumises par le responsable (onglet « Mes annonces ») : flash info,
+     * annonces liturgiques et autres annonces — hors demandes de prière familiales,
+     * qui suivent déjà dans le flux « Mes actes ».
+     *
+     * Paginées côté serveur (5 par page, plus récentes en premier) avec filtres dédiés
+     * (recherche texte ann_q + statut regroupé ann_statut), indépendants des filtres
+     * du flux « Mes actes ». Le badge des publications non encore vues est ensuite
+     * marqué comme vu.
+     *
+     * @return array{0: LengthAwarePaginator, 1: int, 2: array}
+     */
+    private function loadFlashAnnonces(Request $request, User $user): array
+    {
+        $filters = $this->resolveAnnoncesFilters($request);
+
+        $base = ActeLiturgique::query()
+            ->where('created_by', $user->id)
+            ->annonces()
+            ->where(function (Builder $q) {
+                // Prières / grâces / générales / félicitations rattachées à une famille :
+                // déjà suivies dans « Mes actes » — exclues pour éviter toute duplication.
+                $q->whereNull('family_id')
+                    ->orWhereNotIn('type_acte', ActeLiturgique::PRIERE_TYPES);
             });
 
-        $nonVues = ActeLiturgique::where('created_by', $user->id)
-            ->annoncesParoissiales()
+        $query = clone $base;
+
+        // Filtre statut : comparaisons sur les GROUPES (attente/publiee/refusee/archivee),
+        // car le statut brut en base peut être intermédiaire (EN_ATTENTE_CONDUCTEUR, …)
+        if ($filters['ann_statut'] !== '') {
+            $query->where(function (Builder $q) use ($filters) {
+                match ($filters['ann_statut']) {
+                    'refusee' => $q->where('statut', 'like', 'REFUSEE%'),
+                    'publiee' => $q->whereIn('statut', [
+                        ActeLiturgique::STATUT_PUBLIEE,
+                        ActeLiturgique::STATUT_CELEBRE,
+                    ]),
+                    'archivee' => $q->whereIn('statut', [
+                        ActeLiturgique::STATUT_ARCHIVEE,
+                        ActeLiturgique::STATUT_TERMINE,
+                        ActeLiturgique::STATUT_ANNULEE,
+                    ]),
+                    default => $q->whereNotIn('statut', [
+                        ActeLiturgique::STATUT_PUBLIEE,
+                        ActeLiturgique::STATUT_CELEBRE,
+                        ActeLiturgique::STATUT_ARCHIVEE,
+                        ActeLiturgique::STATUT_TERMINE,
+                        ActeLiturgique::STATUT_ANNULEE,
+                    ])->where('statut', 'not like', 'REFUSEE%'),
+                };
+            });
+        }
+
+        if ($filters['ann_q'] !== '') {
+            $like = '%' . addcslashes($filters['ann_q'], '%_\\') . '%';
+            $query->where(function (Builder $q) use ($like) {
+                $q->where('reference', 'like', $like)
+                    ->orWhere('details->titre', 'like', $like)
+                    ->orWhere('details->contenu', 'like', $like);
+            });
+        }
+
+        $flashAnnonces = $query
+            ->with(['membre:id,prenom,nom', 'createur:id,prenom,nom'])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->paginate(self::ANNONCES_PER_PAGE, ['*'], 'annonces_page')
+            ->withQueryString()
+            ->through(fn (ActeLiturgique $acte) => $this->enrichActeWithPermissions($acte, $user));
+
+        $nonVues = (clone $base)
             ->whereNull('family_id')
             ->where('statut', ActeLiturgique::STATUT_PUBLIEE)
             ->where('vu_par_demandeur', false);
@@ -904,7 +984,7 @@ class LiturgieController extends Controller
             $nonVues->update(['vu_par_demandeur' => true]);
         }
 
-        return [$flashAnnonces, $flashInfoBadgeCount];
+        return [$flashAnnonces, $flashInfoBadgeCount, $filters];
     }
 
     /**

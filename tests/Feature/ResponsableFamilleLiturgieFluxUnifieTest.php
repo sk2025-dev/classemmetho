@@ -76,13 +76,83 @@ class ResponsableFamilleLiturgieFluxUnifieTest extends RoleTestCase
                 $page->component('ResponsableFamille/Liturgie/Index')
                     ->where('unifiedActes.total', 3)
                     ->where('actesStats.total', 3)
-                    ->where('flashAnnonces.0.id', $flashInfo->id);
+                    // « Mes annonces » : paginator 5/page — les 2 annonces du responsable
+                    // (flash info + annonce liturgique), la prière familiale exclue.
+                    ->where('flashAnnonces.per_page', 5)
+                    ->where('flashAnnonces.total', 2);
 
                 $ids = collect($page->toArray()['props']['unifiedActes']['data'])->pluck('id');
                 $this->assertEqualsCanonicalizing([$mariage->id, $sacrement->id, $priere->id], $ids->all());
                 $this->assertNotContains($annonceLiturgique->id, $ids);
                 $this->assertNotContains($autreFamille->id, $ids);
+
+                $annonces = collect($page->toArray()['props']['flashAnnonces']['data'])->pluck('id');
+                $this->assertEqualsCanonicalizing([$flashInfo->id, $annonceLiturgique->id], $annonces->all());
+                $this->assertNotContains($priere->id, $annonces);
             });
+    }
+
+    public function test_mes_annonces_sont_paginees_et_filtrees_cote_serveur(): void
+    {
+        // 7 annonces du responsable (5/page → 2 pages), plus une prière familiale exclue
+        foreach (range(1, 7) as $i) {
+            $this->acte([
+                'type_acte' => 'generale',
+                'est_annonce' => true,
+                'created_at' => now()->subDays(10 - $i),
+            ]);
+        }
+        $this->acte(['type_acte' => 'priere', 'est_annonce' => true, 'family_id' => $this->responsable->family_id]);
+
+        // La prière familiale (family_id renseigné) est exclue : seule la plus
+        // récente des 7 annonces paroissiales compte.
+        $plusRecente = ActeLiturgique::query()
+            ->whereNull('family_id')
+            ->latest('created_at')
+            ->first();
+
+        $this->actingAs($this->responsable)
+            ->get('/responsable-famille/liturgie')
+            ->assertInertia(fn ($page) => $page
+                ->has('flashAnnonces.data', 5)
+                ->where('flashAnnonces.total', 7)
+                ->where('flashAnnonces.per_page', 5)
+                ->where('flashAnnonces.data.0.id', $plusRecente->id)
+                // Filtres dédiés vides par défaut
+                ->where('annoncesFilters.ann_q', '')
+                ->where('annoncesFilters.ann_statut', '')
+            );
+
+        $this->actingAs($this->responsable)
+            ->get('/responsable-famille/liturgie?annonces_page=2')
+            ->assertInertia(fn ($page) => $page
+                ->has('flashAnnonces.data', 2)
+                ->where('flashAnnonces.current_page', 2)
+            );
+
+        // Filtre statut regroupé « publiee »
+        $publiee = $this->acte(['type_acte' => 'generale', 'est_annonce' => true, 'statut' => 'PUBLIEE']);
+        $this->actingAs($this->responsable)
+            ->get('/responsable-famille/liturgie?ann_statut=publiee')
+            ->assertInertia(fn ($page) => $page
+                ->where('annoncesFilters.ann_statut', 'publiee')
+                ->has('flashAnnonces.data', 1)
+                ->where('flashAnnonces.data.0.id', $publiee->id)
+            );
+
+        // Recherche texte sur le titre
+        $concert = $this->acte([
+            'type_acte' => 'generale',
+            'est_annonce' => true,
+            'details' => ['titre' => 'Concert de louange', 'contenu' => 'Venez nombreux'],
+        ]);
+        $this->actingAs($this->responsable)
+            ->get('/responsable-famille/liturgie?ann_q=louange')
+            ->assertInertia(fn ($page) => $page
+                ->where('annoncesFilters.ann_q', 'louange')
+                ->has('flashAnnonces.data', 1)
+                ->where('flashAnnonces.data.0.id', $concert->id)
+            );
     }
 
     public function test_pagination_serveur_de_5_actes_par_page(): void
