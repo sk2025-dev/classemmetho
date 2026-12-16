@@ -14,8 +14,12 @@ const STATUTS_TERMINES = ["CELEBRE", "TERMINE"];
  * Carte unique du flux « Mes actes », identique pour tous les types :
  * en-tête (type, membre, statut, date de création), stepline détaillée,
  * informations clés propres au type, puis actions.
+ *
+ * Les actions « Choisir une date » (mariage) et « Programme d'obsèques » ne
+ * sont proposées que si le parent fournit les callbacks correspondants : une
+ * page en lecture seule (ex. Membre Famille) peut les omettre.
  */
-export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony, onProgramme }) {
+export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony, onProgramme, ficheBase = "/responsable-famille" }) {
     const steps = useMemo(() => buildStepline(acte), [acte]);
     const infos = useMemo(() => infosCles(acte), [acte]);
     const badge = badgeActe(acte);
@@ -31,7 +35,7 @@ export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony
 
     const ouvrirDocument = () => {
         if (!doc.disponible) return;
-        if (doc.priere) window.open(urlFichePriere(acte), "_blank", "noopener");
+        if (doc.priere) window.open(urlFichePriere(acte, ficheBase), "_blank", "noopener");
         else onPreview(acte);
     };
 
@@ -88,7 +92,7 @@ export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony
                 <button type="button" className="btn-see" onClick={() => onDetails(acte)}>
                     <Eye size={13} /> Voir le détail
                 </button>
-                {type === "deces" && !termine && (
+                {type === "deces" && !termine && typeof onProgramme === "function" && (
                     <button
                         type="button"
                         className={`btn-pdf ${acte.can_edit_programme ? "" : "btn-disabled"}`}
@@ -103,7 +107,7 @@ export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony
                         {programmeClos ? "Programme clôturé" : "Programme d'obsèques"}
                     </button>
                 )}
-                {type === "mariage" && !termine && (
+                {type === "mariage" && !termine && typeof onCeremony === "function" && (
                     <button
                         type="button"
                         className={`btn-pdf ${acte.can_choose_date ? "" : "btn-disabled"}`}

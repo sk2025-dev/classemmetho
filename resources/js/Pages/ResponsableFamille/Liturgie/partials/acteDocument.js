@@ -15,8 +15,13 @@ const FICHE_PRIERE_DISPONIBLE = [
     "TERMINE",
 ];
 
-export function urlFichePriere(acte) {
-    return withBasePath("", `/responsable-famille/annonces/${acte.id}/fiche`);
+/**
+ * URL de la fiche PDF d'une demande de prière.
+ * `ficheBase` permet à une autre page (ex. Membre Famille) de pointer vers sa
+ * propre route de fiche : « /membre-famille ».
+ */
+export function urlFichePriere(acte, ficheBase = "/responsable-famille") {
+    return withBasePath("", `${ficheBase}/annonces/${acte.id}/fiche`);
 }
 
 export function documentActe(acte) {

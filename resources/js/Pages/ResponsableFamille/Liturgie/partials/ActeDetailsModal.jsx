@@ -38,7 +38,7 @@ function taille(octets) {
  * (général, personnes, spécifique au type, pièces jointes) et son historique complet
  * (exécutant + date/heure + motif pour chaque étape).
  */
-export default function ActeDetailsModal({ acte, onClose, onPreview }) {
+export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille" }) {
     const steps = useMemo(() => buildStepline(acte), [acte]);
     const historique = useMemo(() => buildHistorique(acte), [acte]);
     const sections = useMemo(() => sectionsDetails(acte), [acte]);
@@ -54,7 +54,7 @@ export default function ActeDetailsModal({ acte, onClose, onPreview }) {
 
     const ouvrirDocument = () => {
         if (!doc.disponible) return;
-        if (doc.priere) window.open(urlFichePriere(acte), "_blank", "noopener");
+        if (doc.priere) window.open(urlFichePriere(acte, ficheBase), "_blank", "noopener");
         else onPreview(acte);
     };
 

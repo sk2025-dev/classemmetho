@@ -105,6 +105,33 @@ export const unifiedStyles = `
 .uf-journal-who{font-size:12px;color:#5C5748;margin-top:2px}
 .uf-journal-comment{font-size:12px;font-style:italic;color:#5C5748;margin-top:4px;white-space:pre-wrap}
 
+/* ── Classes partagées des cartes / badges / pagination (utilisées par UnifiedActeCard,
+   UnifiedActesList et ActeDetailsModal). Elles doivent exister sur TOUTES les pages
+   qui affichent le flux unifié (Responsable Famille ET Membre Famille) ; les pages
+   qui les redéfinissent à l'identique dans leurs propres styles ne sont pas impactées. ── */
+.demande{padding:18px 22px;border-bottom:1px solid #E8E4DC}.demande:last-child{border-bottom:none}
+.d-top{display:flex;align-items:flex-start;gap:14px;margin-bottom:12px}
+.d-icon{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.d-icon.terra{background:rgba(192,96,64,.08);border:1px solid rgba(192,96,64,.2);color:#C06040}
+.d-icon.sage{background:rgba(74,124,94,.08);border:1px solid rgba(74,124,94,.2);color:#4A7C5E}
+.d-icon.amber{background:rgba(184,122,32,.08);border:1px solid rgba(184,122,32,.22);color:#B87A20}
+.d-content{flex:1;min-width:0}
+.d-name{font-size:14px;font-weight:700}
+.d-meta{font-size:11.5px;color:#9C9484;display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.04em}
+.bdot{width:5px;height:5px;border-radius:50%;background:currentColor}
+.b-cond{background:rgba(58,124,168,.08);color:#3A7CA8;border:1px solid rgba(58,124,168,.2)}
+.b-pastor{background:rgba(124,111,205,.08);color:#7C6FCD;border:1px solid rgba(124,111,205,.22)}
+.b-valid{background:rgba(74,124,94,.08);color:#4A7C5E;border:1px solid rgba(74,124,94,.2)}
+.b-refuse{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:12px 22px;border-top:1px solid #E8E4DC;background:#FBFAF8}
+.pager-btn{border:1px solid #D6D1C7;background:#F5F4F0;color:#5C5748;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer}
+.pager-btn:disabled{opacity:.5;cursor:not-allowed}
+.pager-info{font-size:11.5px;color:#9C9484;font-weight:700}
+.rf-empty-details{font-size:12px;color:#9C9484;padding:10px 0}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
 @media(max-width:768px){
   .uf-grid{grid-template-columns:1fr}
   .uf-select{max-width:none;flex:1 1 45%}

@@ -39,7 +39,11 @@ const estLienNumerique = (lien) => /^\d+$/.test(String(lien.label).trim());
 
 /**
  * Flux unifié « Mes actes » : filtres appliqués côté serveur, cartes uniformes,
- * pagination Laravel (10 par page, plus récents en premier).
+ * pagination Laravel (5 par page, plus récents en premier).
+ *
+ * `typeOptions` permet à un autre flux (ex. Membre Famille) de proposer un
+ * sous-ensemble des types ; le filtre « membre » n'est affiché que s'il y a
+ * plusieurs membres dans la famille.
  */
 export default function UnifiedActesList({
     paginator,
@@ -53,6 +57,8 @@ export default function UnifiedActesList({
     onPreview,
     onCeremony,
     onProgramme,
+    typeOptions = OPTIONS_TYPE,
+    ficheBase = "/responsable-famille",
 }) {
     const [recherche, setRecherche] = useState(filters.q || "");
 
@@ -79,7 +85,7 @@ export default function UnifiedActesList({
                     onChange={(e) => onFilter({ type: e.target.value })}
                 >
                     <option value="">Tous les types</option>
-                    {OPTIONS_TYPE.map((g) => (
+                    {typeOptions.map((g) => (
                         <optgroup key={g.groupe} label={g.groupe}>
                             {g.options.map(([value, label]) => (
                                 <option key={value} value={value}>
@@ -102,19 +108,21 @@ export default function UnifiedActesList({
                         </option>
                     ))}
                 </select>
-                <select
-                    className="uf-select"
-                    aria-label="Filtrer par membre"
-                    value={filters.membre ?? ""}
-                    onChange={(e) => onFilter({ membre: e.target.value })}
-                >
-                    <option value="">Tous les membres</option>
-                    {familyMembers.map((m) => (
-                        <option key={m.id} value={m.id}>
-                            {`${m.prenom || ""} ${m.nom || ""}`.trim()}
-                        </option>
-                    ))}
-                </select>
+                {(familyMembers?.length ?? 0) > 1 && (
+                    <select
+                        className="uf-select"
+                        aria-label="Filtrer par membre"
+                        value={filters.membre ?? ""}
+                        onChange={(e) => onFilter({ membre: e.target.value })}
+                    >
+                        <option value="">Tous les membres</option>
+                        {familyMembers.map((m) => (
+                            <option key={m.id} value={m.id}>
+                                {`${m.prenom || ""} ${m.nom || ""}`.trim()}
+                            </option>
+                        ))}
+                    </select>
+                )}
                 <label className="uf-search">
                     <Search size={14} />
                     <input
@@ -159,6 +167,7 @@ export default function UnifiedActesList({
                         onPreview={onPreview}
                         onCeremony={onCeremony}
                         onProgramme={onProgramme}
+                        ficheBase={ficheBase}
                     />
                 ))}
             </div>
