@@ -219,8 +219,11 @@ export default function Index({
     kpisActes = null,
     familyMembers = [],
     allMembers = [],
-    annoncesParoissiales: rawAnnoncesParoissiales = [],
-    demandesPriere: rawDemandesPriere = [],
+    /* Attention : ces props sont lues sous leur nom direct dans tout le composant
+       (annoncesParoissiales, demandesPriere) — aucun alias ici, sous peine de
+       ReferenceError au premier rendu. */
+    annoncesParoissiales = [],
+    demandesPriere = [],
     annoncesHistorique: rawAnnoncesHistorique = [],
     calendarEvents = [],
     mesDemandes = [],
@@ -282,6 +285,44 @@ export default function Index({
             setDemandesPrierePaginator(demandesPriere);
         }
     }, [demandesPriere]);
+
+    /* ── Couche de compatibilité « annonces » (liste combinée en attente) ──
+       Le serveur envoie désormais deux listes séparées (annoncesParoissiales et
+       demandesPriere). D'anciens appels (actions groupées, reprogrammation,
+       création d'annonce…) lisent encore `annonces` et écrivent via
+       `setAnnonces`. On reconstruit ici l'union des deux listes sans modifier
+       ces appelants : les mises à jour sont répercutées dans la bonne liste
+       locale selon l'identifiant d'origine. */
+    const annonces = useMemo(
+        () => [...localAnnoncesParoissiales, ...localDemandesPriere],
+        [localAnnoncesParoissiales, localDemandesPriere],
+    );
+
+    const setAnnonces = useCallback(
+        (updater) => {
+            const current = [...localAnnoncesParoissiales, ...localDemandesPriere];
+            const next = typeof updater === "function" ? updater(current) : updater;
+            const nextById = new Map(next.map((a) => [a.id, a]));
+            setLocalAnnoncesParoissiales((prev) =>
+                prev
+                    .map((a) => nextById.get(a.id) ?? a)
+                    .filter((a) => nextById.has(a.id)),
+            );
+            setLocalDemandesPriere((prev) =>
+                prev
+                    .map((a) => nextById.get(a.id) ?? a)
+                    .filter((a) => nextById.has(a.id)),
+            );
+            // Éléments nouvellement créés (absents des deux listes) : ils
+            // rejoignent la liste des annonces paroissiales.
+            const localIds = new Set(current.map((a) => a.id));
+            const added = next.filter((a) => !localIds.has(a.id));
+            if (added.length > 0) {
+                setLocalAnnoncesParoissiales((prev) => [...added, ...prev]);
+            }
+        },
+        [localAnnoncesParoissiales, localDemandesPriere],
+    );
 
     const currentPage = actesPaginator?.current_page || 1;
     const lastPage = actesPaginator?.last_page || 1;
@@ -426,9 +467,6 @@ export default function Index({
     useEffect(() => {
         setHistoriqueList(historique || []);
     }, [historique]);
-    useEffect(() => {
-        setAnnonces(rawAnnonces || []);
-    }, [rawAnnonces]);
     const annHistKey = useMemo(
         () =>
             (rawAnnoncesHistorique || [])
@@ -698,6 +736,13 @@ export default function Index({
 
         return result;
     }, [localDemandesPriere, demandesPriereSearch, demandesPriereClasseFilter, demandesPriereFamilleFilter, demandesPriereStatusFilter, currentUserId, selectedFamily, selectedClasse]);
+
+    // Annonces en attente affichées (les deux flux filtrés combinés) :
+    // sert à la pagination et au « tout sélectionner » des annonces.
+    const annFiltered = useMemo(
+        () => [...filteredAnnoncesParoissiales, ...filteredDemandesPriere],
+        [filteredAnnoncesParoissiales, filteredDemandesPriere],
+    );
 
     const unsentCeremonyActes = useMemo(() => {
         const isFicheMarkedAsSent = (value) => {

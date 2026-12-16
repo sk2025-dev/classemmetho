@@ -1,3 +1,4 @@
+/* global Image — global navigateur utilisé pour charger les logos avant l'export PDF. */
 import { withBasePath } from '../../../Utils/urlHelper';
 
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };

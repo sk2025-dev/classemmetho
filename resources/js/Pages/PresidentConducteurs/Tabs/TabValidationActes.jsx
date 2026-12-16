@@ -8,14 +8,38 @@ import {
 import { withBasePath } from "../../../Utils/urlHelper";
 import { getStatusLabel } from "../../Liturgie/constants/workflowLabels";
 import TabHistoriqueActes, { TYPE_OPTIONS as HISTORIQUE_TYPE_OPTIONS } from "./TabHistoriqueActes";
+import ActeDetailsModal from "../../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
+import { unifiedStyles } from "../../ResponsableFamille/Liturgie/partials/unifiedStyles";
 import useToast from "../../../Hooks/useToast";
 import ToastContainer from "../../../Components/ToastContainer";
 import {
     CheckCircle, XCircle, Clock, FileText,
     ChevronDown, ChevronUp, AlertCircle, Send, RotateCcw,
     User, BookOpen, Calendar, Hash, Bell, RefreshCw, Search,
-    Eye, Download, AlertTriangle, Sparkles,
+    Eye, Sparkles,
 } from "lucide-react";
+
+/* ─── Styles de la modale de détails partagée ──────────
+   Les classes de base (.modal-overlay, .modal, .btn-m*) sont définies au niveau
+   de la page Responsable Famille et ne sont PAS globales : on les embarque ici
+   (auto-suffisance du composant) en plus de unifiedStyles (classes uf-*, stepline). */
+const MODAL_CSS = `
+.modal-overlay{display:none}
+.modal-overlay.open{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:18px;z-index:120;backdrop-filter:blur(6px)}
+.modal{width:100%;max-width:760px;max-height:90vh;overflow:auto;background:#fff;border:1px solid #E8E4DC;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.3);animation:mIn .28s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes mIn{from{opacity:0;transform:scale(.97) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #E8E4DC}
+.modal-title{font-size:18px;font-weight:800;color:#1E1B16}
+.modal-sub{font-size:12px;color:#9C9484;margin-top:3px}
+.modal-close{width:30px;height:30px;border-radius:7px;border:1px solid #D6D1C7;background:#F5F4F0;color:#5C5748;cursor:pointer;font-size:18px;line-height:1}
+.modal-body{padding:18px 22px}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid #E8E4DC;background:#FBFAF8}
+.btn-mghost{padding:9px 18px;border-radius:8px;background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.btn-msubmit{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;border-radius:8px;background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(124,58,237,.3);transition:all .2s}
+.btn-msubmit:disabled{opacity:.5;cursor:not-allowed}
+.btn-msubmit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px rgba(124,58,237,.35)}
+.rf-empty-details{font-size:12px;color:#9C9484;padding:10px 0}
+`;
 
 /* ─── Helpers ────────────────────────────────────────── */
 const isSacrement = acte => ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'].includes(acte.type_acte);
@@ -45,22 +69,6 @@ const TYPE_COLORS = {
 
 function typeColor(type) {
     return TYPE_COLORS[type] || TYPE_COLORS.default;
-}
-
-function prettyDateHeure(val) {
-    if (!val) return "—";
-    const d = new Date(val);
-    if (isNaN(d)) return val;
-    return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })
-        + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-}
-
-function heureCulteLabel(val) {
-    if (!val) return "—";
-    const v = String(val).toLowerCase().trim();
-    if (/^0?7\s*[h:]\s*30/.test(v)) return "Culte de 07h30";
-    if (/^0?9\s*[h:]\s*30/.test(v)) return "Culte de 09h30";
-    return String(val);
 }
 
 function prettyDate(val) {
@@ -98,7 +106,7 @@ function Pagination({ paginator, onPage }) {
 }
 
 /* ─── ActeCard ────────────────────────────────────────── */
-function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggleSelect }) {
+function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggleSelect, onViewDetails }) {
     const { error } = useToast();
     const [expanded, setExpanded] = useState(false);
     const [motifRefus, setMotifRefus] = useState("");
@@ -106,7 +114,6 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
     const [commentaireValidation, setCommentaireValidation] = useState("");
     const [showValidateForm, setShowValidateForm] = useState(false);
     const [programmeBusy, setProgrammeBusy] = useState(false);
-    const [showDetailModal, setShowDetailModal] = useState(false);
 
     const toggleProgrammeCloture = async () => {
         const clos =
@@ -155,7 +162,6 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
     };
 
     return (
-        <>
         <div
             className={`bg-white rounded-xl shadow-sm border overflow-hidden transition-shadow hover:shadow-md ${selected ? "ring-2 ring-purple-400" : ""}`}
             style={{ borderColor: selected ? "#a78bfa" : col.border }}
@@ -307,9 +313,10 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
                     <Link href={withBasePath('', `/sacrements${acte.campagne_id ? `?campagne_id=${acte.campagne_id}` : ''}#listes-transmises`)} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Examiner et valider la liste → Pasteur</Link>
                 </div> : !showRefuseForm && !showValidateForm ? (
                     <div className="flex items-center gap-2 flex-wrap">
-                        {/* Voir détails complets */}
+                        {/* Voir détails complets (modale partagée ActeDetailsModal) */}
                         <button
-                            onClick={() => setShowDetailModal(true)}
+                            type="button"
+                            onClick={() => onViewDetails?.(acte)}
                             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-gray-300 text-gray-700 bg-white rounded-lg hover:bg-gray-50 transition-colors"
                         >
                             <Eye size={13} /> Voir détails complets
@@ -438,200 +445,16 @@ function ActeCard({ acte, onValidate, onRefuse, isProcessing, selected, onToggle
                 )}
             </div>
         </div>
-        {showDetailModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => setShowDetailModal(false)}>
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-between p-4 border-b border-gray-200 sticky top-0 bg-white z-10 rounded-t-2xl">
-                            <div>
-                                <h3 className="text-lg font-bold text-gray-900">Détails complets de l'acte</h3>
-                                <p className="text-sm text-gray-500">{TYPE_LABELS[type] || type} — {membre ? `${membre.prenom} ${membre.nom}` : "—"}</p>
-                            </div>
-                            <button onClick={() => setShowDetailModal(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none p-1">×</button>
-                        </div>
-                        <div className="p-4 space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Demandeur</label>
-                                    <p className="font-medium text-gray-900">{acte.createur ? `${acte.createur.prenom} ${acte.createur.nom}` : (membre ? `${membre.prenom} ${membre.nom}` : "—")}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Demande soumise le</label>
-                                    <p className="font-medium text-gray-900">{prettyDateHeure(acte.created_at)}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Heure du culte</label>
-                                    <p className="font-medium text-gray-900">{heureCulteLabel(acte.details?.heure_culte)}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Candidat</label>
-                                    <p className="font-medium text-gray-900">{membre ? `${membre.prenom} ${membre.nom}` : "—"}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Famille</label>
-                                    <p className="font-medium text-gray-900">{acte.family?.nom || acte.membre?.family?.nom || acte.famille?.nom || "—"}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Classe</label>
-                                    <p className="font-medium text-gray-900">{acte.classe?.nom || "—"}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Conducteur</label>
-                                    <p className="font-medium text-gray-900">{conducteurName}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Type d'acte</label>
-                                    <p className="font-medium text-gray-900">{TYPE_LABELS[type] || type}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Référence</label>
-                                    <p className="font-medium text-gray-900 font-mono text-sm">{acte.reference || `ACTE-${acte.id}`}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Date souhaitée</label>
-                                    <p className="font-medium text-gray-900">{prettyDate(acte.date_souhaitee)}</p>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-medium text-gray-500">Statut</label>
-                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style={{ background: col.bg, color: col.text, border: `1px solid ${col.border}` }}>
-                                        {getStatusLabel(acte.statut)}
-                                    </span>
-                                </div>
-                            </div>
-
-                            {Array.isArray(acte.historiques) && acte.historiques.length > 0 && (
-                                <div className="border-t border-gray-200 pt-4">
-                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><Clock size={16} /> Historique du dossier</h4>
-                                    <ol className="space-y-2">
-                                        {[...acte.historiques]
-                                            .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))
-                                            .map((h) => (
-                                                <li key={h.id} className="bg-gray-50 rounded-lg p-3 text-sm">
-                                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                                        <span className="font-medium text-gray-900">
-                                                            {h.statut_precedent ? `${getStatusLabel(h.statut_precedent)} → ` : ""}{getStatusLabel(h.statut_nouveau)}
-                                                        </span>
-                                                        <span className="text-xs text-gray-500">{prettyDateHeure(h.created_at)}</span>
-                                                    </div>
-                                                    <div className="text-xs text-gray-600 mt-1">
-                                                        Par {h.acteur ? `${h.acteur.prenom} ${h.acteur.nom}` : "—"}
-                                                        {h.commentaire ? ` · ${h.commentaire}` : ""}
-                                                    </div>
-                                                </li>
-                                            ))}
-                                    </ol>
-                                </div>
-                            )}
-
-                            {acte.details && Object.keys(acte.details).length > 0 && (
-                                <div className="border-t border-gray-200 pt-4">
-                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><FileText size={16} /> Informations renseignées</h4>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        {Object.entries(acte.details)
-                                            .filter(([k]) => ![
-                                                "fiche_conducteur_envoye",
-                                                "fiche_pasteur_envoyee",
-                                                "programme_evenements",
-                                                "programme_clos_par_id",
-                                            ].includes(k))
-                                            .map(([k, v]) => (
-                                                <div key={k} className="bg-gray-50 rounded-lg p-3">
-                                                    <label className="text-xs font-medium text-gray-500 capitalize">{k.replace(/_/g, " ")}</label>
-                                                    <p className="text-sm font-medium text-gray-900 break-words mt-1">{typeof v === "object" ? JSON.stringify(v) : String(v || "—")}</p>
-                                                </div>
-                                            ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {type === "bapteme" || type === "premiere_communion" || type === "bapteme_premiere_communion" ? (
-                                <div className="border-t border-gray-200 pt-4">
-                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><AlertTriangle size={16} className="text-amber-600" /> Parents / Parrain / Marraine</h4>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                        {['parents', 'parrain', 'marraine'].map(field => (
-                                            <div key={field} className="bg-gray-50 rounded-lg p-3">
-                                                <label className="text-xs font-medium text-gray-500 capitalize">{field}</label>
-                                                <p className="text-sm font-medium text-gray-900 break-words mt-1">{acte.details?.[field] || "—"}</p>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ) : null}
-
-                            {type === "mariage" ? (
-                                <div className="border-t border-gray-200 pt-4">
-                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">Conjoints / Témoins</h4>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        {['conjoint_1', 'conjoint_2', 'temoin_homme', 'temoin_femme'].map(field => (
-                                            <div key={field} className="bg-gray-50 rounded-lg p-3">
-                                                <label className="text-xs font-medium text-gray-500 capitalize">{field.replace(/_/g, " ")}</label>
-                                                <p className="text-sm font-medium text-gray-900 break-words mt-1">{acte.details?.[field] || "—"}</p>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ) : null}
-
-                            {acte.indicateurs && (
-                                <div className="border-t border-gray-200 pt-4 bg-green-50 rounded-lg p-4">
-                                    <h4 className="font-semibold text-green-900 mb-3 flex items-center gap-2">Indicateurs FIMECO & Assiduité</h4>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                                        <div>
-                                            <label className="text-xs font-medium text-green-700">FIMECO familiale</label>
-                                            <p className="font-medium text-gray-900">{acte.indicateurs.fimeco?.statut || "Non renseignée"}</p>
-                                        </div>
-                                        <div>
-                                            <label className="text-xs font-medium text-green-700">Assiduité</label>
-                                            <p className="font-medium text-gray-900">{acte.indicateurs.assiduite?.taux ? `${acte.indicateurs.assiduite.presents} présences, ${acte.indicateurs.assiduite.absents} absences, ${acte.indicateurs.assiduite.taux}%` : "Non renseignée"}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {acte.piecesJointes && acte.piecesJointes.length > 0 && (
-                                <div className="border-t border-gray-200 pt-4">
-                                    <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><Download size={16} /> Pièces jointes ({acte.piecesJointes.length})</h4>
-                                    <div className="space-y-2">
-                                        {acte.piecesJointes.map(piece => (
-                                            <a key={piece.id} href={piece.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                                                <Download size={20} className="text-green-700 shrink-0" />
-                                                <span className="text-sm font-medium text-gray-900 truncate">{piece.nom}</span>
-                                                <span className="text-xs text-green-700">Consulter →</span>
-                                            </a>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {acte.ficheUrl && (
-                                <div className="border-t border-gray-200 pt-4">
-                                    <a href={acte.ficheUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 bg-purple-700 text-white rounded-lg hover:bg-purple-800 transition-colors font-semibold text-sm">
-                                        <FileText size={16} /> Voir la fiche PDF
-                                    </a>
-                                </div>
-                            )}
-
-                            <div className="border-t border-gray-200 pt-4 flex justify-end gap-2">
-                                <button onClick={() => setShowDetailModal(false)} className="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                                    Fermer
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </>
     );
 }
 
 /* ─── HistoriqueCard ──────────────────────────────────── */
-function HistoriqueCard({ item }) {
+function HistoriqueCard({ item, onViewDetails }) {
     const isValidated = item.statut === "TRANSMISE_AU_PASTEUR";
     const type = (item.type_acte || "").toLowerCase();
     const col = typeColor(type);
 
-    // Types qui ont une fiche conducteur
-    const hasFicheConducteur = ['naissance', 'deces', 'bapteme', 'mariage', 'premiere_communion', 'bapteme_premiere_communion'].includes(type);
-    // Types qui ont une fiche prière
+    // Types qui ont une fiche prière (libellé du lien)
     const hasFichePriere = ['grace', 'priere'].includes(type);
 
     return (
@@ -667,21 +490,31 @@ function HistoriqueCard({ item }) {
                         &ldquo;{item.commentaire}&rdquo;
                     </p>
                 )}
-                {/* Lien vers la fiche PDF pour les actes concernés */}
-                {(hasFicheConducteur || hasFichePriere) && (
-                    <a
-                        key={item.id}
-                        href={hasFichePriere
-                            ? withBasePath("", `/president-conducteurs/liturgie/${item.id}/fiche-priere?preview=1`)
-                            : withBasePath("", `/president-conducteurs/liturgie/${item.id}/fiche-conducteur?preview=1`)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 mt-2 px-3 py-1.5 text-xs font-medium border border-blue-300 text-blue-700 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
-                    >
-                        <FileText size={11} />
-                        {hasFichePriere ? "Voir la fiche prière" : "Voir la fiche PDF"}
-                    </a>
-                )}
+                {/* Actions : fiche PDF (uniquement si le dossier a atteint ou dépassé
+                    le bureau des conducteurs — le serveur renvoie fiche_url = null sinon)
+                    et détails complets via la modale partagée. */}
+                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                    {item.fiche_url && (
+                        <a
+                            href={item.fiche_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-blue-300 text-blue-700 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                        >
+                            <FileText size={11} />
+                            {hasFichePriere ? "Voir la fiche prière" : "Voir la fiche PDF"}
+                        </a>
+                    )}
+                    {item.detail && (
+                        <button
+                            type="button"
+                            onClick={() => onViewDetails?.(item.detail)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-purple-300 text-purple-700 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
+                        >
+                            <Eye size={11} /> Voir détails
+                        </button>
+                    )}
+                </div>
             </div>
         </div>
     );
@@ -719,6 +552,8 @@ export default function TabValidationActes({
             historique_type: p.get("historique_type") || "",
             historique_statut: p.get("historique_statut") || "",
             historique_classe_id: p.get("historique_classe_id") || "",
+            historique_du: p.get("historique_du") || "",
+            historique_au: p.get("historique_au") || "",
         };
     });
     const historiqueCle = JSON.stringify({ historiqueSearch, ...historiqueFiltres });
@@ -900,27 +735,12 @@ export default function TabValidationActes({
         setShowCandidateRefuseModal(true);
     };
 
-    const handleViewDetails = (acte) => {
-        // Open a modal with all details
-        const details = {
-            candidat: acte.membre ? `${acte.membre.prenom} ${acte.membre.nom}` : "—",
-            famille: acte.family?.nom || acte.membre?.family?.nom || "—",
-            classe: acte.classe?.nom || "—",
-            conducteur: acte.conducteur ? `${acte.conducteur.prenom} ${acte.conducteur.nom}` : "—",
-            type: TYPE_LABELS[(acte.type_acte || "").toLowerCase()] || acte.type_acte,
-            parents: acte.details?.parents || "—",
-            parrain: acte.details?.parrain || "—",
-            marraine: acte.details?.marraine || "—",
-            fimeco: acte.details?.fimeco || "—",
-            assiduite: acte.details?.assiduite || "—",
-            piecesJointes: acte.piecesJointes || [],
-            ficheUrl: ["grace", "priere"].includes((acte.type_acte || "").toLowerCase())
-                ? withBasePath("", `/president-conducteurs/liturgie/${acte.id}/fiche-priere?preview=1`)
-                : withBasePath("", `/president-conducteurs/liturgie/${acte.id}/fiche-conducteur?preview=1`),
-        };
-        info(`Détails complets:\n\nCandidat: ${details.candidat}\nFamille: ${details.famille}\nClasse: ${details.classe}\nConducteur: ${details.conducteur}\nType: ${details.type}\nParents: ${details.parents}\nParrain: ${details.parrain}\nMarraine: ${details.marraine}\n\n[Cliquez sur "Voir détails complets" dans la carte pour ouvrir la modale complète]`);
-        // TODO: Open a proper modal with all details
-    };
+    /* Modale de détails partagée (ActeDetailsModal du Responsable Famille) :
+       ouverte depuis « En attente » (acte complet enrichi par le serveur) et
+       depuis « Historique » (dossier complet via item.detail). */
+    const [acteDetail, setActeDetail] = useState(null);
+
+    const handleViewDetails = (acte) => setActeDetail(acte);
 
     const toggleSelect = (id) =>
         setSelectedIds((prev) => {
@@ -1384,6 +1204,33 @@ export default function TabValidationActes({
                                 <option value="">Toutes les classes</option>
                                 {historiqueClasses.map((c) => <option key={c.id} value={String(c.id)}>{c.nom}</option>)}
                             </select>
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                                Du
+                                <input
+                                    type="date"
+                                    aria-label="Filtrer l'historique à partir du"
+                                    value={historiqueFiltres.historique_du}
+                                    onChange={(e) => setHistoriqueFiltres((f) => ({ ...f, historique_du: e.target.value }))}
+                                    className="border rounded-lg px-2.5 py-2 text-sm font-normal text-gray-700"
+                                />
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                                Au
+                                <input
+                                    type="date"
+                                    aria-label="Filtrer l'historique jusqu'au"
+                                    value={historiqueFiltres.historique_au}
+                                    onChange={(e) => setHistoriqueFiltres((f) => ({ ...f, historique_au: e.target.value }))}
+                                    className="border rounded-lg px-2.5 py-2 text-sm font-normal text-gray-700"
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => { setHistoriqueSearch(""); setHistoriqueFiltres({ historique_type: "", historique_statut: "", historique_classe_id: "", historique_du: "", historique_au: "" }); }}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 transition-colors"
+                            >
+                                <RotateCcw size={12} /> Réinitialiser
+                            </button>
                             </div>
 
                             {localHistorique.length === 0 ? (
@@ -1401,7 +1248,7 @@ export default function TabValidationActes({
                             ) : (
                                 <div className="space-y-2">
                                     {localHistorique.map((item, idx) => (
-                                        <HistoriqueCard key={`${item.id}-${idx}`} item={item} />
+                                        <HistoriqueCard key={`${item.id}-${idx}`} item={item} onViewDetails={handleViewDetails} />
                                     ))}
                                     <Pagination
                                         paginator={localHistoriquePaginator}
@@ -1500,6 +1347,26 @@ export default function TabValidationActes({
                     </div>
                 </div>
             </div>
+        )}
+
+        {/* Modale de détails complète partagée avec le Responsable Famille :
+            styles embarqués (base + uf-*) pour un rendu identique hors page RF */}
+        {acteDetail && (
+            <>
+                <style>{MODAL_CSS}{unifiedStyles}</style>
+                <ActeDetailsModal
+                    acte={acteDetail}
+                    onClose={() => setActeDetail(null)}
+                    onPreview={(a) => window.open(
+                        withBasePath("", `/president-conducteurs/liturgie/${a.id}/fiche-conducteur?preview=1`),
+                        "_blank",
+                        "noopener"
+                    )}
+                    fichePriereUrl={["grace", "priere"].includes((acteDetail.type_acte || "").toLowerCase())
+                        ? withBasePath("", `/president-conducteurs/liturgie/${acteDetail.id}/fiche-priere?preview=1`)
+                        : null}
+                />
+            </>
         )}
     </div>
     );

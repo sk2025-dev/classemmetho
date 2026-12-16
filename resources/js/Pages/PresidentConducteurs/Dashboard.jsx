@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, usePage } from "@inertiajs/react";
-import { ArrowLeft } from "lucide-react";
+import { Link, router, usePage } from "@inertiajs/react";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import PriereRequestButton from "@/Components/PriereRequestButton";
 import { withBasePath } from "../../Utils/urlHelper";
@@ -13,6 +13,36 @@ import TabFlashInfo from "./Tabs/TabFlashInfo";
 import TabSondages from "./Tabs/TabSondages";
 
 import TabFichesConducteurs from "./Tabs/TabFichesConducteurs";
+
+// Options de la barre de filtres de l'onglet « Statistiques »
+// (les valeurs sont envoyées au serveur : stats_du, stats_au, stats_type, stats_classe_id, stats_statut).
+const STATS_TYPE_OPTIONS = [
+    ["", "Tous les types"],
+    ["bapteme", "Baptême"],
+    ["premiere_communion", "Première communion"],
+    ["mariage", "Mariage"],
+    ["naissance", "Naissance"],
+    ["deces", "Décès"],
+    ["grace", "Action de grâce"],
+    ["priere", "Prière d'intercession"],
+];
+
+const STATS_STATUT_OPTIONS = [
+    ["", "Tous les statuts"],
+    ["SOUMISE", "Soumise"],
+    ["EN_ATTENTE_CONDUCTEUR", "En attente du conducteur"],
+    ["TRANSMISE_AU_BUREAU_CONDUCTEUR", "Transmise au Bureau des Conducteurs"],
+    ["TRANSMISE_AU_PASTEUR", "Transmise au Pasteur"],
+    ["VALIDEE", "Validée"],
+    ["REFUSEE_PAR_CONDUCTEUR", "Refusée par le conducteur"],
+    ["REFUSEE_PAR_BUREAU_CONDUCTEUR", "Refusée par le Bureau des Conducteurs"],
+    ["REFUSEE_PAR_PASTEUR", "Refusée par le Pasteur"],
+    ["CELEBRE", "Célébré"],
+    ["TERMINE", "Terminé"],
+    ["PUBLIEE", "Publiée"],
+    ["ARCHIVEE", "Archivée"],
+    ["ANNULEE", "Annulée"],
+];
 
 const TABS = [
     { id: "fiches_conducteurs", label: "Fiche baptême / communion" },
@@ -56,6 +86,35 @@ export default function Dashboard({
 }) {
     const { auth } = usePage().props;
     const [activeTab, setActiveTab] = useState("actes");
+
+    // Filtres de l'onglet « Statistiques » : initialisés depuis l'URL (les filtres
+    // appliqués sont renvoyés par le serveur dans statsActes.filtres et reflétés
+    // dans l'URL grâce à replace:true). Chaque changement déclenche un rechargement
+    // partiel de la prop statsActes → KPI et répartitions recalculés côté serveur.
+    const [statsFiltres, setStatsFiltres] = useState(() => {
+        const p = new URLSearchParams(window.location.search);
+        return {
+            stats_du: p.get("stats_du") || "",
+            stats_au: p.get("stats_au") || "",
+            stats_type: p.get("stats_type") || "",
+            stats_classe_id: p.get("stats_classe_id") || "",
+            stats_statut: p.get("stats_statut") || "",
+        };
+    });
+
+    const applyStatsFiltres = (next) => {
+        setStatsFiltres(next);
+        router.get(
+            window.location.pathname,
+            { ...Object.fromEntries(new URLSearchParams(window.location.search)), ...next },
+            { preserveState: true, preserveScroll: true, replace: true, only: ["statsActes"] }
+        );
+    };
+
+    const resetStatsFiltres = () => {
+        const empty = { stats_du: "", stats_au: "", stats_type: "", stats_classe_id: "", stats_statut: "" };
+        applyStatsFiltres(empty);
+    };
 
     // KPIs calculés côté serveur sur le dernier statut de chaque acte.
     // Repli sur les anciens compteurs si la prop n'est pas fournie.
@@ -171,7 +230,65 @@ export default function Dashboard({
                 )}
                 {activeTab === "statistiques" && (
                     <div className="bg-white rounded-xl shadow-sm border p-6">
-                        <h3 className="text-xl font-bold text-gray-900 mb-6">Statistiques des actes liturgiques</h3>
+                        <h3 className="text-xl font-bold text-gray-900 mb-4">Statistiques des actes liturgiques</h3>
+
+                        {/* Barre de filtres : période, type, classe, statut.
+                            Recalcule côté serveur les KPI et les répartitions ci-dessous. */}
+                        <div className="flex flex-wrap items-end gap-2 mb-6 p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                                Du
+                                <input
+                                    type="date"
+                                    aria-label="Statistiques : à partir du"
+                                    value={statsFiltres.stats_du}
+                                    onChange={(e) => applyStatsFiltres({ ...statsFiltres, stats_du: e.target.value })}
+                                    className="border rounded-lg px-2.5 py-2 text-sm font-normal text-gray-700 bg-white"
+                                />
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                                Au
+                                <input
+                                    type="date"
+                                    aria-label="Statistiques : jusqu'au"
+                                    value={statsFiltres.stats_au}
+                                    onChange={(e) => applyStatsFiltres({ ...statsFiltres, stats_au: e.target.value })}
+                                    className="border rounded-lg px-2.5 py-2 text-sm font-normal text-gray-700 bg-white"
+                                />
+                            </label>
+                            <select
+                                aria-label="Statistiques : type d'acte"
+                                value={statsFiltres.stats_type}
+                                onChange={(e) => applyStatsFiltres({ ...statsFiltres, stats_type: e.target.value })}
+                                className="border rounded-lg px-3 py-2 text-sm text-gray-700 bg-white"
+                            >
+                                {STATS_TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                            <select
+                                aria-label="Statistiques : classe"
+                                value={statsFiltres.stats_classe_id}
+                                onChange={(e) => applyStatsFiltres({ ...statsFiltres, stats_classe_id: e.target.value })}
+                                className="border rounded-lg px-3 py-2 text-sm text-gray-700 bg-white"
+                            >
+                                <option value="">Toutes les classes</option>
+                                {historiqueClasses.map((c) => <option key={c.id} value={String(c.id)}>{c.nom}</option>)}
+                            </select>
+                            <select
+                                aria-label="Statistiques : statut"
+                                value={statsFiltres.stats_statut}
+                                onChange={(e) => applyStatsFiltres({ ...statsFiltres, stats_statut: e.target.value })}
+                                className="border rounded-lg px-3 py-2 text-sm text-gray-700 bg-white"
+                            >
+                                {STATS_STATUT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                            <button
+                                type="button"
+                                onClick={resetStatsFiltres}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-gray-300 text-gray-600 rounded-lg hover:bg-white transition-colors"
+                            >
+                                <RotateCcw size={12} /> Réinitialiser
+                            </button>
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                                 <div className="flex items-center gap-3">
@@ -334,7 +451,12 @@ export default function Dashboard({
                                 <h4 className="font-semibold text-gray-900 mb-4">Répartition par statut</h4>
                                 <div className="space-y-2">
                                     {(() => {
-                                        // Agrégation depuis actes.data (en attente), historique.data (traitées), listesSacrements
+                                        // Données consolidées serveur (statsActes.par_statut, filtrées par la barre ci-dessus) ;
+                                        // repli sur l'agrégation locale si la prop est absente.
+                                        const statsStatutSrv = statsActes?.par_statut || {};
+                                        if (Object.keys(statsStatutSrv).length > 0) {
+                                            return Object.entries(statsStatutSrv);
+                                        }
                                         const aggregated = {};
                                         [...(actes?.data || []), ...(historique?.data || [])].forEach(a => {
                                             const s = a.statut || 'inconnu';
@@ -378,6 +500,8 @@ export default function Dashboard({
                                         );
                                     })}
                                     {(() => {
+                                        const statsStatutSrv = statsActes?.par_statut || {};
+                                        if (Object.keys(statsStatutSrv).length > 0) return null;
                                         const aggregated = {};
                                         [...(actes?.data || []), ...(historique?.data || [])].forEach(a => {
                                             const s = a.statut || 'inconnu';

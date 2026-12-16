@@ -40,8 +40,12 @@ function taille(octets) {
  *
  * `sectionExtra` (optionnel) permet à un appelant (ex. espace Conducteur) d'ajouter
  * un bloc spécifique sous les sections d'informations, sans dupliquer cette modale.
+ *
+ * `fichePriereUrl` (optionnel) remplace l'URL construite depuis `ficheBase` pour
+ * les fiches de prière : utile aux espaces dont le routage diffère (ex. bureau
+ * des conducteurs : /president-conducteurs/liturgie/{id}/fiche-priere).
  */
-export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille", sectionExtra = null }) {
+export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille", sectionExtra = null, fichePriereUrl = null }) {
     const steps = useMemo(() => buildStepline(acte), [acte]);
     const historique = useMemo(() => buildHistorique(acte), [acte]);
     const sections = useMemo(() => sectionsDetails(acte), [acte]);
@@ -57,7 +61,7 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
 
     const ouvrirDocument = () => {
         if (!doc.disponible) return;
-        if (doc.priere) window.open(urlFichePriere(acte, ficheBase), "_blank", "noopener");
+        if (doc.priere) window.open(fichePriereUrl || urlFichePriere(acte, ficheBase), "_blank", "noopener");
         else onPreview(acte);
     };
 

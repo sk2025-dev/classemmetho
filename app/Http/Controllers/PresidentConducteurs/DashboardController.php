@@ -13,6 +13,7 @@ use App\Models\Paiement;
 use App\Models\SondageView;
 use App\Models\SpecialEvent;
 use App\Models\User;
+use App\Services\ActeLiturgiqueService;
 use App\Services\AnnuaireService;
 use App\Services\SondageService;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class DashboardController extends Controller
     public function __construct(
         private AnnuaireService $annuaireService,
         private SondageService $sondageService,
+        private ActeLiturgiqueService $acteLiturgiqueService,
     ) {
     }
 
@@ -45,12 +47,22 @@ class DashboardController extends Controller
             'family',
             'conducteur',
             'createur',
+            'bureauConducteur',
+            'pasteur',
             'historiques.acteur',
+            'piecesJointes',
         ])
             ->where('statut', ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR)
             ->whereNotIn('type_acte', $excludedTypes)
             ->latest()
             ->paginate(10, ['*'], 'actes_page');
+
+        // Chaque acte en attente est enrichi pour la modale de détails partagée
+        // (ActeDetailsModal du Responsable Famille) : permissions de téléchargement
+        // et pièces jointes au format attendu par la modale.
+        $actes->getCollection()->transform(
+            fn (ActeLiturgique $acte) => $this->enrichirActePourModale($acte, $user)
+        );
 
         // Listes de sacrements transmises au bureau
         $listesSacrementsBureau = \App\Models\ListeSacrement::with([
@@ -82,6 +94,9 @@ class DashboardController extends Controller
         $historiqueType = trim((string) $request->string('historique_type'));
         $historiqueStatut = trim((string) $request->string('historique_statut'));
         $historiqueClasseId = $request->integer('historique_classe_id') ?: null;
+        // Filtres par période : date de la décision du bureau (Du / Au).
+        $historiqueDu = trim((string) $request->string('historique_du'));
+        $historiqueAu = trim((string) $request->string('historique_au'));
         $statutsHistorique = [
             ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
             ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
@@ -92,6 +107,11 @@ class DashboardController extends Controller
             'acte.classe',
             'acte.family',
             'acte.conducteur',
+            'acte.createur',
+            'acte.bureauConducteur',
+            'acte.pasteur',
+            'acte.historiques.acteur',
+            'acte.piecesJointes',
         ])
             ->whereHas('acte', function ($q) use ($excludedTypes, $historiqueSearch, $historiqueType, $historiqueClasseId) {
                 $q->whereNotIn('type_acte', $excludedTypes);
@@ -124,11 +144,13 @@ class DashboardController extends Controller
             ->whereIn('statut_nouveau', in_array($historiqueStatut, $statutsHistorique, true)
                 ? [$historiqueStatut]
                 : $statutsHistorique)
+            ->when($historiqueDu !== '', fn ($q) => $q->whereDate('created_at', '>=', $historiqueDu))
+            ->when($historiqueAu !== '', fn ($q) => $q->whereDate('created_at', '<=', $historiqueAu))
             ->latest()
             ->paginate(10, ['*'], 'historique_page')
             ->withQueryString();
 
-        $historique->getCollection()->transform(function ($item) {
+        $historique->getCollection()->transform(function ($item) use ($user) {
             $acte = $item->acte;
             return [
                 'id'             => $acte?->id,
@@ -145,6 +167,12 @@ class DashboardController extends Controller
                 'statut'         => $item->statut_nouveau,
                 'commentaire'    => $item->commentaire,
                 'validated_at'   => optional($item->created_at)->toISOString(),
+                // Statut courant du dossier + fiche disponible uniquement si le
+                // dossier a atteint ou dépassé l'étape du bureau des conducteurs.
+                'acte_statut'      => $acte?->statut,
+                'fiche_url'        => $this->ficheUrlBureau($acte),
+                // Dossier complet pour la modale de détails partagée.
+                'detail'           => $acte ? $this->enrichirActePourModale($acte, $user)->toArray() : null,
             ];
         });
 
@@ -179,26 +207,55 @@ class DashboardController extends Controller
         $annuaire = $this->annuaireService->getAnnuaireData($request, 'bureau_conducteur');
         $tresorerie = $this->buildTresorerieData();
 
-        // Statistiques détaillées pour le dashboard
+        // Statistiques détaillées pour le dashboard, recalculées selon la barre
+        // de filtres de l'onglet « Statistiques » (période, type, classe, statut).
+        $statsDu = trim((string) $request->string('stats_du'));
+        $statsAu = trim((string) $request->string('stats_au'));
+        $statsType = trim((string) $request->string('stats_type'));
+        $statsClasseId = $request->integer('stats_classe_id') ?: null;
+        $statsStatut = trim((string) $request->string('stats_statut'));
+
+        $statsBaseQuery = fn () => ActeLiturgique::query()
+            ->whereNotIn('type_acte', $excludedTypes)
+            ->when($statsDu !== '', fn ($q) => $q->whereDate('created_at', '>=', $statsDu))
+            ->when($statsAu !== '', fn ($q) => $q->whereDate('created_at', '<=', $statsAu))
+            ->when($statsClasseId, fn ($q) => $q->where('classe_id', $statsClasseId))
+            ->when(
+                array_key_exists($statsStatut, ActeLiturgique::getStatutOptions()),
+                fn ($q) => $q->where('statut', $statsStatut),
+            )
+            ->when($statsType !== '', function ($q) use ($statsType) {
+                // Baptême / Communion incluent le dossier combiné (comme ailleurs).
+                $types = in_array($statsType, ['bapteme', 'premiere_communion'], true)
+                    ? [$statsType, 'bapteme_premiere_communion']
+                    : [$statsType];
+                $q->whereIn('type_acte', $types);
+            });
+
         $totalProcessed = $validatedCount + $refusedCount;
         $statsActes = [
-            'total' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)->count(),
+            'total' => $statsBaseQuery()->count(),
             // En cours / Succès / Échec : dernier statut de chaque acte (statut + suivi_sacrement).
             'kpis' => ActeLiturgique::compterParCategorie(
-                ActeLiturgique::whereNotIn('type_acte', $excludedTypes)->get(['id', 'statut', 'suivi_sacrement'])
+                $statsBaseQuery()->get(['id', 'statut', 'suivi_sacrement'])
             ),
-            'par_type' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)
+            'par_type' => $statsBaseQuery()
                 ->selectRaw('type_acte, count(*) as count')
                 ->groupBy('type_acte')
                 ->pluck('count', 'type_acte')
                 ->toArray(),
-            'par_classe' => ActeLiturgique::whereNotIn('type_acte', $excludedTypes)
+            'par_classe' => $statsBaseQuery()
                 ->whereNotNull('classe_id')
                 ->selectRaw('classe_id, count(*) as count')
                 ->groupBy('classe_id')
                 ->with('classe:id,nom')
                 ->get()
                 ->mapWithKeys(fn ($a) => [$a->classe?->nom ?? 'Sans classe' => $a->count])
+                ->toArray(),
+            'par_statut' => $statsBaseQuery()
+                ->selectRaw('statut, count(*) as count')
+                ->groupBy('statut')
+                ->pluck('count', 'statut')
                 ->toArray(),
             'taux_acceptation' => ($totalProcessed > 0 && $validatedCount > 0)
                 ? round(($validatedCount / $totalProcessed) * 100, 1)
@@ -210,6 +267,14 @@ class DashboardController extends Controller
                 ->get()
                 ->filter(fn ($h) => $h->acte && $h->acte->created_at && $h->created_at)
                 ->avg(fn ($h) => $h->created_at->diffInHours($h->acte->created_at)) ?? 0,
+            // Filtres appliqués, renvoyés pour initialiser la barre de filtres.
+            'filtres' => [
+                'du'        => $statsDu,
+                'au'        => $statsAu,
+                'type'      => $statsType,
+                'classe_id' => $statsClasseId,
+                'statut'    => $statsStatut,
+            ],
         ];
 
         $baptemesParClasse = \App\Models\ListeSacrement::with('classe:id,nom')
@@ -280,6 +345,76 @@ class DashboardController extends Controller
                 ->pluck('sondage_id')
                 ->all(),
         ]);
+    }
+
+    /**
+     * URL de la fiche PDF (aperçu) pour les actes traités par le bureau.
+     *
+     * Renvoie null tant que le dossier n'a pas atteint ou dépassé l'étape du
+     * bureau des conducteurs (mêmes statuts que dans LiturgieController::historique).
+     */
+    private function ficheUrlBureau(?ActeLiturgique $acte): ?string
+    {
+        if (!$acte) {
+            return null;
+        }
+
+        $ficheAccessibleStatuts = [
+            ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+            ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+            ActeLiturgique::STATUT_VALIDEE,
+            ActeLiturgique::STATUT_PUBLIEE,
+            ActeLiturgique::STATUT_ARCHIVEE,
+            ActeLiturgique::STATUT_CELEBRE,
+            ActeLiturgique::STATUT_TERMINE,
+        ];
+
+        if (!in_array($acte->statut, $ficheAccessibleStatuts, true)) {
+            return null;
+        }
+
+        if (in_array($acte->type_acte, [
+            ActeLiturgique::TYPE_NAISSANCE,
+            ActeLiturgique::TYPE_DECES,
+            ActeLiturgique::TYPE_BAPTEME,
+            ActeLiturgique::TYPE_MARIAGE,
+            ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+            ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION,
+        ], true)) {
+            return route('president_conducteurs.liturgie.fiche_conducteur', $acte->id) . '?preview=1';
+        }
+
+        if (in_array($acte->type_acte, [ActeLiturgique::TYPE_PRIERE, ActeLiturgique::TYPE_GRACE], true)) {
+            return route('president_conducteurs.liturgie.fiche_priere', $acte->id) . '?preview=1';
+        }
+
+        return null;
+    }
+
+    /**
+     * Enrichit un acte pour la modale de détails partagée (ActeDetailsModal) :
+     * permissions de téléchargement + pièces jointes au format snake_case attendu.
+     */
+    private function enrichirActePourModale(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $certPerm = $this->acteLiturgiqueService->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->acteLiturgiqueService->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed']
+            ? null
+            : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        $acte->pieces_jointes = ($acte->piecesJointes ?? collect())->map(fn ($p) => [
+            'id'            => $p->id,
+            'url'           => route('sacrements.piece', $p),
+            'original_name' => $p->original_name,
+            'size'          => $p->size,
+            'created_at'    => optional($p->created_at)->toISOString(),
+        ])->values();
+
+        return $acte;
     }
 
     /**

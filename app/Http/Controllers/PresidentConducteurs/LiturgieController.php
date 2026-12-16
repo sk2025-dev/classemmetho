@@ -221,7 +221,12 @@ class LiturgieController extends Controller
                 && in_array($acte->statut, $ficheAccessibleStatuts, true)
             ) {
                 $ficheUrl = route('president_conducteurs.liturgie.fiche_conducteur', $acte->id) . '?preview=1';
-            } elseif (in_array($acte->type_acte, [ActeLiturgique::TYPE_PRIERE, ActeLiturgique::TYPE_GRACE], true)) {
+            } elseif (in_array($acte->type_acte, [ActeLiturgique::TYPE_PRIERE, ActeLiturgique::TYPE_GRACE], true)
+                && in_array($acte->statut, $ficheAccessibleStatuts, true)
+            ) {
+                // Mêmes règles que pour les autres types : la fiche n'est
+                // proposée que lorsque le dossier a atteint ou dépassé le
+                // bureau des conducteurs (masqué si encore au niveau initial).
                 $ficheUrl = route('president_conducteurs.liturgie.fiche_priere', $acte->id) . '?preview=1';
             }
 
