@@ -37,8 +37,11 @@ function taille(octets) {
  * Modale « Voir le détail » : toutes les informations disponibles de l'acte
  * (général, personnes, spécifique au type, pièces jointes) et son historique complet
  * (exécutant + date/heure + motif pour chaque étape).
+ *
+ * `sectionExtra` (optionnel) permet à un appelant (ex. espace Conducteur) d'ajouter
+ * un bloc spécifique sous les sections d'informations, sans dupliquer cette modale.
  */
-export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille" }) {
+export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille", sectionExtra = null }) {
     const steps = useMemo(() => buildStepline(acte), [acte]);
     const historique = useMemo(() => buildHistorique(acte), [acte]);
     const sections = useMemo(() => sectionsDetails(acte), [acte]);
@@ -58,8 +61,11 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
         else onPreview(acte);
     };
 
+    // La classe « open » est sans effet sur les pages qui affichent .modal-overlay
+    // par défaut (Responsable Famille, Membre Famille) mais est requise sur la
+    // page Conducteur, dont le CSS ne montre l'overlay que via .modal-overlay.open.
     return (
-        <div className="modal-overlay" onClick={onClose}>
+        <div className="modal-overlay open" onClick={onClose}>
             <div
                 className="modal uf-modal"
                 role="dialog"
@@ -103,6 +109,8 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                     <Section icon={<FileText size={14} />} titre="Détails de la demande" lignes={sections.specifique} />
                     <Section icon={<FileText size={14} />} titre="Programme d'obsèques" lignes={sections.programme} />
                     <Section icon={<FileText size={14} />} titre="Autres informations" lignes={sections.autres} />
+
+                    {sectionExtra}
 
                     {pieces.length > 0 && (
                         <section className="uf-section">

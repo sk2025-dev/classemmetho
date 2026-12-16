@@ -7,7 +7,6 @@ import {
     isPendingStatus,
     isValidatedStatus,
     isRejectedStatus,
-    getDossierStepIndex,
     getDossierStageLabel,
     getStatusLabel,
     countActesParCategorie,
@@ -520,12 +519,13 @@ function FichesMariageModal({ open, onClose, acte, ids, selectedActes = [], onEd
 import axios from "axios";
 import { Link, router } from "@inertiajs/react";
 import MiniCalendar from "../../../Components/MiniCalendar";
-import SoumisesTab from "./tabs/SoumisesTab";
-import TransmisesTab from "./tabs/TransmisesTab";
+import FluxUnifieConducteur from "./tabs/FluxUnifieConducteur";
+import ActeDetailsModal from "../../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
+import { unifiedStyles } from "../../ResponsableFamille/Liturgie/partials/unifiedStyles";
 import DatesTab from "./tabs/DatesTab";
 import CalendarTab from "./tabs/CalendarTab";
 import AnnoncesTab from "./tabs/AnnoncesTab";
-import MesDemandesTab from "./tabs/MesDemandesTab";
+import SoumisesTab from "./tabs/SoumisesTab";
 import HistoriqueTab from "./tabs/HistoriqueTab";
 import StatsTab from "./tabs/StatsTab";
 import ProgrammeObsequesEditor from "../../Liturgie/forms/ProgrammeObsequesEditor";
@@ -538,9 +538,11 @@ import {
     programmeStatutLabel,
 } from "../../Liturgie/forms/programmeObseques";
 
-const SOUMISES_PER_PAGE = 6;
 const HISTO_PER_PAGE = 8;
 const ANNONCES_PER_PAGE = 8;
+
+/** Types de demandes de prière du flux unifié (miroir du backend). */
+const TYPES_PRIERE_FLUX = ["priere", "grace", "generale", "felicitations"];
 
 const ACTE_TYPES = [
     { value: "bapteme", label: "Baptême" },
@@ -612,6 +614,12 @@ export default function Index({
     calendarEvents = [],
     flashInfoPropres = [],
     authUserId = null,
+    soumisesFlux = null,
+    transmisesFlux = null,
+    mesDemandesFlux = null,
+    soumisesFilters = {},
+    transmisesFilters = {},
+    mesDemandesFilters = {},
 }) {
     // ...existing code...
     // Modal pour fiches PDF mariage
@@ -628,15 +636,56 @@ export default function Index({
         setFicheModalActe(acte);
         setFicheModalOpen(true);
     };
+    /* ── Flux unifiés paginés côté serveur (« À valider » et « Transmises ») ──
+       Actes liturgiques + demandes de prière, hors annonces / Flash Info.
+       Chaque onglet a ses propres paramètres de query ({phase}_q, {phase}_type,
+       {phase}_statut, {phase}_membre) et de page ({phase}_page), pour ne pas
+       qu'un onglet écrase l'offset de l'autre. */
+    const NAVIGUER_FLUX = { preserveScroll: true, preserveState: true };
+    const appliquerFiltreFlux = (phase, patch = {}) => {
+        // On préserve les paramètres des AUTRES onglets (query string courante)
+        const params = new URLSearchParams(window.location.search);
+        ["q", "type", "statut", "membre"].forEach((cle) => {
+            if (cle in patch) {
+                const key = `${phase}_${cle}`;
+                patch[cle] ? params.set(key, patch[cle]) : params.delete(key);
+            }
+        });
+        // Tout changement de filtre ramène à la page 1 de l'onglet concerné
+        params.delete(`${phase}_page`);
+        router.get(
+            withBasePath("", `/conducteur/liturgie?${params.toString()}`),
+            {},
+            NAVIGUER_FLUX,
+        );
+    };
+    const allerPageFlux = (url) => {
+        if (!url) return;
+        // Les liens du paginateur Laravel (prev_page_url, next_page_url, links[].url)
+        // sont ABSOLUS (« http://hote/chemin?... »). withBasePath traiterait cette
+        // URL comme un chemin relatif et produirait « /http://hote/... » (invalide).
+        // On n'en conserve donc que le chemin + la query string : withBasePath
+        // re-préfixera alors correctement la base de l'application (il est bien
+        // idempotent pour un chemin contenant déjà cette base).
+        let destination = url;
+        try {
+            const parsed = new URL(url, window.location.origin);
+            destination = `${parsed.pathname}${parsed.search}`;
+        } catch {
+            // URL non analysable : on tente avec la valeur brute.
+        }
+        router.get(withBasePath("", destination), {}, NAVIGUER_FLUX);
+    };
+
     /* ── ACTES state ── */
-    const [selectedIds, setSelectedIds] = useState(() => new Set());
+    // NB : la sélection groupée des flux « À valider » / « Transmises » est
+    // gérée localement par FluxUnifieConducteur ; plus d'état global ici.
     const [localActes, setLocalActes] = useState(actes);
     const prevActesRef = useRef(actes);
     useEffect(() => {
         if (prevActesRef.current !== actes) {
             prevActesRef.current = actes;
             setLocalActes(actes);
-            setSelectedIds(new Set());
         }
     }, [actes]);
 
@@ -654,6 +703,9 @@ export default function Index({
 
     const [tab, setTab] = useState("soumises");
     const [modal, setModal] = useState(null);
+    // Acte dont on affiche la modale de détail partagée (ActeDetailsModal du
+    // Responsable Famille) depuis l'onglet « À valider ».
+    const [acteDetailFlux, setActeDetailFlux] = useState(null);
     const [programmeEdit, setProgrammeEdit] = useState(null);
     const [programmeEditRows, setProgrammeEditRows] = useState([]);
     const [programmeEditErrors, setProgrammeEditErrors] = useState({});
@@ -665,7 +717,6 @@ export default function Index({
     const selectedIsMariage =
         String(selected?.type_acte || "").toLowerCase() === "mariage";
     const [toast, setToast] = useState("");
-    const [soumisesPage, setSoumisesPage] = useState(1);
     const [historiquePage, setHistoriquePage] = useState(1);
     const [selectedCeremonyIds, setSelectedCeremonyIds] = useState(
         () => new Set(),
@@ -685,7 +736,6 @@ export default function Index({
             ...prev,
             [tab]: { ...(prev[tab] || FILTRES_ONGLET_VIDES), ...changements },
         }));
-        setSoumisesPage(1);
         setHistoriquePage(1);
         setAnnoncesPage(1);
     };
@@ -850,16 +900,9 @@ export default function Index({
         });
     }, [localActes, quickFilter, searchNeedle, statutFilter, dateFrom, dateTo]);
 
-    // Types d'annonces à exclure de l'onglet soumises (deces est un acte liturgique, pas une annonce)
+    // Types d'annonces à exclure de l'historique (deces est un acte liturgique, pas une annonce)
     const ANNONCE_TYPE_VALUES = ["priere", "grace", "generale"];
 
-    const soumises = filteredActes.filter(isAwaitingConductor);
-    const transmises = filteredActes.filter(
-        (a) =>
-            isTransmittedActe(a) && !ANNONCE_TYPE_VALUES.includes(
-                String(a.type_acte || "").toLowerCase(),
-            ),
-    );
     const historique = filteredActes.filter(
         (a) =>
             [
@@ -871,23 +914,11 @@ export default function Index({
             ),
     );
 
-    const soumisesTotalPages = Math.max(
-        1,
-        Math.ceil(soumises.length / SOUMISES_PER_PAGE),
-    );
-    const pagedSoumises = soumises.slice(
-        (soumisesPage - 1) * SOUMISES_PER_PAGE,
-        soumisesPage * SOUMISES_PER_PAGE,
-    );
     // const historiqueTotalPages = Math.max(1, Math.ceil(historique.length / HISTO_PER_PAGE)); // TODO: réutiliser si besoin de pagination historique
     const _pagedHistorique = historique.slice(
         (historiquePage - 1) * HISTO_PER_PAGE,
         historiquePage * HISTO_PER_PAGE,
     );
-
-    const allPageSelected =
-        pagedSoumises.length > 0 &&
-        pagedSoumises.every((a) => selectedIds.has(a.id));
 
     const ceremonyActs = useMemo(() => {
         return [...localActes]
@@ -1129,9 +1160,6 @@ export default function Index({
     const annEnAttente = filteredAnnonces.filter(
         (a) => a.statut === "SOUMISE" && !isMyAnnonce(a),
     );
-    const annTransmises = filteredAnnonces.filter(
-        (a) => isTransmittedActe(a) && !isMyAnnonce(a),
-    );
     const annTraitees = filteredAnnonces.filter(
         (a) => a.statut !== "SOUMISE" && !isMyAnnonce(a),
     );
@@ -1174,12 +1202,12 @@ export default function Index({
         prevSearchRef.current = searchTerm;
 
         if (filterChanged || searchChanged) {
-            setSelectedIds(new Set());
-            setSoumisesPage(1);
             setHistoriquePage(1);
             setAnnoncesPage(1);
             if (quickFilter === "mes_demandes") {
-                setTab("soumises");
+                // « Mes demandes » = l'onglet dédié (l'onglet « À valider » est
+                // désormais un flux unifié serveur qui n'inclut pas mes propres demandes)
+                setTab("mes-demandes");
             }
             if (quickFilter === "mes_annonces") {
                 setTab("annonces");
@@ -1311,55 +1339,32 @@ export default function Index({
         setCreateForm(defaultCreateForm());
     };
 
-    const toggleSelected = (id) =>
-        setSelectedIds((prev) => {
-            const n = new Set(prev);
-            n.has(id) ? n.delete(id) : n.add(id);
-            return n;
-        });
-    const clearSelection = () => setSelectedIds(new Set());
-    const toggleSelectAllPage = () =>
-        setSelectedIds((prev) => {
-            const n = new Set(prev);
-            allPageSelected
-                ? pagedSoumises.forEach((a) => n.delete(a.id))
-                : pagedSoumises.forEach((a) => {
-                    // Exclure les sacrements de la sélection groupée
-                    if (!sacrementTypes.includes(a.type_acte)) {
-                        n.add(a.id);
-                    }
-                });
-            return n;
-        });
-
-    const approveSelected = async () => {
-        // Exclure les sacrements de la validation groupée
-        const ids = Array.from(selectedIds).filter((id) => {
-            const acte = localActes.find((a) => a.id === id);
-            return acte && !sacrementTypes.includes(acte.type_acte);
-        });
-        if (!ids.length) return;
+    /**
+     * Validation groupée du flux unifié « À valider » : les actes passent par la
+     * transition liturgique, les demandes de prière par le circuit des annonces.
+     */
+    const transmettreFluxSelection = async (ids) => {
+        if (!ids?.length) return;
         try {
             setProcessing(true);
-            for (const id of ids)
-                await axios.post(
-                    withBasePath("", `/conducteur/liturgie/${id}/transition`),
-                    {
-                        statut: "TRANSMISE_AU_BUREAU_CONDUCTEUR", commentaire: "",
-                    },
+            const flux = soumisesFlux?.data ?? [];
+            for (const id of ids) {
+                const acte = flux.find((a) => a.id === id);
+                const estPriere = acte && TYPES_PRIERE_FLUX.includes(
+                    String(acte.type_acte || "").toLowerCase(),
                 );
-            setLocalActes((prev) =>
-                prev.map((a) =>
-                    ids.includes(a.id)
-                        ? {
-                              ...a,
-                              statut: "TRANSMISE_AU_BUREAU_CONDUCTEUR",
-                              updated_at: new Date().toISOString(),
-                          }
-                        : a,
-                ),
-            );
-            clearSelection();
+                if (estPriere) {
+                    await getAnnonceAction("TRANSMISE_AU_PASTEUR", id);
+                } else {
+                    await axios.post(
+                        withBasePath("", `/conducteur/liturgie/${id}/transition`),
+                        {
+                            statut: "TRANSMISE_AU_BUREAU_CONDUCTEUR", commentaire: "",
+                        },
+                    );
+                }
+            }
+            router.reload(NAVIGUER_FLUX);
             showToast("Demandes transmises au Bureau des Conducteurs.");
         } catch (e) {
             showToast(
@@ -1368,6 +1373,62 @@ export default function Index({
         } finally {
             setProcessing(false);
         }
+    };
+
+    /**
+     * Refus groupé du flux « À valider » : le motif est obligatoire côté serveur
+     * (contrainte de TransitionActeuurgiqueRequest), il est saisi dans la barre
+     * d'actions groupées de SoumisesTab avant confirmation.
+     */
+    const refuserFluxSelection = async (ids, motif) => {
+        if (!ids?.length || !motif?.trim()) return;
+        try {
+            setProcessing(true);
+            const flux = soumisesFlux?.data ?? [];
+            for (const id of ids) {
+                const acte = flux.find((a) => a.id === id);
+                const estPriere = acte && TYPES_PRIERE_FLUX.includes(
+                    String(acte.type_acte || "").toLowerCase(),
+                );
+                if (estPriere) {
+                    await getAnnonceAction("REFUSEE_PAR_CONDUCTEUR", id, motif.trim());
+                } else {
+                    await axios.post(
+                        withBasePath("", `/conducteur/liturgie/${id}/transition`),
+                        {
+                            statut: "REFUSEE_PAR_CONDUCTEUR",
+                            commentaire: motif.trim(),
+                        },
+                    );
+                }
+            }
+            router.reload(NAVIGUER_FLUX);
+            showToast("Demandes refusées.");
+        } catch (e) {
+            showToast(
+                e?.response?.data?.message || "Echec du refus groupé.",
+            );
+        } finally {
+            setProcessing(false);
+        }
+    };
+
+    /** Action « Valider / Transmettre » sur une carte du flux unifié. */
+    const validerDuFlux = (acte) => {
+        const estPriere = TYPES_PRIERE_FLUX.includes(
+            String(acte.type_acte || "").toLowerCase(),
+        );
+        if (estPriere) openAnnonceModal("approve", acte);
+        else openModal("approve", acte);
+    };
+
+    /** Action « Refuser » sur une carte du flux unifié. */
+    const refuserDuFlux = (acte) => {
+        const estPriere = TYPES_PRIERE_FLUX.includes(
+            String(acte.type_acte || "").toLowerCase(),
+        );
+        if (estPriere) openAnnonceModal("refuse", acte);
+        else openModal("refuse", acte);
     };
 
     // const refuseSelected = async () => { TODO: implémenter le refus groupé
@@ -1419,6 +1480,9 @@ export default function Index({
                 statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR" ? "Demande transmise au Bureau des Conducteurs."
                     : "Demande refusée.",
             );
+            // Les flux unifiés sont paginés côté serveur : on recharge pour
+            // retirer l'acte traité de « À valider » (ou l'avancer vers « Transmises »).
+            router.reload(NAVIGUER_FLUX);
         } catch (e) {
             showToast(
                 e?.response?.data?.errors?.commentaire?.[0] ||
@@ -1534,11 +1598,6 @@ export default function Index({
         }
     };
 
-    const hasCeremonyChoice = (acte) =>
-        acte?.type_acte === "mariage" &&
-        acte?.details?.ceremonie_creneau &&
-        acte?.details?.ceremonie_statut;
-
     /* ── ANNONCES actions ── */
     const openAnnonceModal = (name, ann = null) => {
         setSelectedAnnonce(ann);
@@ -1653,6 +1712,9 @@ export default function Index({
                     ? "Demande de prière transmise au Bureau des Conducteurs."
                     : "Demande de prière refusée.",
             );
+            // Le flux unifié est paginé côté serveur : rechargement pour que la
+            // prière traitée quitte « À valider » (ou rejoigne « Transmises »).
+            router.reload(NAVIGUER_FLUX);
         } catch (e) {
             showToast(e?.response?.data?.message || "Echec.");
         } finally {
@@ -1844,7 +1906,7 @@ export default function Index({
                     setModal("detail");
                 }}
             />
-            <style>{styles}</style>
+            <style>{styles}{unifiedStyles}</style>
             <main className="main">
                 <div className="page-content">
                     {/* TOP ACTIONS */}
@@ -2018,9 +2080,10 @@ export default function Index({
                                     />
                                 </svg>
                                 À valider
-                                {(soumises.length + annEnAttente.length) > 0 && (
+                                {/* Compteur serveur du flux unifié (actes + prières, hors annonces) */}
+                                {(soumisesFlux?.total ?? 0) > 0 && (
                                     <span className="tab-count tab-red">
-                                        {soumises.length + annEnAttente.length}
+                                        {soumisesFlux.total}
                                     </span>
                                 )}
                             </button>
@@ -2043,9 +2106,10 @@ export default function Index({
                                     />
                                 </svg>
                                 Transmises
-                                {(transmises.length + annTransmises.length) > 0 && (
+                                {/* Compteur serveur du flux unifié (actes + prières, hors annonces) */}
+                                {(transmisesFlux?.total ?? 0) > 0 && (
                                     <span className="tab-count tab-gold">
-                                        {transmises.length + annTransmises.length}
+                                        {transmisesFlux.total}
                                     </span>
                                 )}
                             </button>
@@ -2208,6 +2272,14 @@ export default function Index({
                                 Statistiques
                             </button>
                         </div>
+                        {/* Barre de filtres partagée : masquée sur les onglets « À valider »
+                            et « Transmises », qui disposent de leur propre barre de filtres
+                            dédiée (flux unifié paginé côté serveur). */}
+                        {![
+                            "soumises",
+                            "transmises",
+                            "mes-demandes",
+                        ].includes(tab) && (
                         <div className="quick-tools">
                             <select
                                 aria-label="Filtrer par type de demande"
@@ -2270,54 +2342,45 @@ export default function Index({
                             </label>
                             {(quickFilter !== "all" || searchTerm || statutFilter !== "all" || dateFrom || dateTo) && <button type="button" className="btn" onClick={() => { setQuickFilter("all"); setSearchTerm(""); majFiltresOnglet(FILTRES_ONGLET_VIDES); }}>Réinitialiser</button>}
                         </div>
+                        )}
                     </div>
 
-                    {/* ══════════ ONGLET SOUMISES ══════════ */}
+                    {/* ══════════ ONGLET À VALIDER (design compact, flux serveur) ══════════ */}
                     {tab === "soumises" && (
                         <SoumisesTab
-                            soumises={soumises}
-                            pagedSoumises={pagedSoumises}
-                            soumisesPage={soumisesPage}
-                            soumisesTotalPages={soumisesTotalPages}
-                            selectedIds={selectedIds}
-                            allPageSelected={allPageSelected}
+                            paginator={soumisesFlux}
+                            filters={soumisesFilters}
+                            members={familyMembers}
                             processing={processing}
-                            setSoumisesPage={setSoumisesPage}
-                            toggleSelectAllPage={toggleSelectAllPage}
-                            approveSelected={approveSelected}
-                            toggleSelected={toggleSelected}
-                            openModal={openModal}
-                            openFicheModalForActe={openFicheModalForActe}
-                            hasCeremonyChoice={hasCeremonyChoice}
+                            onFilter={(patch) => appliquerFiltreFlux("soumises", patch)}
+                            onPage={allerPageFlux}
+                            onPreview={openFicheModalForActe}
+                            onDetail={(acte) => setActeDetailFlux(acte)}
+                            onValider={validerDuFlux}
+                            onRefuser={refuserDuFlux}
+                            onBulkApprouver={transmettreFluxSelection}
+                            onBulkRefuser={refuserFluxSelection}
                             prettyType={prettyType}
                             formatDate={formatDate}
                             tone={tone}
                             IconEmoji={IconEmoji}
                             normalizePhotoUrl={normalizePhotoUrl}
-                            annEnAttente={annEnAttente}
-                            approveAnnonces={approveAnnonces}
-                            refuseAnnonces={refuseAnnonces}
-                            openAnnonceModal={openAnnonceModal}
-                            ANNONCE_TYPES={ANNONCE_TYPES}
                         />
                     )}
 
-                    {/* ══════════ ONGLET TRANSMISES ══════════ */}
+                    {/* ══════════ ONGLET TRANSMISES (flux unifié serveur) ══════════ */}
                     {tab === "transmises" && (
-                        <TransmisesTab
-                            transmises={transmises}
-                            annTransmises={annTransmises}
-                            openModal={openModal}
-                            prettyType={prettyType}
-                            formatDate={formatDate}
-                            tone={tone}
-                            IconEmoji={IconEmoji}
-                            ANNONCE_TYPES={ANNONCE_TYPES}
-                            getDossierStepIndex={getDossierStepIndex}
-                            getDossierStageLabel={getDossierStageLabel}
-                            isPendingStatus={isPendingStatus}
-                            isValidatedStatus={isValidatedStatus}
-                            isRejectedStatus={isRejectedStatus}
+                        <FluxUnifieConducteur
+                            phase="transmise"
+                            paginator={transmisesFlux}
+                            filters={transmisesFilters}
+                            members={familyMembers}
+                            processing={processing}
+                            onFilter={(patch) => appliquerFiltreFlux("transmises", patch)}
+                            onPage={allerPageFlux}
+                            onPreview={openFicheModalForActe}
+                            onValider={validerDuFlux}
+                            onRefuser={refuserDuFlux}
                         />
                     )}
 
@@ -2378,7 +2441,7 @@ export default function Index({
                     {tab === "historique" && (
                         <HistoriqueTab
                             historique={historique}
-                            openModal={openModal}
+                            onDetail={(acte) => setActeDetailFlux(acte)}
                             prettyType={prettyType}
                             prettyStatut={prettyStatut}
                             formatDate={formatDate}
@@ -2401,20 +2464,17 @@ export default function Index({
                         />
                     )}
 
-                    {/* ══════════ ONGLET MES DEMANDES D'ACTE ══════════ */}
+                    {/* ══════════ ONGLET MES DEMANDES D'ACTE (flux serveur, cartes + stepline) ══════════ */}
                     {tab === "mes-demandes" && (
-                        <MesDemandesTab
-                            localActes={filteredActes}
-                            openModal={openModal}
-                            prettyType={prettyType}
-                            formatDate={formatDate}
-                            formatDateTime={formatDateTime}
-                            tone={tone}
-                            IconEmoji={IconEmoji}
-                            normalizePhotoUrl={normalizePhotoUrl}
-                            getActeBadgeClass={getActeBadgeClass}
-                            getActeStatus={getActeStatus}
-                            prettyStatut={prettyStatut}
+                        <FluxUnifieConducteur
+                            phase="mes-demandes"
+                            paginator={mesDemandesFlux}
+                            filters={mesDemandesFilters}
+                            members={familyMembers}
+                            processing={processing}
+                            onFilter={(patch) => appliquerFiltreFlux("mes_demandes", patch)}
+                            onPage={allerPageFlux}
+                            onPreview={openFicheModalForActe}
                         />
                     )}
 
@@ -2653,6 +2713,95 @@ export default function Index({
                     )}
                 </div>
             </main>
+
+            {/* ══════════ MODALE DE DÉTAIL PARTAGÉE (onglet « À valider ») ══════════
+                Même modale que le Responsable Famille : référence, type, statut,
+                membre, famille, classe, dates avec heure, stepline (exécutant +
+                date/heure), motif, observations et historique complet. */}
+            {acteDetailFlux && (
+                <ActeDetailsModal
+                    acte={acteDetailFlux}
+                    onClose={() => setActeDetailFlux(null)}
+                    onPreview={openFicheModalForActe}
+                    ficheBase="/conducteur"
+                    sectionExtra={
+                        String(acteDetailFlux.type_acte || "").toLowerCase() ===
+                        "deces" ? (
+                            <div
+                                style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    flexWrap: "wrap",
+                                    gap: 8,
+                                    marginBottom: 18,
+                                    padding: "10px 12px",
+                                    background: "#f8fafc",
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: 10,
+                                }}
+                            >
+                                <span
+                                    style={{
+                                        fontSize: 12.5,
+                                        fontWeight: 700,
+                                        color: "var(--text2)",
+                                    }}
+                                >
+                                    Programme d'obsèques —{" "}
+                                    {programmeStatutLabel(
+                                        acteDetailFlux.details
+                                            ?.programme_statut,
+                                    )}
+                                    {acteDetailFlux.details?.programme_clos_par_nom
+                                        ? ` (par ${acteDetailFlux.details.programme_clos_par_nom})`
+                                        : ""}
+                                </span>
+                                <span style={{ display: "flex", gap: 6 }}>
+                                    <button
+                                        type="button"
+                                        className="btn-modal btn-modal-ghost"
+                                        disabled={
+                                            programmeBusy ||
+                                            acteDetailFlux.programme_est_clos ===
+                                                true ||
+                                            String(
+                                                acteDetailFlux.details
+                                                    ?.programme_statut ||
+                                                    "OUVERT",
+                                            ).toUpperCase() === "CLOS"
+                                        }
+                                        onClick={() =>
+                                            openProgrammeEditor(acteDetailFlux)
+                                        }
+                                    >
+                                        Éditer
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn-modal btn-modal-ghost"
+                                        disabled={programmeBusy}
+                                        onClick={() =>
+                                            toggleProgrammeCloture(
+                                                acteDetailFlux,
+                                            )
+                                        }
+                                    >
+                                        {acteDetailFlux.programme_est_clos ===
+                        true ||
+                                        String(
+                                            acteDetailFlux.details
+                                                ?.programme_statut || "OUVERT",
+                                        ).toUpperCase() === "CLOS"
+                                            ? "Ré-ouvrir le programme"
+                                            : "Clôturer le programme"}
+                                    </button>
+                                </span>
+                            </div>
+                        ) : null
+                    }
+                />
+            )}
 
             {/* ══════════ MODAL ACTES ══════════ */}
             {modal && (
@@ -5037,8 +5186,10 @@ const styles = `
 
 /* ── TABS ── */
 .tab-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:22px}
-.tab-bar{display:flex;gap:3px;background:var(--surface2);border:1px solid var(--border);border-radius:11px;padding:4px;margin-bottom:0;width:fit-content;backdrop-filter:blur(12px);box-shadow:0 2px 12px rgba(0,0,0,.08);}
-.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 20px;border-radius:8px;font-size:13px;font-weight:600;color:var(--text3);background:none;border:none;cursor:pointer;transition:all .2s;white-space:nowrap;}
+/* Responsivité desktop : la barre wrap proprement (width:fit-content + max-width:100%),
+   chaque onglet garde sa taille (flex:0 0 auto) pour ne jamais être écrasé. */
+.tab-bar{display:flex;gap:3px;background:var(--surface2);border:1px solid var(--border);border-radius:11px;padding:4px;margin-bottom:0;width:auto;max-width:100%;flex-wrap:wrap;backdrop-filter:blur(12px);box-shadow:0 2px 12px rgba(0,0,0,.08);}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 20px;border-radius:8px;font-size:13px;font-weight:600;color:var(--text3);background:none;border:none;cursor:pointer;transition:all .2s;white-space:nowrap;flex:0 0 auto;}
 .tab:hover{color:var(--text);background:rgba(255,255,255,.4)}.tab.active{background:var(--surface);color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.1)}.tab svg{opacity:.6}.tab.active svg{opacity:1}
 .tab-count{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:700}
 .tab-red{background:var(--red);color:white}.tab-gold{background:var(--gold-dim);color:#857400;border:1px solid rgba(182,192,26,.3)}
@@ -5561,4 +5712,32 @@ const styles = `
       max-width:100%;
     }
   }
+
+/* ════════════════════════════════════
+   ★ MODALE DE DÉTAIL PARTAGÉE (ActeDetailsModal du Responsable Famille)
+   Classes manquantes sur cette page pour que la modale partagée s'affiche
+   correctement (défussions alignées sur la page Responsable Famille).
+════════════════════════════════════ */
+.modal-sub{font-size:12px;color:var(--text3);margin-top:3px}
+.btn-mghost{padding:9px 18px;border-radius:8px;background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.btn-mghost:hover{background:#ECEAE4}
+.btn-msubmit{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;border-radius:8px;background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(124,58,237,.3);transition:all .2s}
+.btn-msubmit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px rgba(124,58,237,.35)}
+.btn-msubmit:disabled{opacity:.5;cursor:not-allowed}
+
+/* ════════════════════════════════════
+   ★ FOND BLANC DOUX DES SURFACES DU FLUX (lisibilité sur le dégradé)
+   Le fond .conductor-page (dégradé violet/bleu/jaune-vert) était trop vif
+   derrière les surfaces translucides ou transparentes des flux unifiés
+   (.demande, .uf-filters, .uf-pager, panneaux). Surcharge locale, scope
+   .conductor-page : les pages Responsable Famille / Membre Famille ne sont
+   pas impactées. Contraste texte conforme WCAG AA sur fond blanc.
+════════════════════════════════════ */
+.conductor-page .flux-panel{background:rgba(255,255,255,0.97);border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,.10)}
+.conductor-page .demande{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 4px 12px rgba(15,23,42,.05)}
+.conductor-page .demande:last-child{border:1px solid #e2e8f0}
+.conductor-page .uf-filters{background:#ffffff;border-bottom:1px solid #e2e8f0}
+.conductor-page .pager,.conductor-page .uf-pager{background:#ffffff;border-top:1px solid #e2e8f0}
+.conductor-page .demande-item:hover{background:rgba(241,245,249,.7)}
+.conductor-page .uf-loading{box-shadow:0 4px 12px rgba(15,23,42,.12)}
 `;

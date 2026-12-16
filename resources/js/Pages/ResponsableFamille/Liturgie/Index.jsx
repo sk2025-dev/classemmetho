@@ -109,7 +109,6 @@ export default function Index({
     conducteurs = {},
     flashAnnonces = {},
     annoncesFilters = {},
-    flashInfoBadgeCount = 0,
 }) {
     /* ── Flux unifié « Mes actes » : une page paginée, avec filtres serveur ──
        (les actes et les dossiers sacrements arrivent déjà fusionnés par le backend) */
@@ -581,13 +580,13 @@ export default function Index({
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
                             </svg>
                             Mes annonces
-                            {/* NB : le compteur « en attente » local est supprimé — la liste
+                            {/* NB : compteur total serveur (flashAnnonces.total) — la liste
                                 est paginée côté serveur (5/page), un comptage sur la page
-                                courante serait trompeur. Seul le badge serveur
-                                (flashInfoBadgeCount) reste affiché. */}
-                            {flashInfoBadgeCount > 0 && (
-                                <span className="tbadge tbadge-sage">
-                                    {flashInfoBadgeCount}
+                                courante serait trompeur. Le badge reprend le même style
+                                (tbadge-terra) que celui de « Mes actes ». */}
+                            {annoncesTotal > 0 && (
+                                <span className="tbadge tbadge-terra">
+                                    {annoncesTotal}
                                 </span>
                             )}
                         </button>

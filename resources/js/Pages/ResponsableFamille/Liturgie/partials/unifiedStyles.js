@@ -129,6 +129,20 @@ export const unifiedStyles = `
 .pager-btn:disabled{opacity:.5;cursor:not-allowed}
 .pager-info{font-size:11.5px;color:#9C9484;font-weight:700}
 .rf-empty-details{font-size:12px;color:#9C9484;padding:10px 0}
+
+/* Actions de carte + boutons « voir la fiche » / PDF (définitions identiques à la page
+   Responsable Famille — nécessaires sur toute page qui affiche UnifiedActeCard). */
+.empty{padding:22px;color:#9C9484;font-size:13px}
+.d-actions{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
+.btn-see,.btn-pdf{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer}
+.btn-see{background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748}
+.btn-pdf{background:#C06040;border:none;color:#fff}
+.btn-pdf-sm{padding:5px 10px;font-size:11px}
+.btn-pdf:disabled,.btn-disabled{opacity:.55;cursor:not-allowed;filter:grayscale(.15)}
+
+/* Forme des boutons Valider / Refuser du flux unifié. :not(.btn-small) évite d'écraser
+   la version compacte utilisée ailleurs sur la page Conducteur (Annonces, Soumises). */
+.btn-approve:not(.btn-small),.btn-refuse:not(.btn-small){display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer}
 .spin{animation:spin 1s linear infinite}
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 

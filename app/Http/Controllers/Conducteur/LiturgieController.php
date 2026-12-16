@@ -18,10 +18,55 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Builder;
 use Inertia\Inertia;
 
 class LiturgieController extends Controller
 {
+    /** Nombre d'éléments par page dans les flux unifiés des onglets Conducteur. */
+    public const FLUX_PER_PAGE = 5;
+
+    /**
+     * Préfixe de la query string pour chaque phase de flux. Il doit rester
+     * identique côté frontend (SoumisesTab / FluxUnifieConducteur) et côté tests :
+     * {prefixe}_page, {prefixe}_q, {prefixe}_type, {prefixe}_statut, {prefixe}_membre.
+     */
+    private const PREFIXES_FLUX = [
+        'soumise' => 'soumises',
+        'transmise' => 'transmises',
+        'mes-demandes' => 'mes_demandes',
+    ];
+
+    /** Statuts proposés au filtre de l'onglet « Mes demandes d'acte » (tout le cycle de vie). */
+    public const STATUTS_FLUX_MES_DEMANDES = [
+        ActeLiturgique::STATUT_Soumise,
+        ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR,
+        ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+        ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+        ActeLiturgique::STATUT_VALIDEE,
+        ActeLiturgique::STATUT_PUBLIEE,
+        ActeLiturgique::STATUT_REFUSEE_PAR_CONDUCTEUR,
+        ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+        ActeLiturgique::STATUT_REFUSEE_PAR_PASTEUR,
+        ActeLiturgique::STATUT_REFUSEE_PAR_ADMIN,
+        ActeLiturgique::STATUT_CELEBRE,
+        ActeLiturgique::STATUT_TERMINE,
+        ActeLiturgique::STATUT_ARCHIVEE,
+        ActeLiturgique::STATUT_ANNULEE,
+    ];
+
+    /** Types d'acte sélectionnables dans les filtres des flux unifiés. */
+    public const TYPES_FLUX_FILTRES = [
+        ActeLiturgique::TYPE_BAPTEME,
+        ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+        ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION,
+        ActeLiturgique::TYPE_MARIAGE,
+        ActeLiturgique::TYPE_NAISSANCE,
+        ActeLiturgique::TYPE_DECES,
+        // Les demandes de prière font partie du flux unifié (jamais les annonces paroissiales).
+        ...ActeLiturgique::PRIERE_TYPES,
+    ];
+
     public function __construct(
         private ActeLiturgiqueService $service,
         private ProgrammeObsequesService $programme,
@@ -163,6 +208,15 @@ class LiturgieController extends Controller
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
+        // ── Flux unifiés paginés côté serveur (onglets « À valider » et « Transmises ») ──
+        // Actes liturgiques + demandes de prière des familles, en excluant strictement
+        // les annonces paroissiales / Flash Info (qui restent dans leur onglet dédié).
+        // Chaque phase a ses propres paramètres de page et de filtres préfixés
+        // (soumises_page / transmises_page…) pour ne pas qu'un onglet écrase l'autre.
+        [$soumisesFlux, $soumisesFilters] = $this->loadFluxConducteur($request, $user, $classIds, 'soumise');
+        [$transmisesFlux, $transmisesFilters] = $this->loadFluxConducteur($request, $user, $classIds, 'transmise');
+        [$mesDemandesFlux, $mesDemandesFilters] = $this->loadFluxConducteur($request, $user, $classIds, 'mes-demandes');
+
         return Inertia::render('Conducteur/Liturgie/Index', [
             'actes' => $actes,
             'annonces' => $annonces,
@@ -171,7 +225,247 @@ class LiturgieController extends Controller
             'calendarEvents' => $calendarEvents,
             'flashInfoPropres' => $flashInfoPropres,
             'authUserId' => $conducteurId,
+            'soumisesFlux' => $soumisesFlux,
+            'transmisesFlux' => $transmisesFlux,
+            'mesDemandesFlux' => $mesDemandesFlux,
+            'soumisesFilters' => $soumisesFilters,
+            'transmisesFilters' => $transmisesFilters,
+            'mesDemandesFilters' => $mesDemandesFilters,
         ]);
+    }
+
+    /**
+     * Flux unifié d'une phase du circuit d'acte du Conducteur (5 par page,
+     * triés par dernière modification la plus récente).
+     *
+     * Phases « soumise » / « transmise » : fusionne les actes liturgiques ET
+     * les demandes de prière des familles (family_id renseigné), en excluant
+     * strictement les annonces paroissiales et Flash Info.
+     * Phase « mes-demandes » : uniquement les actes, dossiers sacrements et
+     * demandes de prière initiés par le conducteur connecté (created_by =
+     * $user->id), annonces exclues, tout statut confondu.
+     *
+     * @return array{0: \Illuminate\Pagination\LengthAwarePaginator, 1: array}
+     */
+    private function loadFluxConducteur(Request $request, User $user, array $classIds, string $phase): array
+    {
+        // Préfixe de la query string (soumises_* / transmises_* / mes_demandes_*) :
+        // il doit rester identique côté frontend et côté tests.
+        $prefixe = self::PREFIXES_FLUX[$phase] ?? 'soumises';
+        $filters = $this->resolveFluxFilters($request, $prefixe);
+
+        if ($phase === 'mes-demandes') {
+            // « Mes demandes d'acte » : ce que le conducteur a initié lui-même
+            // (y compris ses dossiers sacrements et ses propres prières), hors annonces.
+            $query = $this->fluxUnifieBaseQuery($classIds, $user, false)
+                ->where('created_by', $user->id);
+        } else {
+            $query = $this->fluxUnifieBaseQuery($classIds, $user);
+        }
+
+        // Conditions de phase, miroir des prédicats frontend
+        // isAwaitingConductor (« À valider ») et isTransmittedActe (« Transmises »).
+        // La phase « mes-demandes » traverse tout le cycle de vie : aucun filtre de statut.
+        // NB : les deux branches (cycle sacrementaire / prières) doivent être
+        // encapsulées dans UN groupe, sinon l'orWhere s'applique à toute la
+        // requête et neutralise les exclusions ainsi que les filtres.
+        if ($phase !== 'mes-demandes') {
+            $query->where(function (Builder $groupePhase) use ($phase) {
+                $groupePhase
+                    ->where(function (Builder $cycle) use ($phase) {
+                        if ($phase === 'soumise') {
+                            $cycle->where(function (Builder $sansCampagne) {
+                                $sansCampagne->whereNull('campagne_id')
+                                    ->whereIn('statut', [
+                                        ActeLiturgique::STATUT_Soumise,
+                                        ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR,
+                                    ]);
+                            })
+                                ->orWhere(function (Builder $avecCampagne) {
+                                    $avecCampagne->whereNotNull('campagne_id')
+                                        ->whereIn('suivi_sacrement->etape', ['soumis', 'a_corriger']);
+                                });
+                        } else {
+                            $cycle->where(function (Builder $sansCampagne) {
+                                $sansCampagne->whereNull('campagne_id')
+                                    ->whereIn('statut', [
+                                        ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+                                        ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+                                    ]);
+                            })
+                                ->orWhere(function (Builder $avecCampagne) {
+                                    $avecCampagne->whereNotNull('campagne_id')
+                                        ->where('suivi_sacrement->etape', 'transmis');
+                                });
+                        }
+                    })
+                    ->orWhere(function (Builder $prieres) use ($phase) {
+                        if ($phase === 'soumise') {
+                            // Demandes de prière des familles en attente de traitement
+                            $prieres->whereIn('type_acte', ActeLiturgique::PRIERE_TYPES)
+                                ->whereNotNull('family_id')
+                                ->where('statut', ActeLiturgique::STATUT_Soumise);
+                        } else {
+                            // Prières transmises au bureau des conducteurs / au pasteur
+                            $prieres->whereIn('type_acte', ActeLiturgique::PRIERE_TYPES)
+                                ->whereNotNull('family_id')
+                                ->whereIn('statut', [
+                                    ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+                                    ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+                                ]);
+                        }
+                    });
+            });
+        }
+
+        if ($filters['type'] !== '') {
+            // « Baptême » et « Première communion » incluent aussi le dossier combiné
+            $types = in_array($filters['type'], [
+                ActeLiturgique::TYPE_BAPTEME,
+                ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+            ], true)
+                ? [$filters['type'], ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION]
+                : [$filters['type']];
+            $query->whereIn('type_acte', $types);
+        }
+
+        if ($filters['statut'] !== '') {
+            $query->where('statut', $filters['statut']);
+        }
+
+        if ($filters['membre'] !== null) {
+            $query->where('membre_id', $filters['membre']);
+        }
+
+        if ($filters['q'] !== '') {
+            $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
+            $query->where(function (Builder $w) use ($like) {
+                $w->where('reference', 'like', $like)
+                    ->orWhere('type_acte', 'like', $like)
+                    ->orWhere('details->titre', 'like', $like)
+                    ->orWhere('details->contenu', 'like', $like)
+                    ->orWhereHas('membre', function (Builder $m) use ($like) {
+                        $m->where('nom', 'like', $like)
+                            ->orWhere('prenom', 'like', $like);
+                    });
+            });
+        }
+
+        $flux = $query
+            ->with([
+                'membre.classe:id,nom',
+                'membre.family:id,nom',
+                'family:id,nom',
+                'classe:id,nom',
+                'createur:id,prenom,nom,telephone,email',
+                'historiques.acteur:id,prenom,nom,role',
+                'conducteur:id,prenom,nom,telephone,email',
+                'piecesJointes',
+            ])
+            // Tri par dernière mise à jour (le plus récent en haut),
+            // avec l'identifiant en départage pour un ordre stable.
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->paginate(self::FLUX_PER_PAGE, ['*'], "{$prefixe}_page")
+            ->withQueryString()
+            ->through(fn (ActeLiturgique $acte) => $this->enrichActeForFlux($acte, $user));
+
+        return [$flux, $filters];
+    }
+
+    /**
+     * Requête de base du flux unifié du Conducteur : périmètre des classes gérées,
+     * exclusion stricte des annonces / Flash Info et (sauf $exclurePropres = false,
+     * phase « mes-demandes ») des demandes propres du Conducteur.
+     */
+    private function fluxUnifieBaseQuery(array $classIds, User $user, bool $exclurePropres = true): Builder
+    {
+        $query = ActeLiturgique::query()
+            ->where(function (Builder $perimetre) use ($classIds) {
+                $perimetre->whereIn('classe_id', $classIds)
+                    ->orWhere(function (Builder $sansClasse) {
+                        // Les demandes de prière peuvent être paroissiales (sans classe)
+                        $sansClasse->whereNull('classe_id')
+                            ->whereIn('type_acte', ActeLiturgique::PRIERE_TYPES);
+                    });
+            })
+            // Flux unifié : actes liturgiques + demandes de prière des familles.
+            // Exclusion : annonces paroissiales / Flash Info. Une demande de prière de
+            // famille porte toujours un family_id (créée via les contrôleurs RF/Conducteur),
+            // tandis que les annonces Flash Info ont family_id null.
+            ->where(function (Builder $w) {
+                $w->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
+                    ->orWhere(function (Builder $prieres) {
+                        $prieres->whereIn('type_acte', ActeLiturgique::PRIERE_TYPES)
+                            ->whereNotNull('family_id');
+                    });
+            });
+
+        // On n'affiche pas les demandes soumises par le Conducteur lui-même
+        // (sauf dossiers sacrements), pour ne pas lui demander de valider ses propres demandes.
+        // Exception : la phase « mes-demandes » cherche précisément ses propres demandes.
+        if ($exclurePropres) {
+            $query->where(function (Builder $w) use ($user) {
+                $w->where('created_by', '!=', $user->id)
+                    ->orWhereNull('created_by')
+                    ->orWhereIn('type_acte', [
+                        ActeLiturgique::TYPE_BAPTEME,
+                        ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+                        ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION,
+                    ]);
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * Valide les filtres dédiés d'une phase de flux (query string préfixée :
+     * {prefixe}_q, {prefixe}_type, {prefixe}_statut, {prefixe}_membre —
+     * « soumises », « transmises » ou « mes_demandes », cf. loadFluxConducteur).
+     * Toute valeur inconnue est ignorée (aucune erreur, aucun filtre appliqué).
+     */
+    private function resolveFluxFilters(Request $request, string $prefixe): array
+    {
+        $texte = function (string $key) use ($request): string {
+            $value = $request->query($key);
+            return is_string($value) ? trim($value) : '';
+        };
+
+        $statutsValides = match ($prefixe) {
+            'transmises' => [
+                ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+            ],
+            'mes_demandes' => self::STATUTS_FLUX_MES_DEMANDES,
+            default => [
+                ActeLiturgique::STATUT_Soumise,
+                ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR,
+            ],
+        };
+
+        $type = $texte("{$prefixe}_type");
+        $statut = $texte("{$prefixe}_statut");
+        $membre = $texte("{$prefixe}_membre");
+
+        return [
+            'q' => mb_substr($texte("{$prefixe}_q"), 0, 100),
+            'type' => in_array($type, self::TYPES_FLUX_FILTRES, true) ? $type : '',
+            'statut' => in_array($statut, $statutsValides, true) ? $statut : '',
+            'membre' => ctype_digit($membre) && (int) $membre > 0 ? (int) $membre : null,
+        ];
+    }
+
+    /**
+     * Enrichit un acte du flux unifié pour l'affichage Conducteur
+     * (mêmes attributs que la prop « actes » historique).
+     */
+    private function enrichActeForFlux(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $acte->demandeur_is_conducteur = $acte->created_by === $user->id;
+        $acte->programme_est_clos = strtoupper((string) (($acte->details['programme_statut'] ?? 'OUVERT'))) === 'CLOS';
+
+        return $this->enrichActeWithPermissions($acte, $user);
     }
 
     /**

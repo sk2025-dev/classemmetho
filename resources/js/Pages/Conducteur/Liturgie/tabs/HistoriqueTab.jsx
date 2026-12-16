@@ -5,7 +5,9 @@ const PER_PAGE = 10;
 
 export default function HistoriqueTab({
     historique,
-    openModal,
+    // Ouvre la modale de détail complète (ActeDetailsModal partagée avec le
+    // Responsable Famille) pour l'acte cliqué.
+    onDetail,
     prettyType,
     prettyStatut,
     formatDate,
@@ -156,7 +158,7 @@ export default function HistoriqueTab({
                             <div
                                 key={acte.id}
                                 className="timeline-item"
-                                onClick={() => openModal("detail", acte)}
+                                onClick={() => onDetail(acte)}
                                 style={{ cursor: "pointer" }}
                             >
                                 <div className={`timeline-dot ${dot(getActeStatus(acte))}`} />
@@ -179,7 +181,7 @@ export default function HistoriqueTab({
                                         className="btn-small btn-view"
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            openModal("detail", acte);
+                                            onDetail(acte);
                                         }}
                                     >
                                         <Eye size={12} /> Voir
@@ -243,7 +245,7 @@ export default function HistoriqueTab({
                                         <IconEmoji type={acte.type_acte} size={20} />
                                     )}
                                 </div>
-                                <div className="demande-info" onClick={() => openModal("detail", acte)}>
+                                <div className="demande-info" onClick={() => onDetail(acte)}>
                                     <div className="demande-name">
                                         {acte.membre?.prenom} {acte.membre?.nom}
                                     </div>

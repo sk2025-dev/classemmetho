@@ -18,8 +18,12 @@ const STATUTS_TERMINES = ["CELEBRE", "TERMINE"];
  * Les actions « Choisir une date » (mariage) et « Programme d'obsèques » ne
  * sont proposées que si le parent fournit les callbacks correspondants : une
  * page en lecture seule (ex. Membre Famille) peut les omettre.
+ *
+ * `renderActionsSupplementaires` (optionnel) permet à un appelant (ex. espace
+ * Conducteur) d'ajouter ses propres boutons (Valider, Refuser, Gérer dans
+ * Sacrements…) dans la zone d'actions, sans dupliquer cette carte.
  */
-export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony, onProgramme, ficheBase = "/responsable-famille" }) {
+export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony, onProgramme, renderActionsSupplementaires, ficheBase = "/responsable-famille" }) {
     const steps = useMemo(() => buildStepline(acte), [acte]);
     const infos = useMemo(() => infosCles(acte), [acte]);
     const badge = badgeActe(acte);
@@ -92,6 +96,7 @@ export default function UnifiedActeCard({ acte, onDetails, onPreview, onCeremony
                 <button type="button" className="btn-see" onClick={() => onDetails(acte)}>
                     <Eye size={13} /> Voir le détail
                 </button>
+                {typeof renderActionsSupplementaires === "function" && renderActionsSupplementaires(acte)}
                 {type === "deces" && !termine && typeof onProgramme === "function" && (
                     <button
                         type="button"
