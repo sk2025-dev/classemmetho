@@ -5,7 +5,6 @@ namespace App\Http\Controllers\MembreFamille;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -59,60 +58,6 @@ class AnnonceController extends Controller
 
         return Inertia::render('MembreFamille/Annonce/Show', [
             'annonce' => $acte,
-        ]);
-    }
-
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'type_annonce' => ['required', 'string', \Illuminate\Validation\Rule::in([
-                \App\Models\ActeLiturgique::TYPE_PRIERE,
-                \App\Models\ActeLiturgique::TYPE_GRACE,
-                \App\Models\ActeLiturgique::TYPE_GENERALE,
-                \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
-            ])],
-            'membre_id' => 'required|exists:users,id',
-            'message' => 'required|string',
-            'date_annonce' => 'required|date',
-            'date_publication' => 'nullable|date',
-            'date_expiration' => 'nullable|date|after:date_publication',
-        ]);
-
-        $user = Auth::user();
-        $membre = User::findOrFail($validated['membre_id']);
-
-        if ((int) $membre->id !== (int) $user->id) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Un membre ne peut créer une annonce que pour lui-même.',
-            ], 403);
-        }
-
-        $reference = 'ANN-' . strtoupper(uniqid());
-        $details = [
-            'titre' => $validated['message'],
-            'contenu' => $validated['message'],
-        ];
-
-        $annonce = ActeLiturgique::create([
-            'reference' => $reference,
-            'type_acte' => $validated['type_annonce'],
-            'statut' => ActeLiturgique::STATUT_Soumise,
-            'details' => $details,
-            'date_souhaitee' => $validated['date_annonce'] ?? now(),
-            'date_publication' => $validated['date_publication'] ?? $validated['date_annonce'] ?? now(),
-            'date_expiration' => $validated['date_expiration'] ?? null,
-            'membre_id' => $membre->id,
-            'classe_id' => $membre->classe_id,
-            'family_id' => $user->family_id,
-            'created_by' => $user->id,
-            'est_annonce' => true,
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Annonce soumise avec succès.',
-            'annonce' => $annonce,
         ]);
     }
 

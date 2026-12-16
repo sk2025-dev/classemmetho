@@ -11,32 +11,29 @@ class AnnonceTypeConsistencyAllRolesTest extends RoleTestCase
     use TestsRoleAccess;
 
     /**
-     * Test Flash Annonce (Flash Info) creation for MembreFamille
-     * Should use type_acte='annonce', est_annonce=true, family_id=null
+     * Le Membre Famille n'a plus AUCUN accès à la création (actes et annonces) :
+     * toutes les routes de création côté MembreFamille ont été supprimées.
+     * Les créations sont portées par le Responsable Famille et les Conducteurs.
      */
-    public function test_membre_famille_flash_annonce_type_consistency(): void
+    public function test_membre_famille_n_a_acces_aucune_creation(): void
     {
         $user = $this->createUserForRole('membre_famille');
         $this->actingAs($user);
 
-        $response = $this->postJson('/membre-famille/flash-annonces', [
-            'titre' => 'Test Flash Info',
-            'contenu' => 'Contenu de test',
-            'date_expiration' => now()->addDays(7)->format('Y-m-d'),
-        ]);
+        // Pages de création d'actes : supprimées (404)
+        $this->getJson('/membre-famille/liturgie/nouvelle')->assertNotFound();
+        $this->getJson('/membre-famille/liturgie/nouvelle/formulaire')->assertNotFound();
 
-        $this->assertEquals(200, $response->getStatusCode(), $response->getContent());
+        // Soumissions d'annonces / flash info : supprimées (405 Method Not Allowed car routes POST retirées)
+        $this->postJson('/membre-famille/liturgie', [])->assertMethodNotAllowed();
+        $this->postJson('/membre-famille/annonces', [])->assertNotFound();
+        $this->postJson('/membre-famille/flash-annonces', [])->assertNotFound();
 
-        $acte = ActeLiturgique::where('created_by', $user->id)
-            ->where('type_acte', 'annonce')
-            ->first();
+        // Aucune création effective en base
+        $this->assertSame(0, ActeLiturgique::where('created_by', $user->id)->count());
 
-        $this->assertNotNull($acte, 'Annonce should be created');
-        $this->assertEquals('annonce', $acte->type_acte, 'type_acte should be "annonce" for Flash Info');
-        $this->assertTrue($acte->est_annonce, 'est_annonce should be true');
-        $this->assertNull($acte->family_id, 'family_id should be null for Flash Info (parish announcement)');
-        $this->assertEquals('Test Flash Info', $acte->details['titre'] ?? null);
-        $this->assertEquals('Contenu de test', $acte->details['contenu'] ?? null);
+        // La page Liturgie du membre reste accessible (lecture seule)
+        $this->get('/membre-famille/liturgie')->assertOk();
     }
 
     /**
@@ -119,40 +116,6 @@ class AnnonceTypeConsistencyAllRolesTest extends RoleTestCase
         $this->assertEquals('annonce', $acte->type_acte, 'type_acte should be "annonce" for Admin Flash Info');
         $this->assertTrue($acte->est_annonce, 'est_annonce should be true');
         $this->assertNull($acte->family_id, 'family_id should be null for Admin Flash Info');
-    }
-
-    /**
-     * Test Prayer Request (Demande de prière) creation for MembreFamille
-     * Should use type_acte in PRIERE_TYPES, est_annonce=true, family_id=user->family_id
-     */
-    public function test_membre_famille_prayer_request_type_consistency(): void
-    {
-        $user = $this->createUserForRole('membre_famille');
-        $this->actingAs($user);
-
-        foreach (['priere', 'grace', 'generale', 'felicitations'] as $type) {
-            $response = $this->postJson('/membre-famille/annonces', [
-                'type_annonce' => $type,
-                'membre_id' => $user->id,
-                'message' => "Test {$type}",
-                'date_annonce' => now()->format('Y-m-d'),
-            ]);
-
-            $this->assertEquals(200, $response->getStatusCode(), "Failed for type {$type}: " . $response->getContent());
-        }
-
-        // Verify all created records
-        $annonces = ActeLiturgique::where('created_by', $user->id)
-            ->whereIn('type_acte', ['priere', 'grace', 'generale', 'felicitations'])
-            ->get();
-
-        $this->assertCount(4, $annonces, 'Should have 4 prayer requests');
-
-        foreach ($annonces as $acte) {
-            $this->assertTrue($acte->est_annonce, 'est_annonce should be true for prayer request');
-            $this->assertEquals($user->family_id, $acte->family_id, 'family_id should be set to user family for prayer request');
-            $this->assertContains($acte->type_acte, ['priere', 'grace', 'generale', 'felicitations'], 'type_acte should be a valid prayer type');
-        }
     }
 
     /**
@@ -251,24 +214,6 @@ class AnnonceTypeConsistencyAllRolesTest extends RoleTestCase
     }
 
     /**
-     * Test invalid type_annonce is rejected for MembreFamille
-     */
-    public function test_membre_famille_rejects_invalid_prayer_type(): void
-    {
-        $user = $this->createUserForRole('membre_famille');
-        $this->actingAs($user);
-
-        $response = $this->postJson('/membre-famille/annonces', [
-            'type_annonce' => 'invalid_type',
-            'membre_id' => $user->id,
-            'message' => 'Test invalid',
-            'date_annonce' => now()->format('Y-m-d'),
-        ]);
-
-        $this->assertEquals(422, $response->getStatusCode(), 'Should reject invalid type_annonce');
-    }
-
-    /**
      * Test invalid type_annonce is rejected for ResponsableFamille
      */
     public function test_responsable_famille_rejects_invalid_prayer_type(): void
@@ -354,14 +299,7 @@ class AnnonceTypeConsistencyAllRolesTest extends RoleTestCase
      */
     public function test_all_flash_annonces_have_null_family_id(): void
     {
-        // MembreFamille
-        $user1 = $this->createUserForRole('membre_famille');
-        $this->actingAs($user1);
-        $this->postJson('/membre-famille/flash-annonces', [
-            'titre' => 'Test', 'contenu' => 'Test', 'date_expiration' => now()->addDays(7)->format('Y-m-d'),
-        ]);
-
-        // ResponsableFamille
+        // ResponsableFamille (le MembreFamille n'a plus de route de création)
         $user2 = $this->createUserForRole('responsable_famille');
         $this->actingAs($user2);
         $this->postJson('/responsable-famille/flash-annonces', [
@@ -398,17 +336,7 @@ class AnnonceTypeConsistencyAllRolesTest extends RoleTestCase
      */
     public function test_all_prayer_requests_have_family_id(): void
     {
-        // MembreFamille
-        $user1 = $this->createUserForRole('membre_famille');
-        $this->actingAs($user1);
-        $this->postJson('/membre-famille/annonces', [
-            'type_annonce' => 'priere',
-            'membre_id' => $user1->id,
-            'message' => 'Test',
-            'date_annonce' => now()->format('Y-m-d'),
-        ]);
-
-        // ResponsableFamille
+        // ResponsableFamille (le MembreFamille n'a plus de route de création)
         $user2 = $this->createUserForRole('responsable_famille');
         $this->actingAs($user2);
         $this->postJson('/responsable-famille/annonces', [

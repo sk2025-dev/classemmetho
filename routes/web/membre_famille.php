@@ -33,13 +33,10 @@ Route::middleware(['auth', 'role:membre_famille'])->group(function () {
     Route::post('/membre-famille/tribu/demandes/refuser-plusieurs', [\App\Http\Controllers\MembreFamille\TribuController::class, 'refuserTransfertBulk'])->name('membre_famille.tribu.demandes.refuser-bulk');
     Route::get('/membre-famille/profile/edit', [\App\Http\Controllers\MembreFamille\ProfileController::class, 'edit'])->name('membre_famille.profile.edit');
     Route::put('/membre-famille/profile/update', [\App\Http\Controllers\MembreFamille\ProfileController::class, 'update'])->name('membre_famille.profile.update');
+    // Liturgie en LECTURE SEULE : le membre suit ses actes et annonces,
+    // toutes les créations sont portées par le Responsable Famille / les Conducteurs.
     Route::get('/membre-famille/liturgie', [\App\Http\Controllers\MembreFamille\LiturgieController::class, 'index'])->name('membre_famille.liturgie.index');
-    Route::get('/membre-famille/liturgie/nouvelle', [\App\Http\Controllers\MembreFamille\LiturgieController::class, 'create'])->name('membre_famille.liturgie.create');
-    Route::get('/membre-famille/liturgie/nouvelle/formulaire', [\App\Http\Controllers\MembreFamille\LiturgieController::class, 'createForm'])->name('membre_famille.liturgie.form');
-    Route::post('/membre-famille/liturgie', [\App\Http\Controllers\MembreFamille\LiturgieController::class, 'store'])->name('membre_famille.liturgie.store');
     Route::get('/membre-famille/liturgie/{id}/certificat', [\App\Http\Controllers\MembreFamille\LiturgieController::class, 'certificat'])->name('membre_famille.liturgie.certificat');
-    Route::post('/membre-famille/annonces', [\App\Http\Controllers\MembreFamille\AnnonceController::class, 'store'])->name('membre_famille.annonces.store');
-    Route::post('/membre-famille/flash-annonces', [\App\Http\Controllers\MembreFamille\FlashAnnonceController::class, 'store'])->name('membre_famille.flash_annonces.store');
     Route::get('/membre-famille/annonces/{id}/fiche', [\App\Http\Controllers\MembreFamille\AnnonceController::class, 'fiche'])->name('membre_famille.annonces.fiche');
 
     // Finances (MembreFamille)
