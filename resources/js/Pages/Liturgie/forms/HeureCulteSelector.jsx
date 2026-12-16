@@ -28,6 +28,8 @@ export default function HeureCulteSelector({
     onChange,
     onChangeLibre,
     error,
+    selectClassName = "",
+    inputClassName = "",
 }) {
     const estAutre = String(value ?? "").trim().toLowerCase() === "autre";
 
@@ -35,6 +37,7 @@ export default function HeureCulteSelector({
         <div className="space-y-2">
             <select
                 value={value || ""}
+                className={selectClassName}
                 onChange={(e) => onChange(e.target.value)}
             >
                 <option value="">-- Choisir une heure --</option>
@@ -50,6 +53,7 @@ export default function HeureCulteSelector({
                 <input
                     type="time"
                     value={libreValue || ""}
+                    className={inputClassName}
                     onChange={(e) => onChangeLibre(e.target.value)}
                 />
             )}

@@ -7,6 +7,13 @@ import { withBasePath } from "../Utils/urlHelper";
 import {
     ANNONCE_TYPES
 } from "../Pages/Liturgie/constants/workflowLabels";
+import HeureCulteSelector, { heureCulteResolve } from "../Pages/Liturgie/forms/HeureCulteSelector";
+
+/** Date du jour au format YYYY-MM-DD (pour l'attribut `min` des champs date). */
+function dateAujourdhui() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 const MOTIFS_GRACE = [
     { value: "guerison", label: "Guérison" },
@@ -32,12 +39,17 @@ function getPlaceholder(type) {
 const EMPTY_FORM = {
     type_annonce: "",
     motif: "",
+    motif_autre: "",
     temoignage_public: false,
     membre_id: "",
     message: "",
     date_annonce: "",
     heure_culte: "",
+    heure_culte_libre: "",
 };
+
+/** Motifs dont le choix impose une précision (`motif_autre`). */
+const MOTIFS_AVEC_PRECISION = ["autres_bienfaits", "autre_probleme"];
 
 /**
  * Bouton + modal auto-porté pour soumettre une demande de prière / action de
@@ -93,6 +105,31 @@ export default function PriereRequestButton({
         setForm(EMPTY_FORM);
     };
 
+    // La précision « motif_autre » est obligatoire quand le motif « Autre » est choisi
+    const estMotifAutreRequis =
+        (form.type_annonce === "grace" || form.type_annonce === "priere") &&
+        MOTIFS_AVEC_PRECISION.includes(form.motif);
+
+    // Contrôle commun aux boutons « Suivant » et « Soumettre »
+    const validerChampsDetails = () => {
+        if (!form.message.trim()) {
+            notify("Le message est obligatoire.", "error");
+            return false;
+        }
+        if (estMotifAutreRequis && !form.motif_autre.trim()) {
+            notify("Veuillez préciser le motif sélectionné (« Autre »).", "error");
+            return false;
+        }
+        if (
+            String(form.heure_culte).trim().toLowerCase() === "autre" &&
+            !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(form.heure_culte_libre)
+        ) {
+            notify("Précisez l'heure du culte au format HH:MM (ex. 11:30).", "error");
+            return false;
+        }
+        return true;
+    };
+
     const submit = async () => {
         if (!form.type_annonce || !form.message.trim()) {
             notify("Veuillez remplir tous les champs obligatoires.", "error");
@@ -105,6 +142,7 @@ export default function PriereRequestButton({
             notify("Veuillez sélectionner un motif.", "error");
             return;
         }
+        if (!validerChampsDetails()) return;
         try {
             setProcessing(true);
             await axios.post(withBasePath("", submitUrl), form);
@@ -231,6 +269,17 @@ export default function PriereRequestButton({
                                                         </button>
                                                     ))}
                                                 </div>
+                                                {estMotifAutreRequis && (
+                                                    <input
+                                                        className="sel-ann-input"
+                                                        style={{ marginTop: 8 }}
+                                                        type="text"
+                                                        maxLength={255}
+                                                        placeholder="Précisez le motif… *"
+                                                        value={form.motif_autre}
+                                                        onChange={(e) => setForm((f) => ({ ...f, motif_autre: e.target.value }))}
+                                                    />
+                                                )}
                                             </PrField>
 
                                             <PrField label="Voulez-vous rendre publiquement témoignage ?" icon={<Megaphone size={13} />}>
@@ -289,22 +338,20 @@ export default function PriereRequestButton({
                                                 <input
                                                     className="sel-ann-input"
                                                     type="date"
+                                                    min={dateAujourdhui()}
                                                     value={form.date_annonce}
                                                     onChange={(e) => setForm((f) => ({ ...f, date_annonce: e.target.value }))}
                                                 />
                                             </PrField>
                                             <PrField label="Heure du culte" icon={<Clock size={13} />} style={{ flex: "1 1 140px" }}>
-                                                <input
-                                                    className="sel-ann-input"
-                                                    type="time"
-                                                    list="pr-heures-culte"
+                                                <HeureCulteSelector
                                                     value={form.heure_culte}
-                                                    onChange={(e) => setForm((f) => ({ ...f, heure_culte: e.target.value }))}
+                                                    libreValue={form.heure_culte_libre}
+                                                    onChange={(v) => setForm((f) => ({ ...f, heure_culte: v }))}
+                                                    onChangeLibre={(v) => setForm((f) => ({ ...f, heure_culte_libre: v }))}
+                                                    selectClassName="sel-ann-input"
+                                                    inputClassName="sel-ann-input"
                                                 />
-                                                <datalist id="pr-heures-culte">
-                                                    <option value="07:30" label="7h30" />
-                                                    <option value="09:30" label="9h30" />
-                                                </datalist>
                                             </PrField>
                                         </div>
                                     </div>
@@ -324,6 +371,7 @@ export default function PriereRequestButton({
                                             {selectedMotifLabel && (
                                                 <div style={{ fontSize: 11, color: "#9C9484", marginTop: 2, fontWeight: 600 }}>
                                                     Motif : {selectedMotifLabel}
+                                                    {form.motif_autre.trim() && ` — ${form.motif_autre.trim()}`}
                                                 </div>
                                             )}
                                             <div style={{ fontSize: 11, color: "#9C9484", marginTop: 2 }}>
@@ -341,7 +389,16 @@ export default function PriereRequestButton({
                                         />
                                     )}
                                     {form.date_annonce && <PrRecapRow label="Date du culte" value={form.date_annonce} />}
-                                    {form.heure_culte && <PrRecapRow label="Heure du culte" value={form.heure_culte} />}
+                                    {form.heure_culte && (
+                                        <PrRecapRow
+                                            label="Heure du culte"
+                                            value={(() => {
+                                                const resolvee = heureCulteResolve(form.heure_culte, form.heure_culte_libre);
+                                                // « Autre » sans heure encore saisie : on affiche le créneau choisi
+                                                return resolvee || String(form.heure_culte);
+                                            })()}
+                                        />
+                                    )}
                                     <div style={{ background: "#F5F4F0", borderRadius: 8, padding: 13 }}>
                                         <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".09em", textTransform: "uppercase", color: "#9C9484", marginBottom: 6 }}>
                                             Message
@@ -380,10 +437,7 @@ export default function PriereRequestButton({
                                             notify("Veuillez sélectionner un motif.", "error");
                                             return;
                                         }
-                                        if (step === 2 && !form.message.trim()) {
-                                            notify("Le message est obligatoire.", "error");
-                                            return;
-                                        }
+                                        if (step === 2 && !validerChampsDetails()) return;
                                         setStep((s) => s + 1);
                                     }}
                                 >

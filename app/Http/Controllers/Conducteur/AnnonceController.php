@@ -146,6 +146,16 @@ class AnnonceController extends Controller
                 \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
             ])],
             'motif'               => 'nullable|string|max:100',
+            // Précision obligatoire quand le motif « Autre » est sélectionné
+            // (Autre(s) bienfait(s) / Autre(s) problème(s))
+            'motif_autre'      => [
+                'nullable',
+                'string',
+                'max:255',
+                \Illuminate\Validation\Rule::requiredIf(
+                    in_array($request->input('motif'), ['autres_bienfaits', 'autre_probleme'], true)
+                ),
+            ],
             'temoignage_public'   => 'nullable|boolean',
             'membre_id'        => 'nullable|exists:users,id',
             'details.titre'    => 'nullable|string|max:255',
@@ -154,7 +164,23 @@ class AnnonceController extends Controller
             'date_publication' => 'nullable|date',
             'date_annonce'     => 'nullable|date',
             'heure_culte'      => 'nullable|string|max:10',
+            // Créneau « Autre » : l'heure libre saisie doit respecter le format HH:MM
+            'heure_culte_libre' => [
+                'nullable',
+                'string',
+                'max:10',
+                'regex:/^([01]?\d|2[0-3]):([0-5]\d)$/',
+                \Illuminate\Validation\Rule::requiredIf(
+                    mb_strtolower(trim((string) $request->input('heure_culte'))) === 'autre'
+                ),
+            ],
             'date_expiration'  => 'nullable|date|after:date_publication',
+        ], [
+            'motif_autre.required'      => 'Veuillez préciser le motif sélectionné (« Autre »).',
+            'motif_autre.max'           => 'La précision du motif ne doit pas dépasser 255 caractères.',
+            'heure_culte_libre.required' => "Précisez l'heure du culte lorsque « Autre » est sélectionné.",
+            'heure_culte_libre.max'     => "L'heure du culte saisie ne doit pas dépasser 10 caractères.",
+            'heure_culte_libre.regex'   => "Saisissez une heure valide au format HH:MM (ex. 11:30).",
         ]);
 
         $user = Auth::user();
@@ -170,8 +196,12 @@ class AnnonceController extends Controller
             'titre'              => $titre,
             'contenu'            => $contenu,
             'motif'              => $validated['motif'] ?? null,
+            // Précision saisie quand le motif est « Autre(s) bienfait(s) » ou « Autre(s) problème(s) »
+            'motif_autre'        => trim((string) ($validated['motif_autre'] ?? '')) ?: null,
             'temoignage_public'  => $validated['temoignage_public'] ?? false,
             'heure_culte'        => $validated['heure_culte'] ?? null,
+            // Heure libre au format HH:MM lorsque le créneau « Autre » est choisi
+            'heure_culte_libre'  => trim((string) ($validated['heure_culte_libre'] ?? '')) ?: null,
         ];
         $datePublication = $validated['date_publication'] ?? now();
         $reference = 'ANN-' . strtoupper(uniqid());
