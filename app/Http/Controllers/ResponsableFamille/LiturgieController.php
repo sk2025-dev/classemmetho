@@ -13,7 +13,10 @@ use App\Models\User;
 use App\Services\ActeLiturgiqueService;
 use App\Services\CampagneSacrementService;
 use App\Services\ProgrammeObsequesService;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -29,10 +32,35 @@ class LiturgieController extends Controller
         private CampagneSacrementService $campagneSacrement,
     ) {}
 
+    /** Nombre d'actes affichés par page dans le flux unifié « Mes actes ». */
+    private const ACTES_PER_PAGE = 5;
+
+    /** Types proposés dans le filtre « Type » du flux unifié (actes + demandes de prière). */
+    private const TYPES_FILTRABLES = [
+        ActeLiturgique::TYPE_BAPTEME,
+        ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+        ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION,
+        'confirmation',
+        ActeLiturgique::TYPE_MARIAGE,
+        ActeLiturgique::TYPE_NAISSANCE,
+        ActeLiturgique::TYPE_DECES,
+        ActeLiturgique::TYPE_PRIERE,
+        ActeLiturgique::TYPE_GRACE,
+        ActeLiturgique::TYPE_GENERALE,
+        ActeLiturgique::TYPE_FELICITATIONS,
+    ];
+
     public function index(Request $request)
     {
         $user = Auth::user();
-        [$familyMembers, $actes, $sacrementsDossiers] = $this->loadFamilyActesData($user);
+        $familyMembers = $this->loadFamilyMembers($user);
+        [$unifiedActes, $actesStats, $actesParMembre, $filters] = $this->loadUnifiedActes(
+            $request,
+            $user,
+            $familyMembers->pluck('id')
+        );
+        [$flashAnnonces, $flashInfoBadgeCount] = $this->loadFlashAnnonces($user);
+
         $classeIds = $familyMembers->pluck('classe_id')->filter()->unique();
         $conducteurs = User::query()
             ->where('role', 'conducteur')
@@ -41,44 +69,7 @@ class LiturgieController extends Controller
             ->get()
             ->groupBy('classe_id');
 
-        $familyMemberIds = $familyMembers->pluck('id');
-
-        // Enrichir les actes avec les permissions de téléchargement
-        $actes = $actes->map(function (ActeLiturgique $acte) use ($user) {
-            return $this->enrichActeWithPermissions($acte, $user);
-        });
-
-        // Enrichir les dossiers sacrements
-        $sacrementsDossiers = $sacrementsDossiers->map(function (ActeLiturgique $acte) use ($user) {
-            return $this->enrichActeWithPermissions($acte, $user);
-        });
-
-        // Demandes de prière de la famille (priere, grace, generale) - pour l'onglet "Mes actes"
-        // Exclure les flash info paroissiales (family_id = null) qui vont dans "Mes annonces"
-        $demandesPriere = ActeLiturgique::where(function ($q) use ($user, $familyMemberIds) {
-            $q->where('created_by', $user->id)
-                ->orWhereIn('membre_id', $familyMemberIds);
-        })
-            ->prieresFamiliales()
-            ->whereNotNull('family_id') // Seulement les demandes de la famille, pas les flash info
-            ->with(['membre', 'classe', 'createur', 'historiques.acteur', 'conducteur'])
-            ->latest()
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                return $this->enrichActeWithPermissions($acte, $user);
-            });
-
-        // Flash info soumises par le responsable (family_id = null) - pour l'onglet "Mes annonces"
-        $flashAnnonces = ActeLiturgique::where('created_by', $user->id)
-            ->annoncesParoissiales()
-            ->whereNull('family_id')
-            ->latest()
-            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'type_acte'])
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                return $this->enrichActeWithPermissions($acte, $user);
-            });
-
-        // Annonces paroissiales publiées (pour affichage)
+        // Récupérer les annonces paroissiales publiées (pour affichage dans l'onglet annonces si besoin)
         $annoncesParoisse = ActeLiturgique::where('statut', 'PUBLIEE')
             ->whereNotNull('details->titre')
             ->annoncesParoissiales()
@@ -89,28 +80,15 @@ class LiturgieController extends Controller
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
-        $flashInfoBadgeCount = ActeLiturgique::where('created_by', $user->id)
-            ->annoncesParoissiales()
-            ->whereNull('family_id')
-            ->where('statut', ActeLiturgique::STATUT_PUBLIEE)
-            ->where('vu_par_demandeur', false)
-            ->count();
-
-        ActeLiturgique::where('created_by', $user->id)
-            ->annoncesParoissiales()
-            ->whereNull('family_id')
-            ->where('statut', ActeLiturgique::STATUT_PUBLIEE)
-            ->where('vu_par_demandeur', false)
-            ->update(['vu_par_demandeur' => true]);
-
         return Inertia::render('ResponsableFamille/Liturgie/Index', [
-            'actes' => $actes,
-            'sacrementsDossiers' => $sacrementsDossiers,
+            'unifiedActes' => $unifiedActes,
+            'actesStats' => $actesStats,
+            'actesParMembre' => $actesParMembre,
+            'filters' => $filters,
             'familyMembers' => $familyMembers,
             'conducteurs' => $conducteurs,
-            'demandesPriere' => $demandesPriere,
-            'annoncesParoisse' => $annoncesParoisse,
             'flashAnnonces' => $flashAnnonces,
+            'annoncesParoisse' => $annoncesParoisse,
             'flashInfoBadgeCount' => $flashInfoBadgeCount,
         ]);
     }
@@ -132,11 +110,14 @@ class LiturgieController extends Controller
 
     public function create(Request $request)
     {
-        [$familyMembers, $actes, $sacrementsDossiers] = $this->loadFamilyActesData(Auth::user());
-        $actesEnCours = $actes->concat($sacrementsDossiers)
-            ->filter(fn($a) => in_array($a->statut, ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR']))
+        $user = Auth::user();
+        $familyMembers = $this->loadFamilyMembers($user);
+        // Types d'actes ayant déjà une demande en cours (les demandes de prière ne bloquent rien)
+        $actesEnCours = $this->familyActesQuery($user, $familyMembers->pluck('id'))
+            ->whereNotIn('type_acte', ActeLiturgique::PRIERE_TYPES)
+            ->whereIn('statut', ['SOUMISE', 'EN_ATTENTE_CONDUCTEUR', 'TRANSMISE_AU_PASTEUR'])
+            ->distinct()
             ->pluck('type_acte')
-            ->unique()
             ->values()
             ->toArray();
 
@@ -150,7 +131,7 @@ class LiturgieController extends Controller
 
     public function createForm(Request $request)
     {
-        [$familyMembers, $actes, $sacrementsDossiers] = $this->loadFamilyActesData(Auth::user());
+        $familyMembers = $this->loadFamilyMembers(Auth::user());
         $classes = Classe::query()
             ->select('id', 'nom')
             ->orderBy('nom')
@@ -169,7 +150,6 @@ class LiturgieController extends Controller
         }
 
         return Inertia::render('ResponsableFamille/Liturgie/Form', [
-            'actes' => $actes,
             'familyMembers' => $familyMembers,
             'classes' => $classes,
             'initialType' => $initialType,
@@ -724,7 +704,10 @@ class LiturgieController extends Controller
         ]);
     }
 
-    private function loadFamilyActesData(User $user): array
+    /**
+     * Membres de la famille du responsable (pour les cartes, filtres et formulaires).
+     */
+    private function loadFamilyMembers(User $user): Collection
     {
         $columns = ['id', 'nom', 'prenom', 'classe_id', 'genre'];
         $optionalColumns = ['date_naissance', 'lieu_naissance', 'pere', 'mere'];
@@ -734,7 +717,7 @@ class LiturgieController extends Controller
             }
         }
 
-        $familyMembers = User::where('family_id', $user->family_id)
+        return User::where('family_id', $user->family_id)
             ->with('classe', 'sacrements')
             ->select($columns)
             ->orderBy('nom')
@@ -746,80 +729,247 @@ class LiturgieController extends Controller
                 }
                 return $member;
             });
-        $familyMemberIds = $familyMembers->pluck('id');
+    }
 
-        // Actes liturgiques classiques (non sacrements)
-        $actes = ActeLiturgique::with([
-            'membre',
-            'classe',
-            'createur',
-            'historiques.acteur',
-        ])
-            ->where(function ($query) use ($user, $familyMemberIds) {
-                $query->where('created_by', $user->id)
+    /**
+     * Requête de base du flux unifié « Mes actes » : tout ce qui concerne la famille
+     * (créé par le responsable OU au bénéfice d'un membre de la famille), à savoir :
+     *  - les actes liturgiques classiques et les dossiers sacrements (hors annonces) ;
+     *  - les demandes de prière familiales (priere, grace, generale, felicitations
+     *    rattachées à une famille — elles sont stockées avec est_annonce = true).
+     *
+     * Les annonces paroissiales et flash info (annonce, annonce_liturgique, ou toute
+     * annonce sans family_id) en sont exclues : elles restent dans l'onglet « Mes annonces ».
+     */
+    private function familyActesQuery(User $user, Collection $familyMemberIds): Builder
+    {
+        return ActeLiturgique::query()
+            ->where(function (Builder $q) use ($user, $familyMemberIds) {
+                $q->where('created_by', $user->id)
                     ->orWhereIn('membre_id', $familyMemberIds);
+                // Dossiers sacrements et prières rattachés à la famille (cf. SacrementAccess::owns)
+                if ($user->family_id) {
+                    $q->orWhere('family_id', $user->family_id);
+                }
             })
-            ->where(function ($query) {
-                $query->where('est_annonce', false)
-                    ->orWhereNull('est_annonce');
-            })
-            ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
-            ->whereNotIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
+            ->where(function (Builder $q) {
+                // Actes liturgiques et sacrements : jamais une annonce
+                $q->where(function (Builder $acte) {
+                    $acte->where(fn (Builder $nonAnnonce) => $nonAnnonce
+                        ->where('est_annonce', false)
+                        ->orWhereNull('est_annonce'))
+                        ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES);
+                })
+                    // Demandes de prière familiales (une prière sans famille est une flash info)
+                    ->orWhere(function (Builder $priere) {
+                        $priere->whereIn('type_acte', ActeLiturgique::PRIERE_TYPES)
+                            ->whereNotNull('family_id');
+                    });
+            });
+    }
+
+    /**
+     * Flux unifié paginé (10 par page, plus récents en premier) + indicateurs.
+     *
+     * Les filtres (type, statut, membre, recherche) sont appliqués côté serveur, sur
+     * l'ensemble des actes de la famille et non sur la seule page affichée.
+     * Les KPI et les compteurs par membre portent, eux, sur tous les actes (hors filtres).
+     *
+     * @return array{0: LengthAwarePaginator, 1: array, 2: Collection, 3: array}
+     */
+    private function loadUnifiedActes(Request $request, User $user, Collection $familyMemberIds): array
+    {
+        $filters = $this->resolveActesFilters($request, $familyMemberIds);
+        $baseQuery = $this->familyActesQuery($user, $familyMemberIds);
+
+        // Vue légère de tous les actes de la famille : KPI, compteurs par membre, filtre par statut.
+        $tousLesActes = (clone $baseQuery)->get(['id', 'statut', 'suivi_sacrement', 'membre_id']);
+        $stats = ActeLiturgique::compterParCategorie($tousLesActes);
+        $parMembre = $tousLesActes->whereNotNull('membre_id')->countBy('membre_id');
+
+        $query = clone $baseQuery;
+
+        if ($filters['type'] !== '') {
+            // « Baptême » et « Première communion » incluent aussi le dossier combiné
+            $types = in_array($filters['type'], [ActeLiturgique::TYPE_BAPTEME, ActeLiturgique::TYPE_PREMIERE_COMMUNION], true)
+                ? [$filters['type'], ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION]
+                : [$filters['type']];
+            $query->whereIn('type_acte', $types);
+        }
+
+        if ($filters['membre'] !== null) {
+            $query->where('membre_id', $filters['membre']);
+        }
+
+        if ($filters['statut'] !== '') {
+            // Catégorie calculée sur le DERNIER statut (étape du circuit pour les sacrements),
+            // avec la même règle que les KPI : ActeLiturgique::categorieKpi().
+            $ids = $tousLesActes
+                ->filter(fn (ActeLiturgique $acte) => $acte->categorieKpi() === $filters['statut'])
+                ->pluck('id');
+            $query->whereIn('id', $ids);
+        }
+
+        if ($filters['q'] !== '') {
+            $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
+            $query->where(function (Builder $w) use ($like) {
+                $w->where('reference', 'like', $like)
+                    ->orWhere('type_acte', 'like', $like)
+                    ->orWhere('details->titre', 'like', $like)
+                    ->orWhereHas('membre', function (Builder $m) use ($like) {
+                        $m->where('nom', 'like', $like)
+                            ->orWhere('prenom', 'like', $like);
+                    });
+            });
+        }
+
+        $unifiedActes = $query
+            ->with([
+                'membre.classe:id,nom',
+                'membre.family:id,nom',
+                'classe:id,nom',
+                'createur:id,prenom,nom,telephone,email',
+                'historiques.acteur:id,prenom,nom,role',
+                'piecesJointes',
+                'conducteur:id,prenom,nom,telephone,email',
+                'bureauConducteur:id,prenom,nom',
+                'pasteur:id,prenom,nom',
+            ])
+            // Tri par dernière mise à jour (tout acte créé ou modifié remonte en haut),
+            // avec l'identifiant en départage pour un ordre stable.
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->paginate(self::ACTES_PER_PAGE, ['*'], 'actes_page')
+            ->withQueryString()
+            ->through(fn (ActeLiturgique $acte) => $this->enrichActeForUnifiedView($acte, $user));
+
+        return [$unifiedActes, $stats, $parMembre, $filters];
+    }
+
+    /**
+     * Valide les filtres du flux unifié reçus dans la query string.
+     * Toute valeur inconnue est ignorée (aucune erreur, aucun filtre appliqué).
+     */
+    private function resolveActesFilters(Request $request, Collection $familyMemberIds): array
+    {
+        $texte = function (string $key) use ($request): string {
+            $value = $request->query($key);
+            return is_string($value) ? trim($value) : '';
+        };
+
+        // « filtre_type » et non « type » : SacrementLegacyGuard redirige toute URL liturgie
+        // portant type=bapteme|premiere_communion vers le module Sacrements.
+        $type = $texte('filtre_type');
+        $statut = $texte('statut');
+        $membre = (int) $texte('membre');
+        $categories = [
+            ActeLiturgique::CATEGORIE_EN_COURS,
+            ActeLiturgique::CATEGORIE_SUCCES,
+            ActeLiturgique::CATEGORIE_ECHEC,
+        ];
+
+        return [
+            'type' => in_array($type, self::TYPES_FILTRABLES, true) ? $type : '',
+            'statut' => in_array($statut, $categories, true) ? $statut : '',
+            'membre' => $membre > 0 && $familyMemberIds->contains($membre) ? $membre : null,
+            'q' => mb_substr($texte('q'), 0, 100),
+        ];
+    }
+
+    /**
+     * Flash info soumises par le responsable (onglet « Mes annonces ») + badge des
+     * publications non encore vues, qui sont ensuite marquées comme vues.
+     *
+     * @return array{0: Collection, 1: int}
+     */
+    private function loadFlashAnnonces(User $user): array
+    {
+        $flashAnnonces = ActeLiturgique::where('created_by', $user->id)
+            ->annoncesParoissiales()
+            ->whereNull('family_id')
             ->latest()
-            ->take(15)
-            ->get()
-            ->map(function ($acte) {
-                $type = strtolower((string) $acte->type_acte);
-                $details = (array) ($acte->details ?? []);
-                $ceremonyStatut = strtoupper((string) ($details['ceremonie_statut'] ?? ""));
-                $blockedStatuses = [
-                    'CEREMONIE_SOUMISE_AU_CONDUCTEUR',
-                    'CEREMONIE_TRANSMISE_AU_PASTEUR',
-                    'CEREMONIE_VALIDEE_PAR_PASTEUR',
-                    'CEREMONIE_VALIDE_PAR_PASTEUR',
-                ];
-                $acte->can_choose_date =
-                    $type === 'mariage'
-                    && in_array($acte->statut, ['VALIDEE', 'PUBLIEE'], true)
-                    && !in_array($ceremonyStatut, $blockedStatuses, true);
-
-                $acte->programme_est_clos =
-                    strtoupper((string) ($details['programme_statut'] ?? 'OUVERT')) === 'CLOS';
-
-                return $acte;
+            ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at', 'type_acte'])
+            ->map(function (ActeLiturgique $acte) use ($user) {
+                return $this->enrichActeWithPermissions($acte, $user);
             });
 
-        // Dossiers Baptême / Première Communion (sacrements)
-        $sacrementsDossiers = ActeLiturgique::with([
-            'membre',
-            'classe',
-            'createur',
-            'historiques.acteur',
-            'piecesJointes',
-        ])
-            ->where(function ($query) use ($user, $familyMemberIds) {
-                $query->where('created_by', $user->id)
-                    ->orWhereIn('membre_id', $familyMemberIds);
-            })
-            ->whereNotNull('campagne_id')
-            ->whereIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
-            ->latest()
-            ->get()
-            ->map(function ($acte) {
-                $details = (array) ($acte->details ?? []);
-                $suivi = $acte->suivi_sacrement ?? [];
-                $etape = $suivi['etape'] ?? null;
-                $noteConducteur = $acte->note_conducteur;
+        $nonVues = ActeLiturgique::where('created_by', $user->id)
+            ->annoncesParoissiales()
+            ->whereNull('family_id')
+            ->where('statut', ActeLiturgique::STATUT_PUBLIEE)
+            ->where('vu_par_demandeur', false);
 
-                $acte->suivi_sacrement = $suivi;
-                $acte->note_conducteur = $noteConducteur;
-                $acte->correction_url = $etape === 'a_corriger'
-                    ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id])
-                    : null;
+        $flashInfoBadgeCount = (clone $nonVues)->count();
+        if ($flashInfoBadgeCount > 0) {
+            $nonVues->update(['vu_par_demandeur' => true]);
+        }
 
-                return $acte;
+        return [$flashAnnonces, $flashInfoBadgeCount];
+    }
+
+    /**
+     * Enrichit un acte pour la vue unifiée (flux actes + prières)
+     * Charge toutes les données nécessaires pour la stepline et la modale détails
+     */
+    private function enrichActeForUnifiedView(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        // Permissions de téléchargement
+        $certPerm = $this->service->canDownloadCertificate($user, $acte);
+        $fichePerm = $this->service->canDownloadFiche($user, $acte);
+
+        $acte->can_download_certificate = $certPerm['allowed'];
+        $acte->can_download_fiche = $fichePerm['allowed'];
+        $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        // Données pour stepline et modale
+        $type = strtolower((string) $acte->type_acte);
+        $details = (array) ($acte->details ?? []);
+        $ceremonyStatut = strtoupper((string) ($details['ceremonie_statut'] ?? ""));
+        $blockedStatuses = [
+            'CEREMONIE_SOUMISE_AU_CONDUCTEUR',
+            'CEREMONIE_TRANSMISE_AU_PASTEUR',
+            'CEREMONIE_VALIDEE_PAR_PASTEUR',
+            'CEREMONIE_VALIDE_PAR_PASTEUR',
+        ];
+
+        // Pour les mariages : choix date dispo
+        $acte->can_choose_date =
+            $type === 'mariage'
+            && in_array($acte->statut, ['VALIDEE', 'PUBLIEE'], true)
+            && !in_array($ceremonyStatut, $blockedStatuses, true);
+
+        // Pour les obsèques : programme clos
+        $acte->programme_est_clos =
+            strtoupper((string) ($details['programme_statut'] ?? 'OUVERT')) === 'CLOS';
+
+        // Pour les sacrements (dossiers de campagne) : circuit propre + lien de correction
+        $acte->is_sacrement_dossier = $acte->campagne_id
+            && in_array($type, ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'], true);
+        $acte->correction_url = null;
+        if ($acte->is_sacrement_dossier) {
+            $etape = ($acte->suivi_sacrement ?? [])['etape'] ?? null;
+            $acte->correction_url = $etape === 'a_corriger'
+                ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id])
+                : null;
+        }
+
+        // Catégorie KPI (en_cours | succes | echec) : même règle que les compteurs
+        $acte->categorie_kpi = $acte->categorieKpi();
+
+        // Pièces jointes : lien de téléchargement protégé (contrôle d'accès dans SacrementController::piece)
+        if ($acte->relationLoaded('piecesJointes')) {
+            $acte->piecesJointes->each(function (ActeLiturgiquePieceJointe $piece) {
+                $piece->setAttribute('url', route('sacrements.piece', $piece->id));
             });
+        }
 
-        return [$familyMembers, $actes, $sacrementsDossiers];
+        // Pour les obsèques : canEditProgramme
+        $isDeces = $type === 'deces';
+        if ($isDeces) {
+            $acte->can_edit_programme = !$acte->programme_est_clos
+                && !in_array($acte->statut, ['REFUSEE_PAR_CONDUCTEUR', 'REFUSEE_PAR_PASTEUR', 'ARCHIVEE']);
+        }
+
+        return $acte;
     }
 }

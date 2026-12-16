@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, Send, Upload } from "lucide-react";
@@ -6,8 +6,10 @@ import { ArrowLeft, Send, Upload } from "lucide-react";
 const INPUT =
     "w-full h-11 border border-slate-200 rounded-lg px-4 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200 transition-all duration-300 bg-white text-slate-800";
 
-// Regex Unicode pour valider un nom/prénom
-const NAME_REGEX = /^(?=.*\p{L})[\p{L}\s'\-\.,\/]+$/u;
+// Regex Unicode pour valider un nom/prénom : lettres (accents compris), espaces,
+// tirets, apostrophes, points, virgules, esperluette — au moins deux lettres,
+// alignée sur StoreActeLiturgiqueRequest::nameRegex().
+const NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'\-.,&]+$/u;
 
 // Champs nom/prénom à valider selon le type d'acte
 const NAME_FIELDS_BY_TYPE = {
@@ -66,14 +68,6 @@ export default function BaseActeForm({
         setForm((prev) => ({ ...prev, details: { ...prev.details, [key]: value } }));
     };
 
-    // Constantes de validation pour les pièces jointes
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 Mo
-const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-const MAX_FILES = 5;
-
-// Regex Unicode pour valider un nom/prénom
-const NAME_REGEX = /^(?=.*\p{L})[\p{L}\s'\-\.,\/]+$/u;
-
 const submit = async (e) => {
         e.preventDefault();
         if (processing) return;
@@ -96,7 +90,7 @@ const submit = async (e) => {
             if (form.pieces_jointes.length > MAX_FILES) {
                 validationErrors.pieces_jointes = `Maximum ${MAX_FILES} fichiers autorisés.`;
             }
-            form.pieces_jointes.forEach((file, index) => {
+            form.pieces_jointes.forEach((file) => {
                 if (file.size > MAX_FILE_SIZE) {
                     validationErrors.pieces_jointes = `Le fichier "${file.name}" dépasse la taille maximale de 5 Mo.`;
                 }
@@ -113,7 +107,7 @@ const submit = async (e) => {
             if (value !== undefined && value !== null && value !== '') {
                 const trimmed = String(value).trim();
                 if (trimmed !== '' && !NAME_REGEX.test(trimmed)) {
-                    validationErrors[`details.${field}`] = `${field} doit contenir un nom valide (lettres uniquement, sans chiffres).`;
+                    validationErrors[`details.${field}`] = `${field} doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres).`;
                 }
             }
         });

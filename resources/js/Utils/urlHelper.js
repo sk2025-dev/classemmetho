@@ -73,11 +73,13 @@ export function withBasePath(basePath = "", path = "") {
 
     // Idempotence : ne pas re-préfixer un chemin qui contient déjà le base path
     // (ex. une URL photo renvoyée par le backend déjà en "/demo/storage/...").
-    if (
-        cleanBase &&
-        (normalized === cleanBase || normalized.startsWith(`${cleanBase}/`))
-    ) {
-        return normalized;
+    // On normalise d'abord les barres initiales pour que « demo » (sans barre)
+    // soit reconnu comme base path déjà présent.
+    if (cleanBase) {
+        const barre = normalized.replace(/^\/+/, "/");
+        if (barre === cleanBase || barre.startsWith(`${cleanBase}/`)) {
+            return barre;
+        }
     }
 
     const cleanPath = `/${normalized.replace(/^\/+/, "")}`;

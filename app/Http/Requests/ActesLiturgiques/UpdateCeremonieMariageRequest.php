@@ -45,8 +45,8 @@ class UpdateCeremonieMariageRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'temoin_homme.regex' => 'Le nom du témoin homme doit contenir un nom valide (lettres uniquement, sans chiffres).',
-            'temoin_femme.regex' => 'Le nom du témoin femme doit contenir un nom valide (lettres uniquement, sans chiffres).',
+            'temoin_homme.regex' => "Le nom du témoin homme doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres).",
+            'temoin_femme.regex' => "Le nom du témoin femme doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres).",
         ];
     }
 

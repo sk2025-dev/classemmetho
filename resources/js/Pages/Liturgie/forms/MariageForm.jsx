@@ -1,16 +1,16 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useToastWithErrorHandling } from "../../../Hooks/useToastWithErrorHandling";
 import ToastContainer from "../../../Components/ToastContainer";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
+import HeureCulteSelector from "./HeureCulteSelector";
 
 export default function MariageForm({
     backHref,
     submitUrl,
     familyMembers = [],
-    classes = [],
     canSelectMember = false,
 }) {
     const [processing, setProcessing] = useState(false);
@@ -42,6 +42,8 @@ export default function MariageForm({
             epoux_baptise: "",
             epoux_bapteme_lieu: "",
             epoux_bapteme_date: "",
+            heure_culte: "",
+            heure_culte_libre: "",
             observations: "",
         },
         pieces_jointes: [],
@@ -109,6 +111,11 @@ export default function MariageForm({
         payload.append(
             "details[epoux_eglise]",
             form.details.epoux_eglise || "",
+        );
+        payload.append("details[heure_culte]", form.details.heure_culte || "");
+        payload.append(
+            "details[heure_culte_libre]",
+            form.details.heure_culte_libre || "",
         );
         payload.append(
             "details[observations]",
@@ -426,6 +433,16 @@ export default function MariageForm({
                                         </Field>
                                     </div>
                                 )}
+
+                                <Field label="Heure du culte (souhaitée)" className="mt-6">
+                                    <HeureCulteSelector
+                                        value={form.details.heure_culte}
+                                        libreValue={form.details.heure_culte_libre}
+                                        onChange={(v) => setDetail("heure_culte", v)}
+                                        onChangeLibre={(v) => setDetail("heure_culte_libre", v)}
+                                        error={errors["details.heure_culte_libre"]}
+                                    />
+                                </Field>
 
                                 <Field label="Observations" className="mt-6">
                                     <textarea

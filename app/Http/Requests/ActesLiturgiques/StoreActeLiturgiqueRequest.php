@@ -145,6 +145,30 @@ class StoreActeLiturgiqueRequest extends FormRequest
                 }
             }
 
+            // Heure du culte : si le créneau « Autre » est choisi, l'heure libre
+            // saisie est obligatoire et doit rester courte (colonne details JSON).
+            $heureCulte = trim((string) ($details['heure_culte'] ?? ''));
+            if ($heureCulte !== '' && mb_strtolower($heureCulte) === 'autre') {
+                $heureLibre = trim((string) ($details['heure_culte_libre'] ?? ''));
+                if ($heureLibre === '') {
+                    $validator->errors()->add(
+                        'details.heure_culte_libre',
+                        "Précisez l'heure du culte lorsque « Autre » est sélectionné."
+                    );
+                } elseif (mb_strlen($heureLibre) > 10) {
+                    $validator->errors()->add(
+                        'details.heure_culte_libre',
+                        "L'heure du culte saisie ne doit pas dépasser 10 caractères."
+                    );
+                } elseif (! preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $heureLibre)) {
+                    // Format attendu : HH:MM (ex. 11:30), comme le renvoie <input type="time">.
+                    $validator->errors()->add(
+                        'details.heure_culte_libre',
+                        "Saisissez une heure valide au format HH:MM (ex. 11:30)."
+                    );
+                }
+            }
+
             // Décès : si la famille déclare disposer d'un programme d'obsèques,
             // au moins une étape doit être renseignée.
             if (
@@ -240,7 +264,7 @@ class StoreActeLiturgiqueRequest extends FormRequest
                         if (!preg_match($this->nameRegex(), $value)) {
                             $validator->errors()->add(
                                 "details.{$field}",
-                                "Le champ {$field} doit contenir un nom valide (lettres uniquement, sans chiffres)."
+                                "Le champ {$field} doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres)."
                             );
                         }
                     }

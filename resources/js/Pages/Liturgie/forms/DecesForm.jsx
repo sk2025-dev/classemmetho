@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link, usePage } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2, HeartHandshake } from "lucide-react";
@@ -6,11 +6,47 @@ import { useToastWithErrorHandling } from "../../../Hooks/useToastWithErrorHandl
 import ToastContainer from "../../../Components/ToastContainer";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
 import ProgrammeObsequesEditor from "./ProgrammeObsequesEditor";
+import HeureCulteSelector, {
+    heureCulteResolve,
+} from "./HeureCulteSelector";
 import {
     emptyProgrammeRow,
     validateProgrammeRows,
     formatProgrammeRow,
 } from "./programmeObseques";
+
+// Détails vierges du défunt (formulaire initiale / réinitialisation)
+const emptyDefuntDetails = {
+    dec_lien: "",
+    nom_defunt: "",
+    prenom_defunt: "",
+    date_naissance_defunt: "",
+    date_deces: "",
+    lieu_deces: "",
+    genre_defunt: "",
+    def_membre: "",
+    def_classe: "",
+    def_baptise: "",
+    lien_familial: "",
+    date_souhaitee_culte: "",
+    heure_culte: "",
+    heure_culte_libre: "",
+    programme_obseques: "",
+};
+
+// Pré-remplit les infos du défunt à partir d'un membre inscrit de la famille
+function detailsFromMember(details, m) {
+    return {
+        ...details,
+        nom_defunt: m.nom || "",
+        prenom_defunt: m.prenom || "",
+        date_naissance_defunt: m.date_naissance || "",
+        genre_defunt: m.genre || "",
+        def_classe: m.classe?.nom || "",
+        def_baptise: m.sacrements?.baptise ? "oui" : "non",
+        def_membre: "membre_actif",
+    };
+}
 
 export default function DecesForm({
     backHref,
@@ -29,7 +65,6 @@ export default function DecesForm({
         toasts,
         removeToast,
         success: showSuccess,
-        error: showError,
         handleApiError,
     } = useToastWithErrorHandling();
 
@@ -41,75 +76,62 @@ export default function DecesForm({
     const defaultClasseId = eligibleMembers[0]?.classe_id || "";
     const today = new Date().toISOString().split("T")[0];
 
-    const [form, setForm] = useState({
-        membre_id: defaultMemberId,
-        classe_id: defaultClasseId,
-        details: {
-            dec_lien: "",
-            nom_defunt: "",
-            prenom_defunt: "",
-            date_naissance_defunt: "",
-            date_deces: "",
-            lieu_deces: "",
-            genre_defunt: "",
-            def_membre: "",
-            def_classe: "",
-            def_baptise: "",
-            lien_familial: "",
-            date_souhaitee_culte: "",
-            heure_culte: "",
-            programme_obseques: "",
-        },
+    // État initial : le membre par défaut est pré-rempli dès le montage
+    // (auparavant via un useEffect ; désormais en initialisation paresseuse)
+    const [form, setForm] = useState(() => {
+        const initialMember = eligibleMembers[0];
+        const details = { ...emptyDefuntDetails };
+        return {
+            membre_id: defaultMemberId,
+            classe_id: defaultClasseId,
+            details: initialMember
+                ? detailsFromMember(details, initialMember)
+                : details,
+        };
     });
     const [programmeRows, setProgrammeRows] = useState([emptyProgrammeRow()]);
 
-    // Pré-remplir les infos du défunt quand un membre inscrit est sélectionné
-    useEffect(() => {
-        if (form.membre_id && form.membre_id !== "autre") {
-            const selectedMember = familyMembers.find(
-                (m) => String(m.id) === String(form.membre_id),
-            );
-
-            if (selectedMember) {
-                setForm((prev) => ({
+    // Pré-remplit (ou réinitialise pour « Autre membre ») les infos du défunt
+    // quand l'utilisateur change le membre sélectionné.
+    const handleMemberChange = (value) => {
+        setForm((prev) => {
+            if (value === "autre") {
+                return {
                     ...prev,
-                    classe_id: selectedMember.classe_id || prev.classe_id,
+                    membre_id: value,
                     details: {
                         ...prev.details,
-                        nom_defunt: selectedMember.nom || "",
-                        prenom_defunt: selectedMember.prenom || "",
-                        date_naissance_defunt:
-                            selectedMember.date_naissance || "",
-                        genre_defunt: selectedMember.genre || "",
-                        def_classe: selectedMember.classe?.nom || "",
-                        def_baptise: selectedMember.sacrements?.baptise
-                            ? "oui"
-                            : "non",
-                        def_membre: "membre_actif",
+                        nom_defunt: "",
+                        prenom_defunt: "",
+                        date_naissance_defunt: "",
+                        genre_defunt: "",
+                        def_classe: "",
+                        def_baptise: "",
+                        def_membre: "",
                         dec_lien: "",
                         lien_familial: "",
                     },
-                }));
+                };
             }
-        } else if (form.membre_id === "autre") {
-            // Réinitialiser les champs pour "Autre membre"
-            setForm((prev) => ({
+
+            const member = familyMembers.find(
+                (m) => String(m.id) === String(value),
+            );
+
+            return {
                 ...prev,
-                details: {
-                    ...prev.details,
-                    nom_defunt: "",
-                    prenom_defunt: "",
-                    date_naissance_defunt: "",
-                    genre_defunt: "",
-                    def_classe: "",
-                    def_baptise: "",
-                    def_membre: "",
-                    dec_lien: "",
-                    lien_familial: "",
-                },
-            }));
-        }
-    }, [form.membre_id, familyMembers]);
+                membre_id: value,
+                classe_id: member?.classe_id || prev.classe_id,
+                details: member
+                    ? {
+                          ...detailsFromMember(prev.details, member),
+                          dec_lien: "",
+                          lien_familial: "",
+                      }
+                    : prev.details,
+            };
+        });
+    };
 
     const recap = useMemo(() => {
         const lienText = form.details.dec_lien || "-";
@@ -123,7 +145,11 @@ export default function DecesForm({
             lieu: form.details.lieu_deces || "-",
             membre: form.details.def_membre || "-",
             dateCulte: form.details.date_souhaitee_culte || "-",
-            heureCulte: form.details.heure_culte || "-",
+            heureCulte:
+                heureCulteResolve(
+                    form.details.heure_culte,
+                    form.details.heure_culte_libre,
+                ) || "-",
         };
     }, [form.details]);
 
@@ -209,6 +235,10 @@ export default function DecesForm({
         );
         payload.append("details[heure_culte]", form.details.heure_culte || "");
         payload.append(
+            "details[heure_culte_libre]",
+            form.details.heure_culte_libre || "",
+        );
+        payload.append(
             "details[programme_obseques]",
             form.details.programme_obseques || "",
         );
@@ -269,26 +299,17 @@ export default function DecesForm({
         setErrors({});
         setSuccessMsg("");
 
-        // Réinitialiser le formulaire au membre par défaut
+        // Réinitialiser le formulaire au membre par défaut (pré-rempli)
+        const base = {
+            ...emptyDefuntDetails,
+            dec_lien: "lui-meme",
+            lien_familial: "lui-meme",
+        };
+        const member = eligibleMembers[0];
         setForm({
             membre_id: defaultMemberId,
             classe_id: defaultClasseId,
-            details: {
-                dec_lien: "lui-meme",
-                nom_defunt: "",
-                prenom_defunt: "",
-                date_naissance_defunt: "",
-                date_deces: "",
-                lieu_deces: "",
-                genre_defunt: "",
-                def_membre: "",
-                def_classe: "",
-                def_baptise: "",
-                lien_familial: "lui-meme",
-                date_souhaitee_culte: "",
-                heure_culte: "",
-                programme_obseques: "",
-            },
+            details: member ? detailsFromMember(base, member) : base,
         });
         setProgrammeRows([emptyProgrammeRow()]);
     };
@@ -325,7 +346,15 @@ export default function DecesForm({
                 <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xl">
                     {!success && (
                         <>
-                            <div className="h-1 bg-gradient-to-r from-indigo-500 via-blue-500 to-indigo-500" />
+                            {/* Liseré aux couleurs de la paroisse (même
+                                dégradé que le bandeau d'en-tête de page) */}
+                            <div
+                                className="h-1"
+                                style={{
+                                    background:
+                                        "linear-gradient(90deg, #6B46C1 0%, #1E40AF 50%, #B6C01A 100%)",
+                                }}
+                            />
                             <div className="grid grid-cols-2 bg-slate-50 border-b border-slate-200">
                                 {["Déclaration décès", "Confirmation"].map(
                                     (label, idx) => {
@@ -388,10 +417,9 @@ export default function DecesForm({
                                         <select
                                             value={form.membre_id}
                                             onChange={(e) =>
-                                                setForm((prev) => ({
-                                                    ...prev,
-                                                    membre_id: e.target.value,
-                                                }))
+                                                handleMemberChange(
+                                                    e.target.value,
+                                                )
                                             }
                                             disabled={!canSelectMember}
                                         >
@@ -769,6 +797,7 @@ export default function DecesForm({
                                         <Field label="Date souhaitée du culte">
                                             <input
                                                 type="date"
+                                                min={today}
                                                 value={form.details.date_souhaitee_culte}
                                                 onChange={(e) =>
                                                     setDetail(
@@ -777,21 +806,39 @@ export default function DecesForm({
                                                     )
                                                 }
                                             />
+                                            {errors[
+                                                "details.date_souhaitee_culte"
+                                            ] && (
+                                                <Err>
+                                                    {
+                                                        errors[
+                                                            "details.date_souhaitee_culte"
+                                                        ]
+                                                    }
+                                                </Err>
+                                            )}
                                         </Field>
                                         <Field label="Heure du culte">
-                                            <select
+                                            <HeureCulteSelector
                                                 value={form.details.heure_culte}
-                                                onChange={(e) =>
+                                                libreValue={
+                                                    form.details.heure_culte_libre
+                                                }
+                                                onChange={(v) =>
+                                                    setDetail("heure_culte", v)
+                                                }
+                                                onChangeLibre={(v) =>
                                                     setDetail(
-                                                        "heure_culte",
-                                                        e.target.value,
+                                                        "heure_culte_libre",
+                                                        v,
                                                     )
                                                 }
-                                            >
-                                                <option value="">-- Choisir --</option>
-                                                <option value="07:30">7h30</option>
-                                                <option value="09:30">9h30</option>
-                                            </select>
+                                                error={
+                                                    errors[
+                                                        "details.heure_culte_libre"
+                                                    ]
+                                                }
+                                            />
                                         </Field>
                                     </div>
                                 </div>

@@ -121,7 +121,7 @@ const STRICT_LIEU_REGEX = /^(?=(?:.*\p{L}){2,}).+$/u;
 
 // Messages d'erreur en français
 const VALIDATION_MESSAGES = {
-    name: 'Ce champ doit contenir un nom valide (lettres uniquement, au moins 2 lettres, sans chiffres).',
+    name: 'Ce champ doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres).',
     lieu: 'Ce champ doit contenir un lieu valide (au moins 2 lettres).',
 };
 
@@ -406,7 +406,10 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
     return <div className="max-w-7xl mx-auto p-4 md:p-8 text-slate-800 space-y-6 min-h-screen">
         <Head title="Baptême et première communion" />
         {flash.success && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">{flash.success}</div>}
-        <header className="flex flex-wrap justify-between gap-4 items-start bg-white border border-slate-200 border-t-4 border-t-blue-700 rounded-2xl p-5 md:p-6 shadow-sm">
+        <header className="relative flex flex-wrap justify-between gap-4 items-start bg-white border border-slate-200 rounded-2xl p-5 md:p-6 shadow-sm overflow-hidden">
+            {/* Liseré d'accent : barre interne découpée par le coin arrondi,
+                au lieu d'une bordure supérieure épaisse qui double courbe */}
+            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-blue-700" />
             <div><nav aria-label="Navigation des sacrements" className="flex flex-wrap items-center gap-4"><button type="button" onClick={goBack} className={secondary} aria-label="Revenir à la page précédente">← Retour</button><Link href={withBasePath('', '/dashboard')} className="text-sm text-emerald-800 hover:underline">Tableau de bord</Link></nav><h1 className="text-2xl md:text-3xl font-bold mt-3 text-slate-900">Baptême et première communion</h1><p className="text-slate-600 mt-2 leading-relaxed">Inscriptions familiales, validation des listes et registre des célébrations.</p></div>
             {droits.inscrire && campagne?.est_ouverte && <button className={button} onClick={() => open('creation')}>{droits.conducteur ? 'Inscrire un membre' : 'Inscrire un membre de ma famille'}</button>}
         </header>

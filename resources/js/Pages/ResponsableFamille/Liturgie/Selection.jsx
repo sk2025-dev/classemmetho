@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, router } from "@inertiajs/react";
 import {
     ArrowLeft,
@@ -66,6 +66,10 @@ const MOTIFS_INTERCESSION = [
     { value: "autre_probleme", label: "Autre(s) problème(s)" },
 ];
 
+// Motifs « Autre » exigeant une précision saisie par l'utilisateur
+// (aligné sur la validation backend : required_if:motif,autres_bienfaits,autre_probleme)
+const MOTIFS_AUTRE = ["autres_bienfaits", "autre_probleme"];
+
 function getPlaceholder(type) {
     const p = {
         grace: "Ex : La famille Kouassi rend grâce à Dieu pour la naissance de…",
@@ -90,6 +94,7 @@ export default function Selection({
     const [annonceForm, setAnnonceForm] = useState({
         type_annonce: "",
         motif: "",
+        motif_autre: "",
         temoignage_public: false,
         membre_id: "",
         message: "",
@@ -108,6 +113,13 @@ export default function Selection({
               ? MOTIFS_INTERCESSION.find((m) => m.value === annonceForm.motif)
                     ?.label
               : null;
+    // Le motif « Autre » déclenche l'affichage d'un champ de précision obligatoire
+    const motifAutreRequis = MOTIFS_AUTRE.includes(annonceForm.motif);
+    // Libellé du motif pour la récapitulation (étape 3), précision incluse
+    const motifRecap =
+        motifAutreRequis && annonceForm.motif_autre.trim()
+            ? `${selectedMotifLabel} : ${annonceForm.motif_autre.trim()}`
+            : selectedMotifLabel;
 
     const notify = (msg, type = "success") => {
         setToast({ msg, type });
@@ -118,6 +130,7 @@ export default function Selection({
         setAnnonceForm({
             type_annonce: "",
             motif: "",
+            motif_autre: "",
             temoignage_public: false,
             membre_id: "",
             message: "",
@@ -135,6 +148,7 @@ export default function Selection({
         setAnnonceForm({
             type_annonce: "",
             motif: "",
+            motif_autre: "",
             temoignage_public: false,
             membre_id: "",
             message: "",
@@ -154,6 +168,10 @@ export default function Selection({
             !annonceForm.motif
         ) {
             notify("Veuillez sélectionner un motif.", "error");
+            return;
+        }
+        if (motifAutreRequis && !annonceForm.motif_autre.trim()) {
+            notify("Veuillez préciser le motif « Autre » sélectionné.", "error");
             return;
         }
         if (!annonceForm.membre_id) {
@@ -422,6 +440,7 @@ export default function Selection({
                                                     ...f,
                                                     type_annonce: t.value,
                                                     motif: "",
+                                                    motif_autre: "",
                                                 }))
                                             }
                                         >
@@ -469,6 +488,7 @@ export default function Selection({
                                                                     (f) => ({
                                                                         ...f,
                                                                         motif: m.value,
+                                                                        motif_autre: "",
                                                                     }),
                                                                 )
                                                             }
@@ -479,6 +499,29 @@ export default function Selection({
                                                         </button>
                                                     ))}
                                                 </div>
+                                                {/* Précision obligatoire quand le motif « Autre » est choisi */}
+                                                {motifAutreRequis && (
+                                                    <input
+                                                        className="sel-ann-input"
+                                                        type="text"
+                                                        maxLength={255}
+                                                        placeholder={
+                                                            annonceForm.motif ===
+                                                            "autres_bienfaits"
+                                                                ? "Précisez le(s) bienfait(s)…"
+                                                                : "Précisez le(s) problème(s)…"
+                                                        }
+                                                        value={annonceForm.motif_autre}
+                                                        onChange={(e) =>
+                                                            setAnnonceForm((f) => ({
+                                                                ...f,
+                                                                motif_autre:
+                                                                    e.target.value,
+                                                            }))
+                                                        }
+                                                        style={{ marginTop: 8 }}
+                                                    />
+                                                )}
                                             </SelField>
 
                                             <SelField
@@ -581,7 +624,7 @@ export default function Selection({
                                                 <input
                                                     className="sel-ann-input"
                                                     type="date"
-                                                    max={new Date().toISOString().split('T')[0]}
+                                                    min={new Date().toISOString().split('T')[0]}
                                                     value={annonceForm.date_annonce}
                                                     onChange={(e) =>
                                                         setAnnonceForm((f) => ({
@@ -636,9 +679,9 @@ export default function Selection({
                                             <div style={{ fontSize: 16, fontWeight: 800 }}>
                                                 {selectedType?.label}
                                             </div>
-                                            {selectedMotifLabel && (
+                                            {motifRecap && (
                                                 <div style={{ fontSize: 11, color: "#9C9484", marginTop: 2, fontWeight: 600 }}>
-                                                    Motif : {selectedMotifLabel}
+                                                    Motif : {motifRecap}
                                                 </div>
                                             )}
                                             <div style={{ fontSize: 11, color: "#9C9484", marginTop: 2 }}>
@@ -740,6 +783,17 @@ export default function Selection({
                                         ) {
                                             notify(
                                                 "Veuillez sélectionner un motif.",
+                                                "error",
+                                            );
+                                            return;
+                                        }
+                                        if (
+                                            annonceStep === 2 &&
+                                            motifAutreRequis &&
+                                            !annonceForm.motif_autre.trim()
+                                        ) {
+                                            notify(
+                                                "Veuillez préciser le motif « Autre » sélectionné.",
                                                 "error",
                                             );
                                             return;

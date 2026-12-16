@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { CalendarDays, MapPin, Clock, Trash2, Plus, Lock, AlertCircle } from "lucide-react";
+import { useMemo } from "react";
+import { CalendarDays, MapPin, Clock, Trash2, Plus, Lock } from "lucide-react";
 import {
     emptyProgrammeRow,
     isIntervalRow,

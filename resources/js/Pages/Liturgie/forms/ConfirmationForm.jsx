@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
+import HeureCulteSelector, {
+    heureCulteResolve,
+} from "./HeureCulteSelector";
 
 export default function ConfirmationForm({
     backHref,
@@ -37,6 +40,8 @@ export default function ConfirmationForm({
             responsable_catechese: "",
             date: "",
             lieu: "",
+            heure_culte: "",
+            heure_culte_libre: "",
             observations: "",
         },
         pieces_jointes: [],
@@ -52,6 +57,11 @@ export default function ConfirmationForm({
             niveau: form.details.niveau_catechese || "-",
             date: form.details.date || "-",
             lieu: form.details.lieu || "-",
+            heureCulte:
+                heureCulteResolve(
+                    form.details.heure_culte,
+                    form.details.heure_culte_libre,
+                ) || "-",
             classe: currentClasse?.nom || "-",
         }),
         [form.details, currentClasse?.nom],
@@ -76,6 +86,13 @@ export default function ConfirmationForm({
             const nextErrors = {};
             if (!form.details.date) nextErrors["details.date"] = "Champ requis.";
             if (!form.details.lieu) nextErrors["details.lieu"] = "Champ requis.";
+            // Créneau « Autre » : l'heure libre saisie est obligatoire
+            if (
+                String(form.details.heure_culte || "").trim().toLowerCase() === "autre" &&
+                !String(form.details.heure_culte_libre || "").trim()
+            ) {
+                nextErrors["details.heure_culte_libre"] = "Précisez l'heure du culte.";
+            }
             if (Object.keys(nextErrors).length) return setErrors((prev) => ({ ...prev, ...nextErrors }));
         }
         setStep((s) => Math.min(4, s + 1));
@@ -98,6 +115,11 @@ export default function ConfirmationForm({
         payload.append("details[confirmand]", form.details.confirmand || "");
         payload.append("details[date]", form.details.date || "");
         payload.append("details[lieu]", form.details.lieu || "");
+        payload.append("details[heure_culte]", form.details.heure_culte || "");
+        payload.append(
+            "details[heure_culte_libre]",
+            form.details.heure_culte_libre || "",
+        );
         payload.append("details[declarant_nom]", form.details.dec_nom || "");
         payload.append("details[declarant_prenom]", form.details.dec_prenom || "");
         payload.append("details[declarant_tel]", form.details.dec_tel || "");
@@ -248,8 +270,10 @@ export default function ConfirmationForm({
                                     <Field label="Responsable catéchèse"><input value={form.details.responsable_catechese} onChange={(e) => setDetail("responsable_catechese", e.target.value)} /></Field>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                                    <Field label="Date de confirmation *"><input type="date" max={new Date().toISOString().split('T')[0]} value={form.details.date} onChange={(e) => setDetail("date", e.target.value)} />{errors["details.date"] && <Err>{errors["details.date"]}</Err>}</Field>
+                                    {/* Date de cérémonie : uniquement des dates futures (min, pas max) */}
+                                    <Field label="Date de confirmation *"><input type="date" min={new Date().toISOString().split('T')[0]} value={form.details.date} onChange={(e) => setDetail("date", e.target.value)} />{errors["details.date"] && <Err>{errors["details.date"]}</Err>}</Field>
                                     <Field label="Lieu de la celebration *"><input value={form.details.lieu} onChange={(e) => setDetail("lieu", e.target.value)} />{errors["details.lieu"] && <Err>{errors["details.lieu"]}</Err>}</Field>
+                                    <Field label="Heure du culte"><HeureCulteSelector value={form.details.heure_culte} libreValue={form.details.heure_culte_libre} onChange={(v) => setDetail("heure_culte", v)} onChangeLibre={(v) => setDetail("heure_culte_libre", v)} error={errors["details.heure_culte_libre"]} /></Field>
                                 </div>
                                 <Field label="Observations"><textarea value={form.details.observations} onChange={(e) => setDetail("observations", e.target.value)} /></Field>
                                 <Field label="Pièces jointes">
@@ -276,6 +300,7 @@ export default function ConfirmationForm({
                                 <RecapCard title="Celebration">
                                     <RecapRow k="Date" v={recap.date} />
                                     <RecapRow k="Lieu" v={recap.lieu} />
+                                    <RecapRow k="Heure du culte" v={recap.heureCulte} />
                                     <RecapRow k="Statut" v="SOUMISE" />
                                 </RecapCard>
                                 {errors.submit && <Err>{errors.submit}</Err>}

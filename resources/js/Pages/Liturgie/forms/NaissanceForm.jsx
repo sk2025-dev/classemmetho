@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useToastWithErrorHandling } from "../../../Hooks/useToastWithErrorHandling";
 import ToastContainer from "../../../Components/ToastContainer";
+import HeureCulteSelector, {
+    heureCulteResolve,
+} from "./HeureCulteSelector";
 
 export default function NaissanceForm({
     backHref,
@@ -22,7 +25,6 @@ export default function NaissanceForm({
         toasts,
         removeToast,
         success: showSuccess,
-        error: showError,
         handleApiError,
     } = useToastWithErrorHandling();
 
@@ -41,7 +43,8 @@ export default function NaissanceForm({
             nom_pere: "",
             nom_mere: "",
             date_presentation: "",
-            heure: "",
+            heure_culte: "",
+            heure_culte_libre: "",
             observations: "",
         },
         pieces_jointes: [],
@@ -68,39 +71,35 @@ export default function NaissanceForm({
     const isSelectedMemberFather = ["père", "pere"].includes(relationWithChild);
     const isSelectedMemberMother = ["mère", "mere"].includes(relationWithChild);
 
-    useEffect(() => {
-        if (!selectedMember) return;
-        const nextClasseId = selectedMember.classe_id
-            ? String(selectedMember.classe_id)
-            : "";
+    // Changement de membre déclarant : on resynchronise la classe du membre
+    // (auparavant via un useEffect ; désormais dans le gestionnaire direct).
+    const handleMemberChange = (value) => {
         setForm((prev) => {
-            if (String(prev.classe_id || "") === nextClasseId) {
-                return prev;
-            }
+            const member = familyMembers.find(
+                (m) => String(m.id) === String(value),
+            );
             return {
                 ...prev,
-                classe_id: nextClasseId,
+                membre_id: value,
+                classe_id: member?.classe_id
+                    ? String(member.classe_id)
+                    : "",
             };
         });
-    }, [selectedMember]);
+    };
 
-    useEffect(() => {
+    // Changement du lien avec l'enfant : si le membre sélectionné est le
+    // père ou la mère, le nom correspondant est dérivé automatiquement —
+    // on vide donc le champ manuel pour éviter toute contradiction.
+    const handleLienEnfantChange = (value) => {
+        const relation = String(value).trim().toLowerCase();
         setForm((prev) => {
-            if (isSelectedMemberFather && prev.details.nom_pere) {
-                return {
-                    ...prev,
-                    details: { ...prev.details, nom_pere: "" },
-                };
-            }
-            if (isSelectedMemberMother && prev.details.nom_mere) {
-                return {
-                    ...prev,
-                    details: { ...prev.details, nom_mere: "" },
-                };
-            }
-            return prev;
+            const details = { ...prev.details, lien_enfant: value };
+            if (["père", "pere"].includes(relation)) details.nom_pere = "";
+            if (["mère", "mere"].includes(relation)) details.nom_mere = "";
+            return { ...prev, details };
         });
-    }, [isSelectedMemberFather, isSelectedMemberMother]);
+    };
 
     const recap = useMemo(
         () => ({
@@ -120,7 +119,11 @@ export default function NaissanceForm({
                 ? selectedMemberName || "-"
                 : form.details.nom_mere || "-",
             datePres: form.details.date_presentation || "-",
-            heurePresentation: form.details.heure || "-",
+            heurePresentation:
+                heureCulteResolve(
+                    form.details.heure_culte,
+                    form.details.heure_culte_libre,
+                ) || "-",
             classe: currentClasse?.nom || "-",
         }),
         [
@@ -203,9 +206,11 @@ export default function NaissanceForm({
 
         payload.append("details[nom_pere]", effectiveNomPere || "");
         payload.append("details[nom_mere]", effectiveNomMere || "");
+        // Séparateur « et » : le slash n'est pas autorisé par la regex des noms
+        // (voir StoreActeLiturgiqueRequest::nameRegex), il faisait rejeter le champ.
         payload.append(
             "details[parents]",
-            [effectiveNomPere, effectiveNomMere].filter(Boolean).join(" / "),
+            [effectiveNomPere, effectiveNomMere].filter(Boolean).join(" et "),
         );
         payload.append(
             "details[lieu_naissance]",
@@ -217,7 +222,14 @@ export default function NaissanceForm({
             "details[date_presentation]",
             form.details.date_presentation || "",
         );
-        payload.append("details[heure]", form.details.heure || "");
+        payload.append(
+            "details[heure_culte]",
+            form.details.heure_culte || "",
+        );
+        payload.append(
+            "details[heure_culte_libre]",
+            form.details.heure_culte_libre || "",
+        );
         payload.append(
             "details[observations]",
             form.details.observations || "",
@@ -327,8 +339,7 @@ export default function NaissanceForm({
                                         <select
                                             value={form.details.lien_enfant}
                                             onChange={(e) =>
-                                                setDetail(
-                                                    "lien_enfant",
+                                                handleLienEnfantChange(
                                                     e.target.value,
                                                 )
                                             }
@@ -353,10 +364,9 @@ export default function NaissanceForm({
                                         <select
                                             value={form.membre_id}
                                             onChange={(e) =>
-                                                setForm((prev) => ({
-                                                    ...prev,
-                                                    membre_id: e.target.value,
-                                                }))
+                                                handleMemberChange(
+                                                    e.target.value,
+                                                )
                                             }
                                             disabled={!canSelectMember}
                                         >
@@ -533,6 +543,7 @@ export default function NaissanceForm({
                                     <Field label="Date de culte">
                                         <input
                                             type="date"
+                                            min={new Date().toISOString().split('T')[0]}
                                             value={
                                                 form.details.date_presentation
                                             }
@@ -543,21 +554,37 @@ export default function NaissanceForm({
                                                 )
                                             }
                                         />
+                                        {errors["details.date_presentation"] && (
+                                            <Err>
+                                                {
+                                                    errors[
+                                                        "details.date_presentation"
+                                                    ]
+                                                }
+                                            </Err>
+                                        )}
                                     </Field>
                                     <Field label="Heure de culte">
-                                        <select
-                                            value={form.details.heure}
-                                            onChange={(e) =>
+                                        <HeureCulteSelector
+                                            value={form.details.heure_culte}
+                                            libreValue={
+                                                form.details.heure_culte_libre
+                                            }
+                                            onChange={(v) =>
+                                                setDetail("heure_culte", v)
+                                            }
+                                            onChangeLibre={(v) =>
                                                 setDetail(
-                                                    "heure",
-                                                    e.target.value,
+                                                    "heure_culte_libre",
+                                                    v,
                                                 )
                                             }
-                                        >
-                                            <option value="">-- Choisir une heure --</option>
-                                            <option value="7h30">7h30</option>
-                                            <option value="9h30">9h30</option>
-                                        </select>
+                                            error={
+                                                errors[
+                                                    "details.heure_culte_libre"
+                                                ]
+                                            }
+                                        />
                                     </Field>
                                 </div>
                                 <Field label="Observations">

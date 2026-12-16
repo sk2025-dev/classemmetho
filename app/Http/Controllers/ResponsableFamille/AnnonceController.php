@@ -69,6 +69,16 @@ class AnnonceController extends Controller
                 \App\Models\ActeLiturgique::TYPE_FELICITATIONS,
             ])],
             'motif'              => 'nullable|string|max:100',
+            // Précision obligatoire quand le motif « Autre » est sélectionné
+            // (Autre(s) bienfait(s) / Autre(s) problème(s))
+            'motif_autre'       => [
+                'nullable',
+                'string',
+                'max:255',
+                \Illuminate\Validation\Rule::requiredIf(
+                    in_array($request->input('motif'), ['autres_bienfaits', 'autre_probleme'], true)
+                ),
+            ],
             'temoignage_public'  => 'nullable|boolean',
             'membre_id'        => 'required|exists:users,id',
             'details.titre'    => 'nullable|string|max:255',
@@ -78,6 +88,9 @@ class AnnonceController extends Controller
             'date_annonce'     => 'nullable|date',
             'heure_culte'      => 'nullable|string|max:10',
             'date_expiration'  => 'nullable|date|after:date_publication',
+        ], [
+            'motif_autre.required' => 'Veuillez préciser le motif sélectionné (« Autre »).',
+            'motif_autre.max'      => 'La précision du motif ne doit pas dépasser 255 caractères.',
         ]);
 
         $user = Auth::user();
@@ -103,6 +116,8 @@ class AnnonceController extends Controller
             'titre'             => $titre,
             'contenu'           => $contenu,
             'motif'             => $validated['motif'] ?? null,
+            // Précision saisie quand le motif est « Autre(s) bienfait(s) » ou « Autre(s) problème(s) »
+            'motif_autre'       => trim((string) ($validated['motif_autre'] ?? '')) ?: null,
             'temoignage_public' => $validated['temoignage_public'] ?? false,
             'heure_culte'       => $validated['heure_culte'] ?? null,
         ];

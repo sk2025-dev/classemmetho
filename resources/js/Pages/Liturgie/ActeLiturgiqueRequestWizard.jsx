@@ -13,7 +13,9 @@ const ACTE_TYPES = [
 
 // Regex Unicode pour valider un nom/prénom : lettres uniquement (avec accents, tirets, apostrophes, espaces, points)
 // Au moins une lettre, pas de chiffres, pas de caractères spéciaux interdits
-const NAME_REGEX = /^(?=.*\p{L})[\p{L}\s'\-\.,\/]+$/u;
+// Même regex que le backend (StoreActeLiturgiqueRequest::nameRegex) :
+// lettres (accents compris), espaces, tirets, apostrophes, points, virgules, esperluette.
+const NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'\-.,&]+$/u;
 
 const NAME_FIELDS_BY_TYPE = {
     bapteme: ['nom_enfant', 'parents', 'parrain', 'marraine'],
@@ -242,7 +244,7 @@ export default function ActeLiturgiqueRequestWizard({
             if (value !== undefined && value !== null && value !== '') {
                 const trimmed = String(value).trim();
                 if (trimmed !== '' && !NAME_REGEX.test(trimmed)) {
-                    next[`details.${field}`] = `${dynamicFields.find(f => f.key === field)?.label || field} doit contenir un nom valide (lettres uniquement, sans chiffres).`;
+                    next[`details.${field}`] = `${dynamicFields.find(f => f.key === field)?.label || field} doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres).`;
                 }
             }
         });

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, router } from "@inertiajs/react";
-import { ArrowLeft, Download, Eye, FileText, User, Calendar, Phone, Mail, Users, Info, BookOpen, Sparkles, Megaphone, Church, Heart, PartyPopper, CheckCircle, XCircle, AlertTriangle, ClipboardList, Building, Cross, Globe, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, Eye, FileText, Users, BookOpen, Sparkles, Megaphone, Church, Heart, PartyPopper, XCircle, ClipboardList, Building, Cross, Globe, Check } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -9,35 +9,20 @@ import Select2Single from "../../../Components/Select2Single";
 import {
     emptyProgrammeRow,
     validateProgrammeRows,
-    formatProgrammeRow,
     normalizeRowFromServer as normalizeProgrammeRowFromServer,
     programmeStatutLabel,
 } from "../../Liturgie/forms/programmeObseques";
-import {
-    isAnnonceParoissiale,
-    isPriere,
-    getRefusalInfo,
-} from "../../Liturgie/helpers/acteTypes";
-import { getStatusLabel, getDossierStepIndex, getDossierStageLabel, countActesParCategorie } from "../../Liturgie/constants/workflowLabels";
+import { getRefusalInfo } from "../../Liturgie/helpers/acteTypes";
+import UnifiedActesList from "./partials/UnifiedActesList";
+import ActeDetailsModal from "./partials/ActeDetailsModal";
+import { normalizeActe, normalizeActes } from "./partials/acteFormat";
+import { unifiedStyles } from "./partials/unifiedStyles";
 
 /* eslint-disable react-hooks/set-state-in-effect */
 
 /* ── CONSTANTS ── */
-const IN_PROGRESS = [
-    "SOUMISE",
-    "EN_ATTENTE_CONDUCTEUR",
-    "TRANSMISE_AU_PASTEUR",
-];
 const VALID = ["VALIDEE", "PUBLIEE", "ARCHIVEE", "CELEBRE", "TERMINE"];
-const CAN_DOWNLOAD_ANNONCE = [
-    "TRANSMISE_AU_BUREAU_CONDUCTEUR",
-    "TRANSMISE_AU_PASTEUR",
-    "VALIDEE", "PUBLIEE", "ARCHIVEE", "CELEBRE", "TERMINE",
-];
-const DONE = ["CELEBRE", "TERMINE"];
-const ACTE_PER_PAGE = 5;
 const FAMILY_PER_PAGE = 6;
-const ANN_PER_PAGE = 5;
 
 // Types pour l'onglet Annonces (flash info paroissiales uniquement)
 const ANNONCE_PAROISSIALE_TYPES = [
@@ -265,31 +250,6 @@ function InfoRow({ label, value, icon }) {
         </div>
     );
 }
-function StatusStep({ label, done, active, refused, date }) {
-    const cls = refused
-        ? "refused"
-        : done
-          ? "done"
-          : active
-            ? "active"
-            : "wait";
-    const RefusedIcon = <XCircle size={12} />;
-    const DoneIcon = <Check size={12} />;
-    const icon = refused ? RefusedIcon : done ? DoneIcon : null;
-    return (
-        <div className="st-step">
-            <div className={`st-dot ${cls}`}>{icon}</div>
-            <div className="st-content">
-                <span className={`st-label ${cls}`}>{label}</span>
-                {date ? (
-                    <span className="st-date">{date}</span>
-                ) : cls === "wait" ? (
-                    <span className="st-date st-waiting">En attente</span>
-                ) : null}
-            </div>
-        </div>
-    );
-}
 function Kpi({ tone, tag, value, label, clickable, onClick }) {
     return (
         <div
@@ -324,19 +284,25 @@ function annStatutLabel(s) {
     };
     return m[s] || s;
 }
-function statusBadgeClass(s) {
-    const pending = ["SOUMISE", "EN_ATTENTE_CONDUCTEUR", "TRANSMISE_AU_BUREAU_CONDUCTEUR", "TRANSMISE_AU_PASTEUR", "CEREMONIE_SOUMISE_AU_CONDUCTEUR", "CEREMONIE_TRANSMISE_AU_PASTEUR"];
-    const validated = ["VALIDEE", "PUBLIEE", "CELEBRE", "TERMINE", "ARCHIVEE", "CEREMONIE_VALIDEE_PAR_PASTEUR"];
-    const rejected = String(s).startsWith("REFUSEE") || String(s).startsWith("CEREMONIE_REFUSEE") || s === "ANNULEE";
 
-    if (pending.includes(s)) return "b-cond";
-    if (validated.includes(s)) return "b-valid";
-    if (rejected) return "b-refuse";
-    return "b-cond";
+/* ── Regroupement des statuts bruts d'annonces (colonnes `statut` du backend)
+      vers les 4 libellés affichés sur l'onglet « Mes annonces » :
+      En attente / Publiée / Refusée / Archivée. ── */
+function annGroupeStatut(s) {
+    const statut = String(s || "SOUMISE").trim().toUpperCase();
+    if (statut.startsWith("REFUSEE")) return "refusee";
+    if (statut === "PUBLIEE" || statut === "CELEBRE") return "publiee";
+    if (["ARCHIVEE", "TERMINE", "ANNULEE"].includes(statut)) return "archivee";
+    // SOUMISE, EN_ATTENTE_CONDUCTEUR, TRANSMISE_AU_BUREAU_CONDUCTEUR,
+    // TRANSMISE_AU_PASTEUR, VALIDEE… : encore en cours de circuit
+    return "attente";
 }
-function statusLabel(s) {
-    return getStatusLabel(s);
-}
+const ANN_GROUPES = {
+    attente: { label: "En attente", bg: "#fef9c3", color: "#92400e", border: "#fde68a" },
+    publiee: { label: "Publiée", bg: "#dcfce7", color: "#166534", border: "#bbf7d0" },
+    refusee: { label: "Refusée", bg: "#fee2e2", color: "#991b1b", border: "#fca5a5" },
+    archivee: { label: "Archivée", bg: "#f3f4f6", color: "#6b7280", border: "#d1d5db" },
+};
 function prettyType(t) {
     const m = {
         bapteme: "Baptême",
@@ -349,136 +315,11 @@ function prettyType(t) {
     };
     return m[t] || t || "Acte";
 }
-function isFicheType(type) {
-    const t = String(type || "").toLowerCase();
-    return t === "naissance" || t === "deces";
-}
-function typeTone(t) {
-    const m = {
-        bapteme: "sage",
-        premiere_communion: "amber",
-        confirmation: "sage",
-        mariage: "terra",
-        naissance: "amber",
-        deces: "terra",
-    };
-    return m[t] || "terra";
-}
-function typeIcon(type) {
-    const icons = {
-        bapteme: (
-            <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            >
-                <path d="M12 2C6 9 4 13 4 16a8 8 0 0016 0c0-3-2-7-8-14z" />
-            </svg>
-        ),
-        premiere_communion: (
-            <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            >
-                <path d="M8 3h8l-2 7H10L8 3z" />
-                <path d="M10 10a4 4 0 008 0" />
-                <line x1="12" y1="14" x2="12" y2="20" />
-                <line x1="8" y1="20" x2="16" y2="20" />
-            </svg>
-        ),
-        mariage: (
-            <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            >
-                <circle cx="9" cy="13" r="5" />
-                <circle cx="15" cy="13" r="5" />
-            </svg>
-        ),
-        naissance: (
-            <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            >
-                <circle cx="12" cy="9" r="4" />
-                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-            </svg>
-        ),
-        deces: (
-            <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            >
-                <line x1="12" y1="3" x2="12" y2="21" />
-                <line x1="6" y1="8" x2="18" y2="8" />
-            </svg>
-        ),
-    };
-    return (
-        icons[type] || (
-            <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            >
-                <rect x="4" y="3" width="16" height="18" rx="2" />
-                <line x1="8" y1="8" x2="16" y2="8" />
-                <line x1="8" y1="12" x2="16" y2="12" />
-            </svg>
-        )
-    );
-}
 function formatDate(v) {
     if (!v) return "—";
     const d = new Date(v);
     if (isNaN(d.getTime())) return v;
     return d.toLocaleDateString("fr-FR");
-}
-function formatDateTime(v) {
-    if (!v) return "—";
-    const d = new Date(v);
-    if (isNaN(d.getTime())) return v;
-    return d.toLocaleString("fr-FR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
 }
 function initials(f, l) {
     return (
@@ -489,14 +330,6 @@ function initials(f, l) {
 function guessFamilyName(m) {
     const n = m.find((x) => x?.nom)?.nom;
     return n ? `Famille ${n}` : "Famille";
-}
-function getRequesterName(a) {
-    if (a?.createur?.prenom || a?.createur?.nom)
-        return `${a.createur.prenom || ""} ${a.createur.nom || ""}`.trim();
-    const d = a?.details || {};
-    const f =
-        `${d.declarant_prenom || d.demandeur_prenom || ""} ${d.declarant_nom || d.demandeur_nom || ""}`.trim();
-    return f || (a?.demandeur_nom ? `${a.demandeur_prenom || ""} ${a.demandeur_nom}`.trim() : "—");
 }
 function getConducteursList(c, id) {
     if (!id) return [];
@@ -511,172 +344,28 @@ function contactConducteur(c) {
     }
     if (c.email) window.location.href = `mailto:${c.email}`;
 }
-const DETAIL_KEYS_SKIP = new Set([
-    "programme_evenements",
-    "programme_clos_par_id",
-    "suivi_sacrement",
-    "is_sacrement_dossier",
-    "correction_url",
-    "can_download_certificate",
-    "can_download_fiche",
-    "historiques",
-    "details",
-    "membre",
-    "classe",
-    "createur",
-    "note_conducteur",
-]);
-function formatDetails(d) {
-    if (!d || typeof d !== "object") return [];
-    return Object.entries(d)
-        .filter(([k, v]) => !DETAIL_KEYS_SKIP.has(k) && v !== null && v !== "" && v !== false)
-        .map(([k, v]) => ({
-            key: k,
-            label: DETAIL_LABELS[k] || prettifyKey(k),
-            value: formatDetailValue(v),
-        }));
-}
-function formatDetailValue(v) {
-    if (Array.isArray(v)) {
-        if (v.length && typeof v[0] === "object") {
-            return v.map(formatProgrammeRow).join(" · ");
-        }
-        return v.join(", ");
-    }
-    if (typeof v === "boolean") return v ? "Oui" : "Non";
-    if (v === "1") return "Oui";
-    if (v === "0") return "Non";
-    if (v === "OUVERT") return "Ouvert";
-    if (v === "CLOS") return "Clôturé";
-    if (typeof v === "string" && v.startsWith("CEREMONIE_")) {
-        return ceremonyDecisionLabel(v);
-    }
-    if (
-        typeof v === "string" &&
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(v)
-    ) {
-        return formatDateTime(v);
-    }
-    return String(v);
-}
-function prettifyKey(k) {
-    return k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-function ceremonyDecisionLabel(v) {
-    const labels = {
-        CEREMONIE_SOUMISE_AU_CONDUCTEUR: "Date soumise au conducteur",
-        CEREMONIE_TRANSMISE_AU_PASTEUR: "Date transmise au pasteur",
-        CEREMONIE_VALIDEE_PAR_PASTEUR: "Date validée par le pasteur",
-        CEREMONIE_REFUSEE_PAR_CONDUCTEUR: "Date refusée par le conducteur",
-        CEREMONIE_REFUSEE_PAR_PASTEUR: "Date refusée par le pasteur",
-    };
-
-    return labels[v] || v;
-}
-
-function getDetailIcon(key) {
-    const iconMap = {
-        telephone: <Phone size={14} />,
-        telephone2: <Phone size={14} />,
-        email: <Mail size={14} />,
-        parents: <Users size={14} />,
-        parrain: <User size={14} />,
-        marraine: <User size={14} />,
-        bapteme_date: <Calendar size={14} />,
-        bapteme_lieu: <FileText size={14} />,
-        date: <Calendar size={14} />,
-        lieu: <FileText size={14} />,
-        lieu_ceremonie: <FileText size={14} />,
-        temoin_homme: <User size={14} />,
-        temoin_femme: <User size={14} />,
-        temoins: <Users size={14} />,
-        celebrant: <User size={14} />,
-        conjoint_1: <User size={14} />,
-        conjoint_2: <User size={14} />,
-        nom_defunt: <User size={14} />,
-        date_deces: <Calendar size={14} />,
-        date_naissance: <Calendar size={14} />,
-        lieu_naissance: <FileText size={14} />,
-        nom_enfant: <User size={14} />,
-        confirmand: <User size={14} />,
-        observations: <Info size={14} />,
-        declarant_nom: <User size={14} />,
-        declarant_prenom: <User size={14} />,
-        declarant_tel: <Phone size={14} />,
-        declarant_lien: <Users size={14} />,
-        demandeur_nom: <User size={14} />,
-        demandeur_prenom: <User size={14} />,
-        demandeur_tel: <Phone size={14} />,
-        demandeur_lien: <Users size={14} />,
-    };
-    return iconMap[key] || <FileText size={14} />;
-}
-
-function isAnnonceRecord(item) {
-    const type = String(item?.type_acte || item?.type_annonce || "")
-        .trim()
-        .toLowerCase();
-    const reference = String(item?.reference || "")
-        .trim()
-        .toUpperCase();
-
-    return (
-        item?.est_annonce === true ||
-        !!item?.type_annonce ||
-        (type && (isAnnonceParoissiale(type) || isPriere(type))) ||
-        reference.startsWith("ANN-")
-    );
-}
-
-const normalizeActe = (acte) => {
-    if (!acte) return acte;
-    const type = String(acte.type_acte || "")
-        .trim()
-        .toLowerCase();
-    const statut = String(acte.statut || "")
-        .trim()
-        .toUpperCase();
-    const details = acte.details || {};
-    const ceremonyStatut = String(details.ceremonie_statut || "").toUpperCase();
-    const validStatuts = ["VALIDEE", "PUBLIEE"];
-    const blockedCeremonyStatuts = [
-        "CEREMONIE_SOUMISE_AU_CONDUCTEUR",
-        "CEREMONIE_TRANSMISE_AU_PASTEUR",
-        "CEREMONIE_VALIDEE_PAR_PASTEUR",
-        "CEREMONIE_VALIDE_PAR_PASTEUR",
-    ];
-
-    const canChooseDate =
-        type === "mariage" &&
-        validStatuts.includes(statut) &&
-        !blockedCeremonyStatuts.includes(ceremonyStatut);
-
-    return {
-        ...acte,
-        can_choose_date: canChooseDate,
-    };
-};
-
-const normalizeActes = (actes = []) =>
-    Array.isArray(actes) ? actes.map(normalizeActe) : [];
-
 /* ════════════════════════════════════════
    COMPOSANT PRINCIPAL
 ════════════════════════════════════════ */
 export default function Index({
-    actes = [],
-    sacrementsDossiers = [],
+    unifiedActes,
+    actesStats = {},
+    actesParMembre = {},
+    filters = {},
     familyMembers: rawFamilyMembers = [],
     conducteurs = {},
-    demandesPriere: rawDemandesPriere = [],
     flashAnnonces = [],
     flashInfoBadgeCount = 0,
 }) {
-    /* ── acte array défensif ── */
+    /* ── Flux unifié « Mes actes » : une page paginée, avec filtres serveur ──
+       (les actes et les dossiers sacrements arrivent déjà fusionnés par le backend) */
+    const actes = unifiedActes?.data ?? [];
     const [localActes, setLocalActes] = useState(() => normalizeActes(actes));
     useEffect(() => {
         setLocalActes(normalizeActes(actes));
-    }, [actes]);
+        // « actes » dérive de « unifiedActes » : la dépendance suffisante est unifiedActes
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [unifiedActes]);
 
     const needsFicheRefresh = useMemo(() => {
         return localActes.some((acte) => {
@@ -701,7 +390,9 @@ export default function Index({
         }
         const interval = setInterval(() => {
             router.reload({
-                only: ["actes"],
+                // La prop Inertia s'appelle « unifiedActes » (pas « actes ») :
+                // un only sur une prop inexistante ne rechargerait rien.
+                only: ["unifiedActes"],
                 preserveScroll: true,
                 preserveState: true,
             });
@@ -725,247 +416,93 @@ export default function Index({
     const [programmeRows, setProgrammeRows] = useState([]);
     const [programmeErrors, setProgrammeErrors] = useState({});
     const [programmeProcessing, setProgrammeProcessing] = useState(false);
-    const [detailTab, setDetailTab] = useState("infos");
-    const [page, setPage] = useState(1);
     const [contactConducteurs, setContact] = useState(null);
     const [memberPage, setMemberPage] = useState(1);
 
     /* ── état annonces ── */
-    const [annonces, setAnnonces] = useState([]);
     const [showAnnonceModal, setShowAnnonceModal] = useState(false);
     const [selectedAnnonce, setSelectedAnnonce] = useState(null);
     const [annonceProcessing, setAnnonceProcessing] = useState(false);
     const [annonceForm, setAnnonceForm] = useState({ titre: "", contenu: "" });
-    const [localFlashAnnonces, setLocalFlashAnnonces] = useState(flashAnnonces);
-    const [annPage, setAnnPage] = useState(1);
+    // Annonces lues depuis le serveur (rechargement Inertia après soumission)
+    const localFlashAnnonces = useMemo(() => flashAnnonces ?? [], [flashAnnonces]);
     const [flashPage, setFlashPage] = useState(1);
-    const [annFilter, _setAnnFilter] = useState("tous");
+    // Filtres exclusivement dédiés à l'onglet « Mes annonces » (client-side,
+    // indépendants des filtres serveur du flux « Mes actes »)
+    const [annSearch, setAnnSearch] = useState("");
+    const [annStatut, setAnnStatut] = useState("");
+
+    // Liste des annonces après application des filtres dédiés de l'onglet
+    const annFiltrees = useMemo(() => {
+        const needle = annSearch.trim().toLowerCase();
+        return localFlashAnnonces.filter((ann) => {
+            // Le filtre compare des GROUPES (attente/publiee/refusee/archivee),
+            // car le statut brut en base peut être intermédiaire (EN_ATTENTE_CONDUCTEUR, …)
+            if (annStatut && annGroupeStatut(ann.statut) !== annStatut) return false;
+            if (!needle) return true;
+            const d = ann.details || {};
+            return [d.titre, d.contenu, ann.reference].some((v) =>
+                String(v ?? "").toLowerCase().includes(needle),
+            );
+        });
+    }, [localFlashAnnonces, annSearch, annStatut]);
 
     /* ── tabs principal ── */
     const [activeTab, setActiveTab] = useState("actes");
-    const [quickFilter, setQuickFilter] = useState("all");
-    const [searchTerm, setSearchTerm] = useState("");
 
     /* ── toast ── */
     const [toast, setToast] = useState(null);
 
-    const annonceRecordsFromActes = useMemo(
-        () => localActes.filter((a) => isAnnonceRecord(a)),
-        [localActes],
-    );
-
-    useEffect(() => {
-        const fromProps = Array.isArray(rawDemandesPriere) ? rawDemandesPriere : [];
-        const merged = [...fromProps, ...annonceRecordsFromActes].reduce(
-            (acc, item) => {
-                const key =
-                    item?.id ||
-                    item?.reference ||
-                    `${item?.type_acte || item?.type_annonce}-${item?.created_at || Math.random()}`;
-                if (!acc.has(key)) {
-                    acc.set(key, item);
-                }
-                return acc;
-            },
-            new Map(),
-        );
-
-        setAnnonces(Array.from(merged.values()));
-    }, [rawDemandesPriere, annonceRecordsFromActes]);
-
-    useEffect(() => {
-        if (quickFilter === "mes_demandes") {
-            setActiveTab("actes");
-        }
-        if (quickFilter === "mes_annonces") {
-            setActiveTab("annonces");
-        }
-    }, [quickFilter]);
-
-    useEffect(() => {
-        setPage(1);
-    }, [quickFilter, searchTerm]);
-
-    useEffect(() => {
-        if (selectedActe) {
-            setDetailTab("infos");
-        }
-    }, [selectedActe]);
-
-    useEffect(() => {
-        setAnnPage(1);
-    }, [quickFilter, searchTerm, annFilter]);
+    /* ── Filtres serveur du flux unifié : le sélecteur rapide et la recherche
+          pilotent la query string (rechargement Inertia, plus de filtrage local) ── */
+    const APPLY_FILTER = { preserveScroll: true, preserveState: true };
+    const applyServerFilter = (patch = {}) => {
+        // UnifiedActesList envoie la clé « type » ; la query string attend « filtre_type »
+        const { type, ...reste } = patch;
+        const next = {
+            filtre_type: filters.type || "",
+            statut: filters.statut || "",
+            membre: filters.membre || "",
+            q: filters.q || "",
+            ...(type !== undefined ? { filtre_type: type } : {}),
+            ...reste,
+        };
+        const query = {};
+        if (next.filtre_type) query.filtre_type = next.filtre_type;
+        if (next.statut) query.statut = next.statut;
+        if (next.membre) query.membre = next.membre;
+        if (next.q) query.q = next.q;
+        // NB : Ziggy n'est pas amorcé dans le layout Blade (aucune directive @routes),
+        // donc window.route n'existe pas — on construit l'URL directement.
+        router.get(withBasePath("", "/responsable-famille/liturgie"), query, APPLY_FILTER);
+    };
 
     /* ── computed ── */
     const familyMembers = Array.isArray(rawFamilyMembers)
         ? rawFamilyMembers
         : [];
 
-    // Normaliser les dossiers sacrements pour qu'ils ressemblent à des actes
-    // et puissent être intégrés dans la liste "Mes actes" avec le même rendu
-    const normalizedSacrementsDossiers = useMemo(() =>
-        (sacrementsDossiers || []).map((dossier) => {
-            const suivi = dossier.suivi_sacrement || {};
-            const etape = suivi.etape || 'soumis';
-            const typeActe = String(dossier.type_acte || '').trim().toLowerCase();
-
-            // Mapper l'étape du dossier sacrement vers un statut d'acte équivalent
-            const etapeToStatut = {
-                'soumis': 'SOUMISE',
-                'controle': 'EN_ATTENTE_CONDUCTEUR',
-                'transmis': 'TRANSMISE_AU_BUREAU_CONDUCTEUR',
-                'bureau': 'TRANSMISE_AU_BUREAU_CONDUCTEUR',
-                'pasteur': 'TRANSMISE_AU_PASTEUR',
-                'a_corriger': 'REFUSEE_PAR_CONDUCTEUR',
-                'refuse': 'REFUSEE_PAR_BUREAU_CONDUCTEUR',
-                'annule': 'ANNULEE',
-                'admis': 'VALIDEE',
-                'partiel': 'VALIDEE',
-                'celebre': 'CELEBRE',
-                'reporte': 'VALIDEE',
-                'archive': 'ARCHIVEE',
-            };
-
-            // Construire un objet qui ressemble à un acte pour le rendu
-            // Exposer suivi_sacrement à la racine (pour getDossierStepIndex/getDossierStageLabel)
-            // ET dans details (pour compatibilité avec l'existant)
-            return {
-                id: `sacrement-${dossier.id}`,
-                type_acte: typeActe,
-                statut: etapeToStatut[etape] || 'SOUMISE',
-                reference: dossier.reference || `SAC-${dossier.id}`,
-                date_souhaitee: dossier.date_souhaitee,
-                membre: dossier.membre,
-                // Exposer suivi_sacrement à la racine pour les helpers centralisés
-                suivi_sacrement: suivi,
-                details: {
-                    ...dossier.details,
-                    // Infos spécifiques aux sacrements
-                    suivi_sacrement: suivi,
-                    note_conducteur: dossier.note_conducteur,
-                    correction_url: dossier.correction_url,
-                    is_sacrement_dossier: true,
-                },
-                historiques: dossier.historiques || [],
-                can_download_certificate: dossier.can_download_certificate,
-                can_download_fiche: dossier.can_download_fiche,
-                download_blocked_reason: dossier.download_blocked_reason,
-                created_at: dossier.created_at || dossier.date_creation,
-            };
-        }),
-        [sacrementsDossiers]
-    );
-
-    // Fusionner les actes réguliers et les dossiers sacrements
-    const combinedActeRequests = useMemo(() => {
-        const regularActes = localActes.filter((a) => !isAnnonceRecord(a));
-        return [...regularActes, ...normalizedSacrementsDossiers];
-    }, [localActes, normalizedSacrementsDossiers]);
-
-    const acteRequests = combinedActeRequests;
     const familyName = guessFamilyName(familyMembers);
-    const isMarriage =
-        String(selectedActe?.type_acte || "")
-            .trim()
-            .toLowerCase() === "mariage";
-    const detailRows = useMemo(
-        () => formatDetails(selectedActe?.details),
-        [selectedActe],
-    );
-    const celebrationRows = useMemo(
-        () => detailRows.filter((row) => CELEBRATION_FIELDS.includes(row.key)),
-        [detailRows],
-    );
-    const HIDDEN_ALL_CONTENT_ACTE_TYPES = new Set(["confirmation"]);
-    const isHiddenInAllContentsActesFilter = (...types) =>
-        types.some((type) =>
-            HIDDEN_ALL_CONTENT_ACTE_TYPES.has(
-                String(type || "")
-                    .trim()
-                    .toLowerCase(),
+
+    // KPIs calculés côté serveur (compterParCategorie sur toute la famille)
+    const kpisActes = {
+        en_cours: actesStats.en_cours ?? 0,
+        succes: actesStats.succes ?? 0,
+        echec: actesStats.echec ?? 0,
+        total: actesStats.total ?? 0,
+    };
+
+    // Navigation vers une page de la pagination Laravel
+    const goToActePage = (url) => url && router.get(url, APPLY_FILTER);
+
+    // Mise à jour locale d'un acte du flux (cérémonie, programme) après sa sauvegarde
+    const patchLocalActe = (id, updated) =>
+        setLocalActes((prev) =>
+            prev.map((item) =>
+                item.id === id ? normalizeActe({ ...item, ...updated }) : item,
             ),
         );
-    const ALLOWED_ANNONCE_TYPES = new Set(["grace", "priere", "generale"]);
-    const isAllowedAnnonceType = (...types) =>
-        types.some((type) =>
-            ALLOWED_ANNONCE_TYPES.has(
-                String(type || "")
-                    .trim()
-                    .toLowerCase(),
-            ),
-        );
-    // "Mes demandes de prière" = seulement les prières familiales (family_id != null)
-    // Les flash info (family_id = null) vont dans l'onglet "Mes annonces"
-    const annoncesForTab = useMemo(
-        () =>
-            annonces.filter((a) =>
-                isAllowedAnnonceType(a.type_annonce, a.type_acte) &&
-                a.family_id != null,
-            ),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [annonces],
-    );
-    const filterNeedle = searchTerm.trim().toLowerCase();
-    const filteredActes = useMemo(() => {
-        let result = [...acteRequests];
 
-        if (quickFilter === "all") {
-            result = result.filter(
-                (a) => !isHiddenInAllContentsActesFilter(a.type_acte),
-            );
-        }
-
-        if (quickFilter === "mes_demandes") {
-            result = result.filter((a) => !isAnnonceRecord(a));
-        }
-
-        // Types de filtre qui incluent le type combiné bapteme_premiere_communion
-        const baptemeInclusive = ['bapteme', 'premiere_communion'];
-        const shouldIncludeCombined = baptemeInclusive.includes(quickFilter);
-
-        if (
-            quickFilter &&
-            quickFilter !== "all" &&
-            quickFilter !== "mes_demandes" &&
-            quickFilter !== "mes_annonces"
-        ) {
-            result = result.filter((a) => {
-                const type = String(a.type_acte || "").toLowerCase();
-                if (shouldIncludeCombined && type === 'bapteme_premiere_communion') {
-                    return true;
-                }
-                return type.includes(quickFilter.toLowerCase());
-            });
-        }
-
-        if (!filterNeedle) return result;
-        return result.filter((a) =>
-            [
-                a.type_acte,
-                a.reference,
-                a.statut,
-                a.membre?.prenom,
-                a.membre?.nom,
-                a.classe?.nom,
-                // Inclure les champs spécifiques aux dossiers sacrements
-                a.details?.suivi_sacrement?.etape,
-                a.details?.note_conducteur,
-            ].some((field) =>
-                String(field || "")
-                    .toLowerCase()
-                    .includes(filterNeedle),
-            ),
-        );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [acteRequests, quickFilter, filterNeedle]);
-    const totalPages = Math.max(
-        1,
-        Math.ceil(filteredActes.length / ACTE_PER_PAGE),
-    );
-    const pagedActes = filteredActes.slice(
-        (page - 1) * ACTE_PER_PAGE,
-        page * ACTE_PER_PAGE,
-    );
     const memberTotalPages = Math.max(
         1,
         Math.ceil(familyMembers.length / FAMILY_PER_PAGE),
@@ -975,90 +512,11 @@ export default function Index({
         memberPage * FAMILY_PER_PAGE,
     );
 
-    /* ── computed annonces filtrées ── */
-    const annFiltered = useMemo(() => {
-        let result = [...annoncesForTab];
-
-        if (annFilter === "en_cours") {
-            result = result.filter((a) =>
-                IN_PROGRESS.includes(
-                    String(a.statut || "")
-                        .trim()
-                        .toUpperCase(),
-                ),
-            );
-        } else if (annFilter === "validees") {
-            result = result.filter((a) =>
-                VALID.includes(
-                    String(a.statut || "")
-                        .trim()
-                        .toUpperCase(),
-                ),
-            );
-        } else if (annFilter === "refusees") {
-            result = result.filter((a) =>
-                String(a.statut || "")
-                    .trim()
-                    .toUpperCase()
-                    .startsWith("REFUSEE"),
-            );
-        }
-
-        // Filter by specific type
-        if (
-            quickFilter &&
-            quickFilter !== "all" &&
-            quickFilter !== "mes_demandes" &&
-            quickFilter !== "mes_annonces"
-        ) {
-            result = result.filter((a) =>
-                [a.type_annonce, a.type_acte].some((field) =>
-                    String(field || "")
-                        .toLowerCase()
-                        .includes(quickFilter.toLowerCase()),
-                ),
-            );
-        }
-
-        if (!filterNeedle) return result;
-        return result.filter((a) =>
-            [
-                a.type_annonce,
-                a.type_acte,
-                a.message,
-                a.details?.contenu,
-                a.statut,
-                a.membre?.prenom,
-                a.membre?.nom,
-            ].some((field) =>
-                String(field || "")
-                    .toLowerCase()
-                    .includes(filterNeedle),
-            ),
-        );
-    }, [annoncesForTab, annFilter, quickFilter, filterNeedle]);
-    const annTotalPages = Math.max(
-        1,
-        Math.ceil(annFiltered.length / ANN_PER_PAGE),
-    );
-    const pagedAnn = annFiltered.slice(
-        (annPage - 1) * ANN_PER_PAGE,
-        annPage * ANN_PER_PAGE,
-    );
-
-    /* ── KPIs actes + annonces : catégorie calculée sur le DERNIER statut
-          (En cours / Succès / Échec), même règle que les autres tableaux de bord ── */
-    const kpisActes = useMemo(
-        () => countActesParCategorie([...acteRequests, ...annoncesForTab]),
-        [acteRequests, annoncesForTab],
-    );
-
     /* ── helpers ── */
     const notify = (msg, type = "success") => {
         setToast({ msg, type });
         setTimeout(() => setToast(null), 3500);
     };
-    const goTo = (n) => setPage(Math.max(1, Math.min(totalPages, n)));
     const goToMember = (n) =>
         setMemberPage(Math.max(1, Math.min(memberTotalPages, n)));
 
@@ -1078,21 +536,12 @@ export default function Index({
         }
         try {
             setAnnonceProcessing(true);
-            const res = await axios.post(
+            await axios.post(
                 withBasePath("", "/responsable-famille/flash-annonces"),
                 annonceForm,
             );
-            const newA = res.data?.annonce || {
-                id: Date.now(),
-                statut: "SOUMISE",
-                details: { titre: annonceForm.titre, contenu: annonceForm.contenu },
-                created_at: new Date().toISOString(),
-                date_publication: null,
-                date_expiration: null,
-                reference: null,
-            };
-            setLocalFlashAnnonces((prev) => [newA, ...prev]);
-            setFlashPage(1);
+            // L'annonce soumise sera relue depuis le serveur au rechargement Inertia
+            router.reload({ only: ["flashAnnonces"], preserveScroll: true });
             setActiveTab("annonces");
             closeAnnonce();
             notify("Annonce soumise ! Elle sera publiée après validation par l'administrateur.", "success");
@@ -1156,15 +605,11 @@ export default function Index({
             const updatedActe = res.data?.acte;
 
             if (updatedActe) {
-                setLocalActes((prev) =>
-                    prev.map((item) =>
-                        item.id === updatedActe.id
-                            ? normalizeActe(updatedActe)
-                            : item,
-                    ),
-                );
+                patchLocalActe(updatedActe.id, updatedActe);
                 setSelectedActe((prev) =>
-                    prev?.id === updatedActe.id ? updatedActe : prev,
+                    prev?.id === updatedActe.id
+                        ? normalizeActe({ ...prev, ...updatedActe })
+                        : prev,
                 );
             }
 
@@ -1220,15 +665,11 @@ export default function Index({
             );
             const updatedActe = res.data?.acte;
             if (updatedActe) {
-                setLocalActes((prev) =>
-                    prev.map((item) =>
-                        item.id === updatedActe.id
-                            ? normalizeActe(updatedActe)
-                            : item,
-                    ),
-                );
+                patchLocalActe(updatedActe.id, updatedActe);
                 setSelectedActe((prev) =>
-                    prev?.id === updatedActe.id ? updatedActe : prev,
+                    prev?.id === updatedActe.id
+                        ? normalizeActe({ ...prev, ...updatedActe })
+                        : prev,
                 );
             }
             closeProgrammeModal();
@@ -1268,7 +709,7 @@ export default function Index({
     /* ════════════════════════ RENDER ════════════════════════ */
     return (
         <div className="rf-page">
-            <style>{styles}</style>
+            <style>{styles}{unifiedStyles}</style>
             <div className="rf-wrap">
                 {/* ── BARRE ACTIONS ── */}
                 <div className="rf-actions">
@@ -1413,48 +854,6 @@ export default function Index({
                             )}
                         </button>
                     </div>
-                    <div className="quick-tools">
-                        <select
-                            className="quick-dropdown"
-                            value={quickFilter}
-                            onChange={(e) => setQuickFilter(e.target.value)}
-                        >
-                            <option value="all">🔎 Tous les contenus</option>
-                            <optgroup label="Actes liturgiques">
-                                <option value="bapteme">Baptême</option>
-                                <option value="premiere_communion">
-                                    Première Communion
-                                </option>
-                                <option value="bapteme_premiere_communion">
-                                    Baptême & Première communion
-                                </option>
-                                <option value="mariage">Mariage</option>
-                                <option value="naissance">Naissance</option>
-                                <option value="deces">Décès</option>
-                            </optgroup>
-                            <optgroup label="Demandes de prière">
-                                <option value="grace">
-                                    Action de grâce
-                                </option>
-                                <option value="generale">Générale</option>
-                            </optgroup>
-                            <optgroup label="Mes contenus">
-                                <option value="mes_demandes">
-                                    Mes demandes d'actes
-                                </option>
-                                <option value="mes_annonces">
-                                    Mes annonces (flash info)
-                                </option>
-                            </optgroup>
-                        </select>
-                        <input
-                            type="search"
-                            className="quick-search"
-                            placeholder="Recherche par nom, référence..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                    </div>
                 </div>
 
                 {/* ══════════ TAB ACTES ══════════ */}
@@ -1500,700 +899,21 @@ export default function Index({
                                         </Link>
                                     </div>
                                 </div>
-                                {filteredActes.length === 0 && annFiltered.length === 0 && (
-                                    <div className="empty">
-                                        Aucune demande pour le moment.
-                                    </div>
-                                )}
-                                {pagedActes.map((acte) => {
-                                    const statut = String(acte?.statut || "")
-                                        .trim()
-                                        .toUpperCase();
-                                    const isMarriage =
-                                        String(acte.type_acte || "")
-                                            .trim()
-                                            .toLowerCase() === "mariage";
-                                    const isSacrementDossier = acte.details?.is_sacrement_dossier === true;
-                                    const sacrementEtape = acte.details?.suivi_sacrement?.etape || 'soumis';
-                                    const sacrementNoteConducteur = acte.details?.note_conducteur;
-                                    const sacrementCorrectionUrl = acte.details?.correction_url;
-                                    const ceremonyStatut = String(
-                                        acte.details?.ceremonie_statut || "",
-                                    )
-                                        .trim()
-                                        .toUpperCase();
-                                    const blockedCeremonyStatuts = [
-                                        "CEREMONIE_SOUMISE_AU_CONDUCTEUR",
-                                        "CEREMONIE_TRANSMISE_AU_PASTEUR",
-                                        "CEREMONIE_VALIDEE_PAR_PASTEUR",
-                                        "CEREMONIE_VALIDE_PAR_PASTEUR",
-                                    ];
-                                    // Choix date dispo dès VALIDEE/PUBLIEE si pas bloqué
-                                    const canChooseDate =
-                                        isMarriage &&
-                                        ["VALIDEE", "PUBLIEE"].includes(statut) &&
-                                        !blockedCeremonyStatuts.includes(ceremonyStatut);
-                                    const hist = Array.isArray(acte.historiques)
-                                        ? [...acte.historiques].sort(
-                                              (a, b) =>
-                                                  new Date(a.created_at) -
-                                                  new Date(b.created_at),
-                                          )
-                                        : [];
-                                    const datesSoumise = acte.created_at
-                                        ? formatDateTime(acte.created_at)
-                                        : null;
-                                    const histMap = {};
-                                    hist.forEach((h) => {
-                                        histMap[h.statut_nouveau] = h;
-                                    });
-                                    const refusConducteur =
-                                        histMap["REFUSEE_PAR_CONDUCTEUR"];
-                                    const refusBureauConducteur =
-                                        histMap["REFUSEE_PAR_BUREAU_CONDUCTEUR"];
-                                    const refusPasteur =
-                                        histMap["REFUSEE_PAR_PASTEUR"];
-                                    const celebrationEntry =
-                                        histMap[
-                                            "CEREMONIE_VALIDEE_PAR_PASTEUR"
-                                        ] ||
-                                        histMap["CEREMONIE_VALIDE_PAR_PASTEUR"];
-                                    const celebrationRefus =
-                                        histMap[
-                                            "CEREMONIE_REFUSEE_PAR_PASTEUR"
-                                        ] ||
-                                        histMap[
-                                            "CEREMONIE_REFUSEE_PAR_CONDUCTEUR"
-                                        ];
-                                    const celebrationDate = celebrationEntry
-                                        ? formatDateTime(
-                                              celebrationEntry.created_at,
-                                          )
-                                        : celebrationRefus
-                                          ? formatDateTime(
-                                                celebrationRefus.created_at,
-                                            )
-                                          : null;
-                                    const celebrationValidated = [
-                                        "CEREMONIE_VALIDEE_PAR_PASTEUR",
-                                        "CEREMONIE_VALIDE_PAR_PASTEUR",
-                                    ].includes(ceremonyStatut);
-                                    const getEtape = (key) => {
-                                        const h = histMap[key];
-                                        if (!h) return null;
-                                        const acteur = h.acteur
-                                            ? `${h.acteur.prenom || ""} ${h.acteur.nom || ""}`.trim()
-                                            : null;
-                                        return {
-                                            date: formatDateTime(h.created_at),
-                                            acteur,
-                                        };
-                                    };
-                                    const etapeConducteur = getEtape(
-                                        "TRANSMISE_AU_BUREAU_CONDUCTEUR",
-                                    );
-                                    const etapeBureauConducteur = getEtape(
-                                        "TRANSMISE_AU_PASTEUR",
-                                    );
-                                    const etapePasteur = getEtape("VALIDEE");
-                                    const celebrationDone =
-                                        celebrationValidated ||
-                                        DONE.includes(statut);
-                                    const celebrationActive =
-                                        ceremonyStatut ===
-                                        "CEREMONIE_TRANSMISE_AU_PASTEUR";
-                                    const celebrationRefused =
-                                        ceremonyStatut.includes("REFUSEE");
-                                    const isAnnulee = statut === "ANNULEE";
-                                    // Trouver l'étape où l'annulation a eu lieu
-                                    const annulationEtape = isAnnulee ? (
-                                        histMap["ANNULEE"] ? "annule" : "soumise"
-                                    ) : null;
-                                    // Utiliser les permissions centralisées du backend
-                                    const canSeeCertificate = acte.can_download_certificate === true;
-                                    const canSeeFiche = acte.can_download_fiche === true;
-                                    const downloadBlockedReason = acte.download_blocked_reason;
-                                    const isDeces =
-                                        String(acte.type_acte || "")
-                                            .trim()
-                                            .toLowerCase() === "deces";
-                                    const programmeClos =
-                                        acte.programme_est_clos === true ||
-                                        String(
-                                            acte.details?.programme_statut || "OUVERT",
-                                        ).toUpperCase() === "CLOS";
-                                    const canEditProgramme =
-                                        isDeces &&
-                                        !programmeClos &&
-                                        ![
-                                            "REFUSEE_PAR_CONDUCTEUR",
-                                            "REFUSEE_PAR_PASTEUR",
-                                            "ARCHIVEE",
-                                        ].includes(statut);
 
-                                    // Pour les dossiers sacrements : utiliser les helpers centralisés
-                                    const sacreSteps = [
-                                        { key: 'soumis', label: 'Soumis', icon: <FileText size={12} /> },
-                                        { key: 'controle', label: 'Contrôle conducteur', icon: <ClipboardList size={12} /> },
-                                        { key: 'transmis', label: 'Liste transmise', icon: <Building size={12} /> },
-                                        { key: 'bureau', label: 'Bureau des conducteurs', icon: <Building size={12} /> },
-                                        { key: 'pasteur', label: 'Pasteur', icon: <Cross size={12} /> },
-                                        { key: 'admis', label: 'Admis', icon: <CheckCircle size={12} /> },
-                                        { key: 'celebre', label: 'Célébré', icon: <Sparkles size={12} /> },
-                                    ];
-                                    const isACorriger = sacrementEtape === 'a_corriger';
-                                    const motif = sacrementNoteConducteur || acte.details?.suivi_sacrement?.observation || 'Aucun motif précisé';
-                                    const correctionUrl = sacrementCorrectionUrl;
-                                    const sacreStepIndex = getDossierStepIndex(acte);
-                                    const stageLabel = getDossierStageLabel(acte);
-
-                                    const isSacreRefused = ['refuse', 'annule'].includes(sacrementEtape);
-
-                                    return (
-                                        <article
-                                            key={acte.id}
-                                            className="demande"
-                                            style={{ border: isACorriger ? '2px solid #f59e0b' : (isSacrementDossier && isSacreRefused ? '2px solid #ef4444' : '1px solid #e5e7eb') }}
-                                        >
-                                            <div className="d-top">
-                                                <div
-                                                    className={`d-icon ${typeTone(acte.type_acte)}`}
-                                                >
-                                                    {acte.membre
-                                                        ?.profile_photo_url ? (
-                                                        <img
-                                                            src={
-                                                                acte.membre
-                                                                    .profile_photo_url
-                                                            }
-                                                            alt={
-                                                                acte.membre
-                                                                    ?.prenom +
-                                                                " " +
-                                                                acte.membre?.nom
-                                                            }
-                                                            style={{
-                                                                width: "100%",
-                                                                height: "100%",
-                                                                objectFit:
-                                                                    "cover",
-                                                                borderRadius:
-                                                                    "50%",
-                                                            }}
-                                                        />
-                                                    ) : (
-                                                        typeIcon(acte.type_acte)
-                                                    )}
-                                                </div>
-                                                <div className="d-content">
-                                                    <div className="d-name">
-                                                        {prettyType(
-                                                            acte.type_acte,
-                                                        )}{" "}
-                                                        — {acte.membre?.prenom}{" "}
-                                                        {acte.membre?.nom}
-                                                    </div>
-                                                    <div className="d-meta">
-                                                        <span>
-                                                            DATE{" "}
-                                                            {formatDate(
-                                                                acte.date_souhaitee,
-                                                            )}
-                                                        </span>
-                                                        <span>
-                                                            RÉF:{" "}
-                                                            {acte.reference ||
-                                                                `ACTE-${acte.id}`}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                                {isSacrementDossier ? (
-                                                    // Badge spécifique pour les dossiers sacrements
-                                                    <span
-                                                        className={`badge ${isACorriger ? 'b-cond' : (sacrementEtape === 'refuse' || sacrementEtape === 'annule' ? 'b-refuse' : (['admis', 'partiel', 'celebre', 'reporte', 'archive'].includes(sacrementEtape) ? 'b-valid' : 'b-cond'))}`}
-                                                        style={isACorriger ? { background: '#fffbeb', color: '#b45309', borderColor: '#fde68a' } : (sacrementEtape === 'refuse' || sacrementEtape === 'annule' ? { background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' } : {})}
-                                                    >
-                                                        <span className="bdot" style={isACorriger ? { background: '#f59e0b' } : (sacrementEtape === 'refuse' || sacrementEtape === 'annule' ? { background: '#dc2626' } : {})} />
-                                                        {isACorriger ? 'À corriger' : sacrementEtape === 'annule' ? 'Annulée' : sacrementEtape === 'refuse' ? 'Refusée' : ['admis', 'partiel', 'celebre', 'reporte', 'archive'].includes(sacrementEtape) ? 'Admis' : sacreSteps.find(s => s.key === sacrementEtape)?.label || sacrementEtape}
-                                                    </span>
-                                                ) : (
-                                                    <span
-                                                        className={`badge ${statusBadgeClass(statut)}`}
-                                                    >
-                                                        <span className="bdot" />
-                                                        {statusLabel(statut)}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="st-track">
-                                                {isSacrementDossier ? (
-                                                    // Stepper spécifique pour les dossiers sacrements - utilise les helpers centralisés
-                                                    <div style={{ background: isACorriger ? '#fffbeb' : '#fafafa', borderRadius: '8px', padding: '12px' }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: isACorriger ? '12px' : '0' }}>
-                                                            <span className="font-semibold text-sm" style={{ color: isACorriger ? '#b45309' : '#1f2937' }}>
-                                                                {isACorriger ? (
-                                                                    <>
-                                                                    <AlertTriangle size={14} className="inline" /> Dossier renvoyé pour correction
-                                                                    </>
-                                                                ) : (
-                                                                    stageLabel
-                                                                )}
-                                                            </span>
-                                                            {isACorriger && (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
-                                                                    <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                                                    Motif du conducteur
-                                                                </span>
-                                                            )}
-                                                        </div>
-
-                                                        {/* Visual stepper pour sacrements - étapes fixes pour l'affichage visuel */}
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', paddingBottom: 8 }}>
-                                                            {sacreSteps.map((step, idx) => {
-                                                                // Nouveau: étape actuelle (sacreStepIndex) = done (vert), étape suivante (sacreStepIndex + 1) = loading
-                                                                const isStepDone = idx <= sacreStepIndex && !isACorriger;
-                                                                const isStepActive = idx === sacreStepIndex + 1 && !isACorriger;
-
-                                                                return (
-                                                                    <React.Fragment key={step.key}>
-                                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 80 }}>
-                                                                            <div className={`flex items-center justify-center w-8 h-8 rounded-full border-2 text-sm font-bold transition-colors ${
-                                                                                isStepDone ? 'bg-[#4A7C5E] border-[#4A7C5E] text-white' :
-                                                                                isStepActive ? 'border-amber-500 text-amber-500 bg-amber-50' :
-                                                                                'border-gray-300 text-gray-300 bg-white'
-                                                                            }`}>
-                                                                                {isStepDone ? (
-                                                                                    <Check size={12} />
-                                                                                ) : isStepActive ? (
-                                                                                    // Animation de pulsation pour l'étape suivante en attente
-                                                                                    <Loader2 size={14} className="animate-spin text-amber-500" />
-                                                                                ) : (
-                                                                                    step.icon
-                                                                                )}
-                                                                            </div>
-                                                                            <span className={`mt-1 text-[10px] font-medium text-center ${isStepActive ? 'text-amber-600' : isStepDone ? 'text-[#4A7C5E]' : 'text-gray-400'}`}>
-                                                                                {step.label}
-                                                                            </span>
-                                                                        </div>
-                                                                        {idx < sacreSteps.length - 1 && (
-                                                                            <div className={`flex-1 h-1 mx-1 transition-colors ${
-                                                                                isStepDone ? 'bg-[#4A7C5E]' :
-                                                                                'bg-gray-200'
-                                                                            }`} />
-                                                                        )}
-                                                                    </React.Fragment>
-                                                                );
-                                                            })}
-                                                        </div>
-
-                                                        {/* Motif de retour du conducteur pour a_corriger */}
-                                                        {isACorriger && (
-                                                            <div style={{
-                                                                background: '#fef2f2',
-                                                                border: '1px solid #fecaca',
-                                                                borderRadius: 8,
-                                                                padding: '12px',
-                                                                marginTop: 12,
-                                                                fontSize: 13,
-                                                                color: '#991b1b',
-                                                                display: 'flex',
-                                                                flexDirection: 'column',
-                                                                gap: 8
-                                                            }}>
-                                                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                                                                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{ flexShrink: 0, marginTop: 1 }}>
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                                    </svg>
-                                                                    <div style={{ flex: 1 }}>
-                                                                        <span style={{ fontWeight: 700, color: '#dc2626' }}>Motif du refus (conducteur) :</span>
-                                                                        <p style={{ marginTop: 4, whiteSpace: 'pre-wrap', color: '#991b1b' }}>{motif}</p>
-                                                                    </div>
-                                                                </div>
-                                                                {correctionUrl && (
-                                                                    <a href={correctionUrl} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors shadow-sm" style={{ alignSelf: 'flex-start' }}>
-                                                                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                                        </svg>
-                                                                        Corriger mon dossier
-                                                                    </a>
-                                                                )}
-                                                            </div>
-                                                        )}
-
-                                                        {/* Badge Annulé pour les dossiers annulés */}
-                                                        {sacrementEtape === 'annule' && (
-                                                            <div style={{
-                                                                background: '#fef2f2',
-                                                                border: '1px solid #fecaca',
-                                                                borderRadius: 8,
-                                                                padding: '12px',
-                                                                marginTop: 12,
-                                                                fontSize: 13,
-                                                                color: '#991b1b',
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                gap: 8
-                                                            }}>
-                                                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{ flexShrink: 0 }}>
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                                </svg>
-                                                                <span style={{ fontWeight: 700, color: '#dc2626' }}>Ce dossier a été annulé.</span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    // Stepper standard pour les actes réguliers
-                                                    <>
-                                                        <StatusStep
-                                                            label="Soumise"
-                                                            done={true}
-                                                            active={false}
-                                                            refused={isAnnulee && annulationEtape === "soumise"}
-                                                            date={datesSoumise}
-                                                        />
-                                                        <StatusStep
-                                                            label="Validation du conducteur"
-                                                            done={
-                                                                statut ===
-                                                                    "TRANSMISE_AU_BUREAU_CONDUCTEUR" ||
-                                                                statut ===
-                                                                    "TRANSMISE_AU_PASTEUR" ||
-                                                                statut ===
-                                                                    "REFUSEE_PAR_CONDUCTEUR" ||
-                                                                VALID.includes(statut)
-                                                            }
-                                                            active={
-                                                                statut ===
-                                                                "EN_ATTENTE_CONDUCTEUR"
-                                                            }
-                                                            refused={
-                                                                statut ===
-                                                                "REFUSEE_PAR_CONDUCTEUR" ||
-                                                                (isAnnulee && annulationEtape === "conducteur")
-                                                            }
-                                                            date={
-                                                                refusConducteur
-                                                                    ? formatDateTime(
-                                                                          refusConducteur.created_at,
-                                                                      )
-                                                                    : isAnnulee && annulationEtape === "conducteur"
-                                                                    ? formatDateTime(histMap["ANNULEE"]?.created_at)
-                                                                    : etapeConducteur?.date
-                                                            }
-                                                        />
-                                                        <StatusStep
-                                                            label="Bureau des Conducteurs"
-                                                            done={
-                                                                statut ===
-                                                                    "TRANSMISE_AU_PASTEUR" ||
-                                                                statut ===
-                                                                    "REFUSEE_PAR_BUREAU_CONDUCTEUR" ||
-                                                                VALID.includes(statut)
-                                                            }
-                                                            active={
-                                                                statut ===
-                                                                "TRANSMISE_AU_BUREAU_CONDUCTEUR"
-                                                            }
-                                                            refused={
-                                                                statut ===
-                                                                "REFUSEE_PAR_BUREAU_CONDUCTEUR" ||
-                                                                (isAnnulee && annulationEtape === "bureau")
-                                                            }
-                                                            date={
-                                                                refusBureauConducteur
-                                                                    ? formatDateTime(
-                                                                          refusBureauConducteur.created_at,
-                                                                      )
-                                                                    : isAnnulee && annulationEtape === "bureau"
-                                                                    ? formatDateTime(histMap["ANNULEE"]?.created_at)
-                                                                    : etapeBureauConducteur?.date
-                                                            }
-                                                        />
-                                                        <StatusStep
-                                                            label="Validation du pasteur"
-                                                            done={
-                                                                VALID.includes(
-                                                                    statut,
-                                                                ) ||
-                                                                statut ===
-                                                                    "REFUSEE_PAR_PASTEUR" ||
-                                                                DONE.includes(statut)
-                                                            }
-                                                            active={
-                                                                statut ===
-                                                                "TRANSMISE_AU_PASTEUR"
-                                                            }
-                                                            refused={
-                                                                statut ===
-                                                                "REFUSEE_PAR_PASTEUR" ||
-                                                                (isAnnulee && annulationEtape === "pasteur")
-                                                            }
-                                                            date={
-                                                                refusPasteur
-                                                                    ? formatDateTime(
-                                                                          refusPasteur.created_at,
-                                                                      )
-                                                                    : isAnnulee && annulationEtape === "pasteur"
-                                                                    ? formatDateTime(histMap["ANNULEE"]?.created_at)
-                                                                    : etapePasteur?.date
-                                                            }
-                                                        />
-                                                        {isMarriage && (
-                                                            <StatusStep
-                                                                label="Célébration"
-                                                                done={celebrationDone}
-                                                                active={
-                                                                    celebrationActive
-                                                                }
-                                                                refused={
-                                                                    celebrationRefused
-                                                                }
-                                                                date={celebrationDate}
-                                                            />
-                                                        )}
-                                                    </>
-                                                )}
-                                            </div>
-                                            {/* Affichage motif de refus sur la carte pour actes réguliers */}
-                                            {!isSacrementDossier && (statut.startsWith("REFUSEE") || ceremonyStatut.includes("REFUSEE")) && (
-                                                <div style={{
-                                                    background: "#fef2f2",
-                                                    border: "1px solid #fecaca",
-                                                    borderRadius: 8,
-                                                    padding: "8px 12px",
-                                                    marginBottom: 8,
-                                                    fontSize: 12,
-                                                    color: "#991b1b",
-                                                    display: "flex",
-                                                    alignItems: "flex-start",
-                                                    gap: 8
-                                                }}>
-                                                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{flexShrink:0,marginTop:1}}>
-                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                                    </svg>
-                                                    <div style={{flex:1}}>
-                                                        <span style={{fontWeight:700,color:"#dc2626"}}>Refusé</span>
-                                                        <span style={{color:"#991b1b"}}>
-                                                            {(() => {
-                                                                const refusalInfo = getRefusalInfo(acte);
-                                                                if (!refusalInfo.isRefused) return "";
-                                                                return `Par ${refusalInfo.refusePar || "inconnu"} : ${refusalInfo.motif || "—"}`;
-                                                            })()}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            )}
-                                            <div className="d-actions">
-                                                <button
-                                                    type="button"
-                                                    className="btn-see"
-                                                    onClick={() =>
-                                                        setSelectedActe(acte)
-                                                    }
-                                                >
-                                                    Voir le détail
-                                                </button>
-                                                {isDeces &&
-                                                    !DONE.includes(statut) && (
-                                                        <button
-                                                            type="button"
-                                                            className={`btn-pdf ${!canEditProgramme ? "btn-disabled" : ""}`}
-                                                            disabled={!canEditProgramme}
-                                                            title={
-                                                                programmeClos
-                                                                    ? `Programme clôturé par ${acte.details?.programme_clos_par_nom || "le conducteur"}`
-                                                                    : "Renseigner / modifier le programme d'obsèques"
-                                                            }
-                                                            onClick={() =>
-                                                                canEditProgramme &&
-                                                                openProgrammeModal(acte)
-                                                            }
-                                                        >
-                                                            {programmeClos
-                                                                ? "Programme clôturé"
-                                                                : "Programme d'obsèques"}
-                                                        </button>
-                                                    )}
-                                                {String(acte.type_acte) ===
-                                                    "mariage" &&
-                                                    !DONE.includes(statut) && (
-                                                        <button
-                                                            type="button"
-                                                            className={`btn-pdf ${!canChooseDate ? "btn-disabled" : ""}`}
-                                                            disabled={
-                                                                !canChooseDate
-                                                            }
-                                                            title={
-                                                                !canChooseDate
-                                                                    ? (ceremonyStatut
-                                                                        ? `Date bloquée : ${ceremonyDecisionLabel(ceremonyStatut)}`
-                                                                        : "Disponible après validation pastorale (VALIDEE)")
-                                                                    : "Choisir une date"
-                                                            }
-                                                            onClick={() =>
-                                                                canChooseDate &&
-                                                                openCeremonyModal(
-                                                                    acte,
-                                                                )
-                                                            }
-                                                        >
-                                                            Choisir une date
-                                                        </button>
-                                                    )}
-                                                {isFicheType(acte.type_acte) ? (
-                                                    <button
-                                                        type="button"
-                                                        className={`btn-pdf ${!canSeeFiche ? "btn-disabled" : ""}`}
-                                                        disabled={!canSeeFiche}
-                                                        title={
-                                                            canSeeFiche
-                                                                ? "Voir la fiche"
-                                                                : downloadBlockedReason || "La fiche sera disponible après validation finale du pasteur."
-                                                        }
-                                                        onClick={() =>
-                                                            canSeeFiche &&
-                                                            setPreviewActe(acte)
-                                                        }
-                                                    >
-                                                        <Download size={13} />{" "}
-                                                        Voir la fiche
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        className={`btn-pdf ${!canSeeCertificate ? "btn-disabled" : ""}`}
-                                                        disabled={
-                                                            !canSeeCertificate
-                                                        }
-                                                        title={
-                                                            canSeeCertificate
-                                                                ? "Voir le certificat"
-                                                                : downloadBlockedReason || "Le certificat sera disponible après validation de la date de célébration."
-                                                        }
-                                                        onClick={() =>
-                                                            canSeeCertificate &&
-                                                            setPreviewActe(acte)
-                                                        }
-                                                    >
-                                                        <Download size={13} />{" "}
-                                                        Voir le certificat
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </article>
-                                    );
-                                })}
-                                {totalPages > 1 && (
-                                    <div className="pager">
-                                        <button
-                                            type="button"
-                                            className="pager-btn"
-                                            onClick={() => goTo(page - 1)}
-                                            disabled={page === 1}
-                                        >
-                                            Précédent
-                                        </button>
-                                        <span className="pager-info">
-                                            Page {page} / {totalPages}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            className="pager-btn"
-                                            onClick={() => goTo(page + 1)}
-                                            disabled={page === totalPages}
-                                        >
-                                            Suivant
-                                        </button>
-                                    </div>
-                                )}
-
-                                {/* ── DEMANDES DE PRIÈRE ── */}
-                                {annFiltered.length > 0 && (
-                                    <div style={{ marginTop: 24, borderTop: '2px solid #ede9fe', paddingTop: 16 }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, paddingLeft: 4 }}>
-                                            <div>
-                                                <div className="ph-title" style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Users size={14} className="text-violet-600" /> Mes demandes de prière</div>
-                                                <div className="ph-sub">Suivi en temps réel de chaque étape</div>
-                                            </div>
-                                            <span style={{ fontSize: 12, fontWeight: 700, background: '#ede9fe', color: '#7c3aed', borderRadius: 99, padding: '2px 10px' }}>
-                                                {annFiltered.length}
-                                            </span>
-                                        </div>
-
-                                        {pagedAnn.map((ann) => {
-                                            const t = ANNONCE_TYPES.find(
-                                                (x) => x.value === ann.type_annonce || x.value === ann.type_acte,
-                                            );
-                                            const isValid  = VALID.includes(ann.statut);
-                                            const isRefuse = String(ann.statut).startsWith("REFUSEE");
-                                            const msg = ann.details?.contenu || ann.message || "";
-                                            const member = ann.membre ? `${ann.membre.prenom} ${ann.membre.nom}` : null;
-                                            return (
-                                                <div
-                                                    key={ann.id}
-                                                    className={`ann-item-rf ${isRefuse ? "ann-item-refuse" : isValid ? "ann-item-valid" : ""}`}
-                                                    onClick={() => setSelectedAnnonce(ann)}
-                                                >
-                                                    <div className={`ann-item-icon atype-${t?.color}`}>
-                                                        {t?.icon || <Users size={16} />}
-                                                    </div>
-                                                    <div className="ann-item-body">
-                                                        <div className="ann-item-header">
-                                                            <span className="ann-item-name">{t?.label || ann.type_annonce}</span>
-                                                            {member && <span className="ann-item-who">— {member}</span>}
-                                                        </div>
-                                                        <div className="ann-item-msg">
-                                                            {msg.slice(0, 100)}{msg.length > 100 ? "…" : ""}
-                                                        </div>
-                                                        <div className="ann-item-meta">
-                                                            {ann.created_at && (
-                                                                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Calendar size={12} /> {formatDate(ann.created_at)}</span>
-                                                            )}
-                                                        </div>
-                                                        <AnnonceDotTrack statut={ann.statut} ann={ann} />
-                                                    </div>
-                                                    <div className="ann-item-right">
-                                                        {/* Badge statut */}
-                                                        {isRefuse && <span className="ann-badge ann-badge-terra">REFUSÉE</span>}
-                                                        {isValid && <span className="ann-badge ann-badge-sage">PUBLIÉE</span>}
-                                                        {!isValid && !isRefuse && ann.statut === "TRANSMISE_AU_BUREAU_CONDUCTEUR" && (
-                                                            <span className="ann-badge" style={{ background: "#ede9fe", color: "#7c3aed" }}>CHEZ LE BUREAU</span>
-                                                        )}
-                                                        {!isValid && !isRefuse && ann.statut === "TRANSMISE_AU_PASTEUR" && (
-                                                            <span className="ann-badge" style={{ background: "#dbeafe", color: "#1d4ed8" }}>CHEZ LE PASTEUR</span>
-                                                        )}
-                                                        {!isValid && !isRefuse && !["TRANSMISE_AU_BUREAU_CONDUCTEUR", "TRANSMISE_AU_PASTEUR"].includes(ann.statut) && (
-                                                            <span className="ann-badge ann-badge-orange">EN COURS</span>
-                                                        )}
-                                                        {/* Bouton fiche dès la validation conducteur */}
-                                                        {CAN_DOWNLOAD_ANNONCE.includes(ann.statut) && (
-                                                            <button
-                                                                type="button"
-                                                                className="btn-pdf btn-pdf-sm"
-                                                                style={{ marginTop: 4 }}
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    window.open(withBasePath("", `/responsable-famille/annonces/${ann.id}/fiche`), "_blank");
-                                                                }}
-                                                            >
-                                                                📄 Voir la fiche
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-
-                                        {annTotalPages > 1 && (
-                                            <div className="pager">
-                                                <button type="button" className="pager-btn" onClick={() => setAnnPage(p => Math.max(1, p - 1))} disabled={annPage === 1}>Précédent</button>
-                                                <span className="pager-info">Page {annPage} / {annTotalPages}</span>
-                                                <button type="button" className="pager-btn" onClick={() => setAnnPage(p => Math.min(annTotalPages, p + 1))} disabled={annPage === annTotalPages}>Suivant</button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-
+                                {/* Flux unifié : filtres serveur + cartes + pagination Laravel */}
+                                <UnifiedActesList
+                                    paginator={unifiedActes}
+                                    actes={localActes}
+                                    filters={filters}
+                                    familyMembers={familyMembers}
+                                    chargement={false}
+                                    onFilter={applyServerFilter}
+                                    onPage={goToActePage}
+                                    onDetails={setSelectedActe}
+                                    onPreview={setPreviewActe}
+                                    onCeremony={openCeremonyModal}
+                                    onProgramme={openProgrammeModal}
+                                />
                             </section>
 
                             {/* MEMBRES */}
@@ -2214,9 +934,10 @@ export default function Index({
                                     </div>
                                 )}
                                 {pagedMembers.map((member) => {
-                                    const count = localActes.filter(
-                                        (a) => a.membre_id === member.id,
-                                    ).length;
+                                    // Comptage fourni par le serveur (toute la famille,
+                                    // pas seulement la page paginée courante)
+                                    const count =
+                                        actesParMembre[member.id] ?? 0;
                                     const memberPhotoUrl =
                                         resolveMemberPhotoUrl(member);
                                     return (
@@ -2439,17 +1160,67 @@ export default function Index({
                             </button>
                         </div>
 
+                        {/* Barre de filtres exclusivement dédiée à « Mes annonces »
+                            (client-side : recherche texte + statut, indépendante du
+                            flux serveur « Mes actes ») */}
+                        {localFlashAnnonces.length > 0 && (
+                            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                                <input
+                                    type="text"
+                                    value={annSearch}
+                                    onChange={(e) => { setAnnSearch(e.target.value); setFlashPage(1); }}
+                                    placeholder="Rechercher une annonce (titre, contenu, référence)…"
+                                    maxLength={100}
+                                    aria-label="Rechercher dans mes annonces"
+                                    style={{ flex: "1 1 240px", padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 13, color: "#111827", background: "#fff", outline: "none" }}
+                                />
+                                <select
+                                    value={annStatut}
+                                    onChange={(e) => { setAnnStatut(e.target.value); setFlashPage(1); }}
+                                    aria-label="Filtrer mes annonces par statut"
+                                    style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", background: "#fff", cursor: "pointer" }}
+                                >
+                                    <option value="">Tous les statuts</option>
+                                    <option value="attente">En attente</option>
+                                    <option value="publiee">Publiée</option>
+                                    <option value="refusee">Refusée</option>
+                                    <option value="archivee">Archivée</option>
+                                </select>
+                                {(annSearch || annStatut) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setAnnSearch(""); setAnnStatut(""); setFlashPage(1); }}
+                                        style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", fontSize: 12, fontWeight: 600, color: "#6b7280", cursor: "pointer" }}
+                                    >Réinitialiser</button>
+                                )}
+                                {annFiltrees.length !== localFlashAnnonces.length && (
+                                    <span style={{ fontSize: 12, color: "#9ca3af" }}>
+                                        {annFiltrees.length} / {localFlashAnnonces.length} annonce(s)
+                                    </span>
+                                )}
+                            </div>
+                        )}
+
                         {/* Liste */}
-                        {localFlashAnnonces.length === 0 ? (
+                        {annFiltrees.length === 0 ? (
                             <div style={{ textAlign: "center", padding: "48px 24px", background: "#fff", borderRadius: 12, border: "1px solid #e5e7eb", boxShadow: "0 1px 4px rgba(15,23,42,0.06)" }}>
                                 <div style={{ fontSize: 36, marginBottom: 12 }}><Megaphone size={36} className="text-blue-600" /></div>
-                                <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce soumise</div>
-                                <div style={{ fontSize: 13, color: "#6b7280" }}>Cliquez sur "+ Nouvelle annonce" pour soumettre une annonce au flash info.</div>
+                                {localFlashAnnonces.length === 0 ? (
+                                    <>
+                                        <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce soumise</div>
+                                        <div style={{ fontSize: 13, color: "#6b7280" }}>Cliquez sur "+ Nouvelle annonce" pour soumettre une annonce au flash info.</div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce ne correspond aux filtres</div>
+                                        <div style={{ fontSize: 13, color: "#6b7280" }}>Modifiez la recherche ou le statut, ou cliquez sur « Réinitialiser ».</div>
+                                    </>
+                                )}
                             </div>
                         ) : (() => {
                             const FLASH_PER_PAGE = 5;
-                            const flashTotalPages = Math.ceil(localFlashAnnonces.length / FLASH_PER_PAGE);
-                            const pagedFlash = localFlashAnnonces.slice((flashPage - 1) * FLASH_PER_PAGE, flashPage * FLASH_PER_PAGE);
+                            const flashTotalPages = Math.ceil(annFiltrees.length / FLASH_PER_PAGE);
+                            const pagedFlash = annFiltrees.slice((flashPage - 1) * FLASH_PER_PAGE, flashPage * FLASH_PER_PAGE);
                             return (
                             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                                 {pagedFlash.map((ann) => {
@@ -2464,19 +1235,16 @@ export default function Index({
                                         return isNaN(d.getTime()) ? null : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
                                     };
 
-                                    const statutConfig = {
-                                        SOUMISE:  { label: "En attente", bg: "#fef9c3", color: "#92400e", border: "#fde68a" },
-                                        PUBLIEE:  { label: "Publiée",    bg: "#dcfce7", color: "#166534", border: "#bbf7d0" },
-                                        ARCHIVEE: { label: "Archivée",   bg: "#f3f4f6", color: "#6b7280", border: "#d1d5db" },
-                                        REFUSEE_PAR_ADMIN: { label: "Refusée", bg: "#fee2e2", color: "#991b1b", border: "#fca5a5" },
-                                    };
-                                    const cfg = statutConfig[statut] || { label: statut, bg: "#f3f4f6", color: "#6b7280", border: "#d1d5db" };
+                                    // Statut réel résolu via le regroupement : plus jamais de
+                                    // valeur brute affichée telle quelle (ex. « TRANSMISE_AU_PASTEUR »)
+                                    const groupeStatut = annGroupeStatut(statut);
+                                    const cfg = ANN_GROUPES[groupeStatut];
 
                                     return (
                                         <div key={ann.id} style={{
                                             background: "#fff",
                                             borderRadius: 12,
-                                            border: `1px solid ${statut === "PUBLIEE" ? "#bbf7d0" : "#e5e7eb"}`,
+                                            border: `1px solid ${groupeStatut === "publiee" ? "#bbf7d0" : "#e5e7eb"}`,
                                             boxShadow: "0 1px 4px rgba(15,23,42,0.07)",
                                             padding: "16px 20px",
                                             display: "flex", flexDirection: "column", gap: 8,
@@ -2501,8 +1269,9 @@ export default function Index({
                                                 </p>
                                             )}
 
-                                            {/* Motif de refus pour annonces flash refusées par l'admin */}
-                                            {statut === "REFUSEE_PAR_ADMIN" && (
+                                            {/* Motif de refus pour toute annonce refusée
+                                                (conducteur, bureau, pasteur ou admin) */}
+                                            {groupeStatut === "refusee" && (
                                                 <div style={{
                                                     background: "#fef2f2",
                                                     border: "1px solid #fecaca",
@@ -2533,10 +1302,10 @@ export default function Index({
 
                                             {/* Footer méta */}
                                             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", fontSize: 12, color: "#9ca3af", borderTop: "1px solid #f3f4f6", paddingTop: 8, marginTop: 2 }}>
-                                                {fmtDate(statut === "PUBLIEE" ? ann.date_publication : ann.created_at) && (
+                                                {fmtDate(groupeStatut === "publiee" ? ann.date_publication : ann.created_at) && (
                                                     <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
                                                         <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                                                        {statut === "PUBLIEE" ? "Publiée le " : "Soumise le "}{fmtDate(statut === "PUBLIEE" ? ann.date_publication : ann.created_at)}
+                                                        {groupeStatut === "publiee" ? "Publiée le " : "Soumise le "}{fmtDate(groupeStatut === "publiee" ? ann.date_publication : ann.created_at)}
                                                     </span>
                                                 )}
                                                 {ann.date_expiration && (
@@ -2682,6 +1451,16 @@ export default function Index({
                 </div>
             )}
 
+            {/* ── MODAL DÉTAIL ACTE (flux unifié) ── */}
+            {selectedActe && (
+                <ActeDetailsModal
+                    acte={selectedActe}
+                    onClose={() => setSelectedActe(null)}
+                    onPreview={setPreviewActe}
+                />
+            )}
+
+            {/* ── APERÇU DOCUMENT (PDF) ── */}
             {previewActe && (
                 <div
                     className="modal-overlay"
@@ -2706,21 +1485,24 @@ export default function Index({
                                 type="button"
                                 className="modal-close"
                                 onClick={() => setPreviewActe(null)}
+                                aria-label="Fermer"
                             >
                                 ×
                             </button>
                         </div>
-                        <div className="modal-body">
-                            <div className="pdf-frame-wrap">
-                                <iframe
-                                    title="Aperçu certificat"
-                                    className="pdf-frame"
-                                    src={withBasePath(
-                                        "",
-                                        `/responsable-famille/liturgie/${previewActe.id}/certificat?preview=1`,
-                                    )}
-                                />
-                            </div>
+                        <div className="modal-body" style={{ padding: 0 }}>
+                            <iframe
+                                title="Aperçu du document"
+                                src={withBasePath(
+                                    "",
+                                    `/responsable-famille/liturgie/${previewActe.id}/certificat?preview=1`,
+                                )}
+                                style={{
+                                    width: "100%",
+                                    height: "70vh",
+                                    border: "none",
+                                }}
+                            />
                         </div>
                         <div className="modal-foot">
                             <button
@@ -2743,13 +1525,14 @@ export default function Index({
                                     )
                                 }
                             >
-                                Télécharger
+                                <Download size={14} /> Télécharger
                             </button>
                         </div>
                     </div>
                 </div>
             )}
 
+            {/* ── MODAL CHOIX DATE MARIAGE ── */}
             {ceremonyActe && (
                 <div className="modal-overlay" onClick={closeCeremonyModal}>
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -2930,8 +1713,8 @@ export default function Index({
                                 String(
                                     programmeActe.details?.programme_statut ||
                                         "OUVERT",
-                                ).toUpperCase() === "CLOS"
-                            ) && (
+                                    ).toUpperCase() === "CLOS"
+                                ) && (
                                 <button
                                     type="button"
                                     className="btn-msubmit"
@@ -2942,229 +1725,6 @@ export default function Index({
                                         ? "Enregistrement..."
                                         : "Enregistrer le programme"}
                                 </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* ── MODAL DÉTAIL ACTE ── */}
-            {selectedActe && (
-                <div
-                    className="modal-overlay"
-                    onClick={() => setSelectedActe(null)}
-                >
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-head">
-                            <div>
-                                <div className="modal-title">
-                                    Détail de la demande
-                                </div>
-                                <div className="modal-sub">
-                                    {prettyType(selectedActe.type_acte)}
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                className="modal-close"
-                                onClick={() => setSelectedActe(null)}
-                            >
-                                ×
-                            </button>
-                        </div>
-                        {/* Motif de refus dans la modale détail */}
-                        {(() => {
-                            const refusalInfo = getRefusalInfo(selectedActe);
-                            if (!refusalInfo.isRefused) return null;
-                            return (
-                                <div style={{
-                                    background: "#fef2f2",
-                                    border: "1px solid #fecaca",
-                                    borderRadius: 8,
-                                    padding: "12px 16px",
-                                    marginBottom: 12,
-                                    fontSize: 13,
-                                    color: "#991b1b",
-                                    display: "flex",
-                                    alignItems: "flex-start",
-                                    gap: 10
-                                }}>
-                                    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#dc2626" strokeWidth="2" style={{flexShrink:0,marginTop:1}}>
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                    </svg>
-                                    <div style={{flex:1}}>
-                                        <span style={{fontWeight:700,color:"#dc2626"}}>Acte refusé</span>
-                                        <div style={{marginTop:4,color:"#991b1b"}}>
-                                            {`Par ${refusalInfo.refusePar || "inconnu"} : ${refusalInfo.motif || "—"}`}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })()}
-                        <div className="modal-body">
-                            <div className="detail-tabs">
-                                <button
-                                    type="button"
-                                    className={`detail-tab ${detailTab === "infos" ? "active" : ""}`}
-                                    onClick={() => setDetailTab("infos")}
-                                >
-                                    Informations
-                                </button>
-                                {isMarriage && (
-                                    <button
-                                        type="button"
-                                        className={`detail-tab ${detailTab === "celebration" ? "active" : ""}`}
-                                        onClick={() =>
-                                            setDetailTab("celebration")
-                                        }
-                                    >
-                                        Célébration
-                                    </button>
-                                )}
-                            </div>
-                            {detailTab === "infos" && (
-                                <>
-                                    <div className="rf-info-grid">
-                                        <InfoRow
-                                            label="Référence"
-                                            value={
-                                                selectedActe.reference ||
-                                                `ACTE-${selectedActe.id}`
-                                            }
-                                            icon={<FileText size={14} />}
-                                        />
-                                        <InfoRow
-                                            label="Statut"
-                                            value={statusLabel(
-                                                selectedActe.statut,
-                                            )}
-                                            icon={<Info size={14} />}
-                                        />
-                                        <InfoRow
-                                            label="Date souhaitée"
-                                            value={formatDate(
-                                                selectedActe.date_souhaitee,
-                                            )}
-                                            icon={<Calendar size={14} />}
-                                        />
-                                        <InfoRow
-                                            label="Membre concerné"
-                                            value={
-                                                `${selectedActe.membre?.prenom || ""} ${selectedActe.membre?.nom || ""}`.trim() ||
-                                                "—"
-                                            }
-                                            icon={<User size={14} />}
-                                        />
-                                        <InfoRow
-                                            label="Demandé par"
-                                            value={getRequesterName(
-                                                selectedActe,
-                                            )}
-                                            icon={<Users size={14} />}
-                                        />
-                                        <InfoRow
-                                            label="Créée le"
-                                            value={formatDate(
-                                                selectedActe.created_at,
-                                            )}
-                                            icon={<Calendar size={14} />}
-                                        />
-                                    </div>
-                                    {String(selectedActe.type_acte || "")
-                                        .toLowerCase() === "deces" &&
-                                        Array.isArray(
-                                            selectedActe.details
-                                                ?.programme_evenements,
-                                        ) &&
-                                        selectedActe.details.programme_evenements
-                                            .length > 0 && (
-                                            <>
-                                                <div className="rf-details-title">
-                                                    Programme d'obsèques —{" "}
-                                                    {programmeStatutLabel(
-                                                        selectedActe.details
-                                                            ?.programme_statut,
-                                                    )}
-                                                    {selectedActe.details
-                                                        ?.programme_clos_par_nom
-                                                        ? ` (par ${selectedActe.details.programme_clos_par_nom})`
-                                                        : ""}
-                                                </div>
-                                                {selectedActe.details.programme_evenements.map(
-                                                    (ev, i) => (
-                                                        <InfoRow
-                                                            key={i}
-                                                            label={`Étape ${i + 1}`}
-                                                            value={formatProgrammeRow(
-                                                                ev,
-                                                            )}
-                                                        />
-                                                    ),
-                                                )}
-                                            </>
-                                        )}
-                                    <div className="rf-details-title">
-                                        Informations renseignées
-                                    </div>
-                                    {detailRows.length === 0 && (
-                                        <div className="rf-empty-details">
-                                            Aucun détail enregistré.
-                                        </div>
-                                    )}
-                                    {detailRows.map((r) => (
-                                        <InfoRow
-                                            key={r.key}
-                                            label={r.label}
-                                            value={r.value}
-                                            icon={getDetailIcon(r.key)}
-                                        />
-                                    ))}
-                                </>
-                            )}
-                            {isMarriage && detailTab === "celebration" && (
-                                <div className="celebration-tab">
-                                    <div className="celebration-summary">
-                                        <div>
-                                            <strong>Date proposée</strong>
-                                            <div className="celebration-value">
-                                                {formatDate(
-                                                    selectedActe.date_souhaitee,
-                                                )}
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <strong>Créneau</strong>
-                                            <div className="celebration-value">
-                                                {selectedActe.details
-                                                    ?.ceremonie_creneau || "—"}
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <strong>Statut</strong>
-                                            <div className="celebration-value">
-                                                {ceremonyDecisionLabel(
-                                                    selectedActe.details
-                                                        ?.ceremonie_statut,
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="rf-details-title">
-                                        Détails de la cérémonie
-                                    </div>
-                                    {celebrationRows.length === 0 && (
-                                        <div className="rf-empty-details">
-                                            Aucune information de célébration.
-                                        </div>
-                                    )}
-                                    {celebrationRows.map((r) => (
-                                        <InfoRow
-                                            key={r.key}
-                                            label={r.label}
-                                            value={r.value}
-                                        />
-                                    ))}
-                                </div>
                             )}
                         </div>
                     </div>
@@ -3409,71 +1969,6 @@ export default function Index({
     );
 }
 
-const DETAIL_LABELS = {
-    declarant_nom: "Nom du déclarant",
-    declarant_prenom: "Prénom du déclarant",
-    declarant_tel: "Téléphone du déclarant",
-    declarant_lien: "Lien du déclarant",
-    demandeur_nom: "Nom du demandeur",
-    demandeur_prenom: "Prénom du demandeur",
-    demandeur_tel: "Téléphone du demandeur",
-    demandeur_lien: "Lien du demandeur",
-    telephone: "Téléphone",
-    telephone2: "Téléphone secondaire",
-    email: "Email",
-    parents: "Parents",
-    parrain: "Parrain",
-    marraine: "Marraine",
-    bapteme_date: "Date de baptême",
-    bapteme_lieu: "Lieu de baptême",
-    personne: "Personne concernée",
-    date: "Date de l'acte",
-    lieu: "Lieu",
-    lieu_ceremonie: "Lieu de la cérémonie",
-    temoin_homme: "Témoin homme",
-    temoin_femme: "Témoin femme",
-    temoins: "Témoins",
-    ceremonie_statut: "Validation de la cérémonie",
-    ceremonie_soumise_at: "Date de soumission de la cérémonie",
-    ceremonie_transmise_pasteur_at: "Transmission au pasteur",
-    ceremonie_validee_pasteur_at: "Validation du pasteur",
-    ceremonie_commentaire_conducteur: "Commentaire du conducteur",
-    ceremonie_commentaire_pasteur: "Commentaire du pasteur",
-    celebrant: "Célébrant",
-    conjoint_1: "Conjoint 1",
-    conjoint_2: "Conjoint 2",
-    type_mariage: "Type de mariage",
-    nom_defunt: "Nom du défunt",
-    date_deces: "Date du décès",
-    lien_familial: "Lien familial",
-    programme_obseques: "Programme d'obsèques fourni",
-    programme_statut: "Statut du programme d'obsèques",
-    programme_maj_at: "Programme mis à jour le",
-    programme_clos_at: "Programme clôturé le",
-    programme_clos_par_nom: "Programme clôturé par",
-    programme_reouvert_at: "Programme ré-ouvert le",
-    programme_commentaire_conducteur: "Commentaire du conducteur (programme)",
-    nom_enfant: "Nom de l'enfant",
-    date_naissance: "Date de naissance",
-    lieu_naissance: "Lieu de naissance",
-    confirmand: "Confirmand",
-    niveau_catechese: "Niveau de catéchèse",
-    observations: "Observations",
-};
-
-const CELEBRATION_FIELDS = [
-    "lieu_ceremonie",
-    "temoin_femme",
-    "temoin_homme",
-    "ceremonie_creneau",
-    "ceremonie_statut",
-    "ceremonie_soumise_at",
-    "ceremonie_transmise_pasteur_at",
-    "ceremonie_validee_pasteur_at",
-    "ceremonie_commentaire_conducteur",
-    "ceremonie_commentaire_pasteur",
-];
-
 /* ════════ STYLES ════════ */
 const styles = `
 *{box-sizing:border-box}
@@ -3520,12 +2015,7 @@ const styles = `
 .mtab-ann.active{color:#5B3FAF}
 .tbadge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:800}
 .tbadge-terra{background:rgba(192,96,64,.12);color:#C06040}.tbadge-violet{background:rgba(91,63,175,.1);color:#5B3FAF}.tbadge-sage{background:rgba(74,124,94,.1);color:#4A7C5E}
-.quick-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
-.quick-dropdown{min-width:300px;height:35px;background:#ECEFF4;border:2px solid #D9DEE8;border-radius:10px;padding:0 48px 0 46px;font-size:16px;font-weight:800;color:#111827;cursor:pointer;transition:all .2s;appearance:none;-webkit-appearance:none;-moz-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' viewBox='0 0 24 24' stroke='%23586A84' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' viewBox='0 0 24 24' stroke='%23374151' stroke-width='2.2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat,no-repeat;background-position:left 16px center,right 16px center;background-size:18px 18px,18px 18px}
-.quick-dropdown:hover{border-color:#8FA0BC;background-color:#F1F4F9}
-.quick-dropdown:focus{outline:none;border-color:#5B3FAF;box-shadow:0 0 0 4px rgba(91,63,175,.14)}
-.quick-search{min-width:220px;background:#fff;border:1px solid #E8E4DC;border-radius:8px;padding:9px 12px;font-size:13px;color:#1E1B16}
-.quick-search:focus{outline:none;border-color:#5B3FAF;box-shadow:0 0 0 3px rgba(91,63,175,.12)}
+/* (barre quick-tools supprimée — filtres désormais dédiés par onglet) */
 
 /* ── grids ── */
 .grid-main{display:grid;grid-template-columns:1fr 308px;gap:20px}
@@ -3783,6 +2273,6 @@ const styles = `
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 
 @media(max-width:1100px){.kpi-row{grid-template-columns:repeat(2,1fr)}.grid-main,.ann-grid-layout{grid-template-columns:1fr}.paroisse-grid{grid-template-columns:1fr 1fr}}
-@media(max-width:768px){.rf-wrap{padding:16px}.welcome{flex-direction:column;align-items:flex-start}.rf-actions{flex-wrap:wrap}.kpi-row{grid-template-columns:1fr 1fr}.tabs-tools{align-items:stretch}.main-tabs{width:100%;overflow-x:auto}.quick-tools{width:100%;justify-content:flex-start}.quick-dropdown{width:100%;min-width:0}.quick-search{width:100%;min-width:0}.ann-type-grid{grid-template-columns:1fr}.paroisse-grid{grid-template-columns:1fr}.ann-subtabs-bar{flex-direction:column;align-items:flex-start}.ann-hero{flex-direction:column;align-items:flex-start}.ann-hero-right{flex-direction:column;align-items:flex-start}}
+@media(max-width:768px){.rf-wrap{padding:16px}.welcome{flex-direction:column;align-items:flex-start}.rf-actions{flex-wrap:wrap}.kpi-row{grid-template-columns:1fr 1fr}.tabs-tools{align-items:stretch}.main-tabs{width:100%;overflow-x:auto}.ann-type-grid{grid-template-columns:1fr}.paroisse-grid{grid-template-columns:1fr}.ann-subtabs-bar{flex-direction:column;align-items:flex-start}.ann-hero{flex-direction:column;align-items:flex-start}.ann-hero-right{flex-direction:column;align-items:flex-start}}
 @media(max-width:480px){.kpi-row{grid-template-columns:1fr}}
 `;

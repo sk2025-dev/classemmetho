@@ -78,6 +78,8 @@ function DetailModal({ annonce: a, currentUser, onClose }) {
     const statut      = a.statut || "SOUMISE";
     const isPublished = statut === "PUBLIEE";
     const isArchived  = statut === "ARCHIVEE";
+    // Un refus (admin, pasteur…) ne doit JAMAIS tomber sous « En attente »
+    const isRefused   = statut.startsWith("REFUSEE");
     const nomComplet  = [currentUser.prenom, currentUser.nom].filter(Boolean).join(" ") || "—";
     const role        = roleLabel(currentUser.role);
     const heureCulte  = details.heure_culte;
@@ -106,8 +108,8 @@ function DetailModal({ annonce: a, currentUser, onClose }) {
 
                 <div className="px-6 py-5 space-y-4">
                     {/* Statut */}
-                    <span className={`inline-flex text-xs font-bold px-3 py-1.5 rounded-full border ${isPublished ? "bg-green-50 text-green-700 border-green-200" : isArchived ? "bg-gray-50 text-gray-500 border-gray-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
-                        {isPublished ? "✅ Publiée" : isArchived ? "Archivée" : "⏳ En attente de validation"}
+                    <span className={`inline-flex text-xs font-bold px-3 py-1.5 rounded-full border ${isPublished ? "bg-green-50 text-green-700 border-green-200" : isRefused ? "bg-red-50 text-red-700 border-red-200" : isArchived ? "bg-gray-50 text-gray-500 border-gray-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
+                        {isPublished ? "✅ Publiée" : isRefused ? "❌ Refusée" : isArchived ? "Archivée" : "⏳ En attente de validation"}
                     </span>
 
                     {/* Qui a soumis */}
@@ -313,6 +315,8 @@ export default function FlashAnnonce({ annonces = [] }) {
                             const statut    = a.statut || "SOUMISE";
                             const isPublished = statut === "PUBLIEE";
                             const isArchived  = statut === "ARCHIVEE";
+                            // Un refus (admin, pasteur…) ne doit JAMAIS tomber sous « En attente »
+                            const isRefused   = statut.startsWith("REFUSEE");
                             const type = typeLabel(a.details?.type_demande);
                             const dateCreation = a.created_at
                                 ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
@@ -326,10 +330,10 @@ export default function FlashAnnonce({ annonces = [] }) {
                             return (
                                 <div key={a.id}
                                     onClick={() => setSelectedDetail(a)}
-                                    className={`bg-white rounded-xl border shadow-sm p-4 flex flex-col gap-2 cursor-pointer hover:shadow-md transition-shadow ${isPublished ? "border-green-200" : isArchived ? "border-gray-200 opacity-60" : "border-yellow-200"}`}>
+                                    className={`bg-white rounded-xl border shadow-sm p-4 flex flex-col gap-2 cursor-pointer hover:shadow-md transition-shadow ${isPublished ? "border-green-200" : isRefused ? "border-red-200" : isArchived ? "border-gray-200 opacity-60" : "border-yellow-200"}`}>
                                     <div className="flex items-start justify-between gap-3 flex-wrap">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <Zap className={`w-4 h-4 flex-shrink-0 ${isPublished ? "text-green-500" : "text-yellow-500"}`} />
+                                            <Zap className={`w-4 h-4 flex-shrink-0 ${isPublished ? "text-green-500" : isRefused ? "text-red-500" : "text-yellow-500"}`} />
                                             <span className="font-semibold text-gray-900 truncate">{titre}</span>
                                             {a.details?.type_demande && (
                                                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-100 flex-shrink-0">
@@ -337,8 +341,8 @@ export default function FlashAnnonce({ annonces = [] }) {
                                                 </span>
                                             )}
                                         </div>
-                                        <span className={`flex-shrink-0 text-xs font-bold px-3 py-1 rounded-full border ${isPublished ? "bg-green-50 text-green-700 border-green-200" : isArchived ? "bg-gray-50 text-gray-500 border-gray-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
-                                            {isPublished ? "✅ Publiée" : isArchived ? "Archivée" : "⏳ En attente"}
+                                        <span className={`flex-shrink-0 text-xs font-bold px-3 py-1 rounded-full border ${isPublished ? "bg-green-50 text-green-700 border-green-200" : isRefused ? "bg-red-50 text-red-700 border-red-200" : isArchived ? "bg-gray-50 text-gray-500 border-gray-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
+                                            {isPublished ? "✅ Publiée" : isRefused ? "❌ Refusée" : isArchived ? "Archivée" : "⏳ En attente"}
                                         </span>
                                     </div>
                                     <p className="text-sm text-gray-600 line-clamp-2">{contenu}</p>

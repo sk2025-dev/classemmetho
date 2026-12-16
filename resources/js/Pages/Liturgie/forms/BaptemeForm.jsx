@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -27,13 +27,21 @@ export default function BaptemeForm({
     const defaultMemberId = familyMembers[0]?.id || "";
     const defaultClasseId = familyMembers[0]?.classe_id || "";
 
-    const [form, setForm] = useState({
-        membre_id: defaultMemberId,
-        classe_id: defaultClasseId,
-        date_souhaitee: "",
-        details: {
-            personne: "",
-            date_naissance: "",
+    // État initial : le membre par défaut est pré-rempli dès le montage
+    // (auparavant via un useEffect ; désormais en initialisation paresseuse)
+    const [form, setForm] = useState(() => {
+        const initial = familyMembers[0];
+        return {
+            membre_id: defaultMemberId,
+            classe_id: defaultClasseId,
+            date_souhaitee: "",
+            details: {
+            personne: initial
+                ? `${initial.prenom || ""} ${initial.nom || ""}`.trim()
+                : "",
+            date_naissance: initial?.date_naissance
+                ? String(initial.date_naissance).split("T")[0]
+                : "",
             deja_baptise: "",
             bapteme_eglise: "",
             bapteme_date: "",
@@ -45,8 +53,9 @@ export default function BaptemeForm({
             observations: "",
             date: "",
             lieu: "",
-        },
-        pieces_jointes: [],
+            },
+            pieces_jointes: [],
+        };
     });
 
     const currentMember = familyMembers.find(
@@ -59,6 +68,9 @@ export default function BaptemeForm({
             details: { ...prev.details, [key]: value },
         }));
 
+    // Applique les valeurs du membre sélectionné (nom complet, date de
+    // naissance, classe). Sert à la fois d'initialisation paresseuse et de
+    // gestionnaire de changement (auparavant doublé par un useEffect).
     const applyMemberDefaults = (member) => {
         if (!member) return;
         const fullName = `${member.prenom || ""} ${member.nom || ""}`.trim();
@@ -72,32 +84,10 @@ export default function BaptemeForm({
             details: {
                 ...prev.details,
                 personne: fullName || prev.details.personne,
-                date_naissance: dateNaissance || prev.details.date_naissance,
-            },
-        }));
-    };
-
-    useEffect(() => {
-        if (!form.membre_id) return;
-        const member = familyMembers.find(
-            (m) => String(m.id) === String(form.membre_id),
-        );
-        if (!member) return;
-        const fullName = `${member.prenom || ""} ${member.nom || ""}`.trim();
-        const dateNaissance = member.date_naissance
-            ? String(member.date_naissance).split("T")[0]
-            : "";
-        setForm((prev) => ({
-            ...prev,
-            membre_id: String(member.id ?? prev.membre_id),
-            classe_id: member.classe_id || prev.classe_id,
-            details: {
-                ...prev.details,
-                personne: prev.details.personne || fullName,
                 date_naissance: dateNaissance,
             },
         }));
-    }, [form.membre_id, familyMembers]);
+    };
 
     const submit = async (e) => {
         e.preventDefault();
@@ -621,16 +611,3 @@ function Err({ children }) {
     return <p className="text-xs text-red-600 mt-1">{children}</p>;
 }
 
-function CheckRow({ checked, text, onChange }) {
-    return (
-        <label className="flex items-center gap-3 border border-amber-200 rounded-sm px-3 py-2 bg-amber-50 cursor-pointer">
-            <input
-                type="checkbox"
-                checked={checked}
-                onChange={(e) => onChange(e.target.checked)}
-                className="w-4 h-4 accent-blue-700"
-            />
-            <span className="text-sm text-slate-700">{text}</span>
-        </label>
-    );
-}
