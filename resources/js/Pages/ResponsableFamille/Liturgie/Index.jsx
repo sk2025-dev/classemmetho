@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, router } from "@inertiajs/react";
-import { ArrowLeft, Download, Eye, FileText, Users, BookOpen, Sparkles, Megaphone, Church, Heart, PartyPopper, XCircle, ClipboardList, Building, Cross, Globe, Check } from "lucide-react";
+import { ArrowLeft, Download, BookOpen, Sparkles, Megaphone } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -13,6 +13,9 @@ import {
     programmeStatutLabel,
 } from "../../Liturgie/forms/programmeObseques";
 import { getRefusalInfo } from "../../Liturgie/helpers/acteTypes";
+// Modale de détail d'annonce partagée (Membre Famille & Responsable Famille) :
+// 4 statuts réels (En attente / Publiée / Refusée / Archivée), sans stepline.
+import AnnonceDetailsModal, { annGroupeStatut, ANN_GROUPES } from "../../Liturgie/components/AnnonceDetailsModal";
 import UnifiedActesList from "./partials/UnifiedActesList";
 import ActeDetailsModal from "./partials/ActeDetailsModal";
 import { normalizeActe, normalizeActes } from "./partials/acteFormat";
@@ -24,209 +27,7 @@ import { unifiedStyles } from "./partials/unifiedStyles";
 const VALID = ["VALIDEE", "PUBLIEE", "ARCHIVEE", "CELEBRE", "TERMINE"];
 const FAMILY_PER_PAGE = 6;
 
-// Types pour l'onglet Annonces (flash info paroissiales uniquement)
-const ANNONCE_PAROISSIALE_TYPES = [
-    {
-        value: "annonce",
-        label: "Annonce paroissiale",
-        icon: <Megaphone size={14} />,
-        color: "blue",
-    },
-    {
-        value: "annonce_liturgique",
-        label: "Annonce liturgique",
-        icon: <Church size={14} />,
-        color: "purple",
-    },
-];
-
-// Types pour l'onglet Demandes de prière (familiales uniquement)
-const PRIERE_TYPES = [
-    {
-        value: "grace",
-        label: "Prière d'action de grâce / remerciement",
-        icon: <Heart size={14} />,
-        color: "amber",
-    },
-    {
-        value: "priere",
-        label: "Prière d'intercession",
-        icon: <Users size={14} />,
-        color: "violet",
-    },
-    {
-        value: "generale",
-        label: "Demande de prière générale",
-        icon: <Users size={14} />,
-        color: "sage",
-    },
-    {
-        value: "felicitations",
-        label: "Félicitations",
-        icon: <PartyPopper size={14} />,
-        color: "pink",
-    },
-];
-
-const ANNONCE_TYPES = [...ANNONCE_PAROISSIALE_TYPES, ...PRIERE_TYPES];
-
 /* ════════ SUB-COMPONENTS ════════ */
-
-function fmtDT(val) {
-    if (!val) return null;
-    const d = new Date(val);
-    if (isNaN(d)) return null;
-    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-        + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-}
-
-function AnnonceDotTrack({ statut, expanded, ann }) {
-    const steps = [
-        { key: "SOUMISE",                        label: "Soumise",               icon: <FileText size={12} /> },
-        { key: "EN_ATTENTE_CONDUCTEUR",           label: "Conducteur",            icon: <ClipboardList size={12} /> },
-        { key: "TRANSMISE_AU_BUREAU_CONDUCTEUR",  label: "Bureau des Conducteurs", icon: <Building size={12} /> },
-        { key: "TRANSMISE_AU_PASTEUR",            label: "Pasteur",               icon: <Cross size={12} /> },
-        { key: "PUBLIEE",                        label: "Acte validé",           icon: <Globe size={12} /> },
-    ];
-
-    const isRefuse = String(statut).startsWith("REFUSEE");
-    const isAnnulee = statut === "ANNULEE";
-    const effectiveStatus = (statut === "VALIDEE" || statut === "ARCHIVEE") ? "PUBLIEE" : statut;
-    const idx = steps.findIndex((s) => s.key === effectiveStatus);
-
-    // Determine which step the refusal/annulation happened at
-    const getRefusalStep = (statut) => {
-        if (statut === "REFUSEE_PAR_CONDUCTEUR") return 1;
-        if (statut === "REFUSEE_PAR_BUREAU_CONDUCTEUR") return 2;
-        if (statut === "REFUSEE_PAR_PASTEUR") return 3;
-        if (statut === "REFUSEE_PAR_ADMIN") return 0; // Admin refuse at submission level
-        if (statut === "ANNULEE") return 0; // Annulation by family - stop at first step
-        return 3;
-    };
-
-    const activeIdx = isRefuse || isAnnulee
-        ? getRefusalStep(statut)
-        : idx === -1 ? 0 : idx;
-
-    // Build timestamp info from historiques
-    const hists = Array.isArray(ann?.historiques) ? ann.historiques : [];
-    const findHist = (statuts) => hists
-        .filter(h => statuts.includes(h.statut_nouveau))
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
-
-    const histConducteur      = findHist(["EN_ATTENTE_CONDUCTEUR", "TRANSMISE_AU_BUREAU_CONDUCTEUR"]);
-    const histBureauConducteur = findHist(["TRANSMISE_AU_BUREAU_CONDUCTEUR", "TRANSMISE_AU_PASTEUR"]);
-    const histPasteur         = findHist(["VALIDEE", "PUBLIEE"]);
-    const histPublie          = findHist(["PUBLIEE", "VALIDEE"]);
-    // Find refusal/annulation historique for comment
-    const histRefus = findHist([
-        "REFUSEE_PAR_CONDUCTEUR",
-        "REFUSEE_PAR_BUREAU_CONDUCTEUR",
-        "REFUSEE_PAR_PASTEUR",
-        "REFUSEE_PAR_ADMIN",
-        "ANNULEE"
-    ]);
-
-    // Fallback conducteur name/date for records created before historique tracking was added
-    const conducteurFallbackDate = !histConducteur && ["TRANSMISE_AU_BUREAU_CONDUCTEUR", "TRANSMISE_AU_PASTEUR"].includes(statut)
-        ? fmtDT(ann?.updated_at) : null;
-    const conducteurName = histConducteur?.acteur
-        ? `${histConducteur.acteur.prenom} ${histConducteur.acteur.nom}`
-        : (ann?.conducteur ? `${ann.conducteur.prenom} ${ann.conducteur.nom}` : null);
-
-    const stepMeta = [
-        {
-            date: fmtDT(ann?.created_at),
-            who: null,
-            comment: null,
-        },
-        {
-            date: fmtDT(histConducteur?.created_at) || conducteurFallbackDate,
-            who: conducteurName,
-            comment: null,
-        },
-        {
-            date: fmtDT(histBureauConducteur?.created_at),
-            who: histBureauConducteur?.acteur ? `${histBureauConducteur.acteur.prenom} ${histBureauConducteur.acteur.nom}` : null,
-            comment: null,
-        },
-        {
-            date: fmtDT(histPasteur?.created_at),
-            who: histPasteur?.acteur ? `${histPasteur.acteur.prenom} ${histPasteur.acteur.nom}` : null,
-            comment: null,
-        },
-        {
-            date: fmtDT(histPublie?.created_at),
-            who: null,
-            comment: null,
-        },
-    ];
-
-    // Add refusal/annulation comment to the appropriate step
-    if ((isRefuse || isAnnulee) && histRefus) {
-        const refusalStep = getRefusalStep(statut);
-        if (stepMeta[refusalStep]) {
-            stepMeta[refusalStep].comment = histRefus.commentaire;
-        }
-    }
-
-    return (
-        <div className={`ann-track ${expanded ? "ann-track-exp" : ""}`}>
-            {steps.map((s, i) => {
-                const isDone   = !(isRefuse || isAnnulee) && i < activeIdx;
-                const isActive = i === activeIdx;
-                const isRef    = (isRefuse || isAnnulee) && isActive;
-                // Line leading TO this step: red if this step is refused/annulled, green if done, neutral otherwise
-                const lineClass = i === 0 ? "" : (
-                    isRef ? "refuse-line" : isDone ? "done-line" : ""
-                );
-                const meta     = stepMeta[i];
-                const showMeta = (isDone || isActive) && (meta.date || meta.who || meta.comment);
-                const StepIcon = s.icon;
-                const DoneIcon = <Check size={10} />;
-                const RefuseIcon = <XCircle size={10} />;
-                return (
-                    <div key={s.key} className="ann-track-step">
-                        {/* Dot + connecting line on same horizontal row */}
-                        <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
-                            <div className={`ann-track-dot ${isDone ? "done" : isRef ? "refuse" : isActive ? "active" : ""}`}>
-                                {isDone ? DoneIcon : isRef ? RefuseIcon : StepIcon}
-                            </div>
-                            {i < steps.length - 1 && (
-                                <div className={`ann-track-line ${lineClass}`} />
-                            )}
-                        </div>
-                        {/* Label + meta below dot */}
-                        <div className={`ann-track-lbl ${isDone ? "done-lbl" : isRef ? "refuse-lbl" : isActive ? "active-lbl" : ""}`}
-                            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, marginTop: 4 }}>
-                            <span style={{ fontWeight: isActive ? 700 : 500 }}>{s.label}</span>
-                            {showMeta && meta.who && (
-                                <span style={{ fontSize: 9.5, color: '#64748b', whiteSpace: 'nowrap', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis' }}>{meta.who}</span>
-                            )}
-                            {showMeta && meta.date && (
-                                <span style={{ fontSize: 9, color: '#94a3b8', whiteSpace: 'nowrap' }}>{meta.date}</span>
-                            )}
-                            {showMeta && meta.comment && (
-                                <span style={{
-                                    fontSize: 9,
-                                    color: isRef ? '#dc2626' : '#64748b',
-                                    whiteSpace: 'nowrap',
-                                    maxWidth: 180,
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    fontStyle: 'italic'
-                                }}>
-                                    « {meta.comment} »
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                );
-            })}
-        </div>
-    );
-}
-
 
 function Field({ label, required, children }) {
     return (
@@ -236,17 +37,6 @@ function Field({ label, required, children }) {
                 {required && <span className="ann-req"> *</span>}
             </label>
             {children}
-        </div>
-    );
-}
-function InfoRow({ label, value, icon }) {
-    return (
-        <div className="rf-info-row">
-            <span className="rf-info-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {icon && <span style={{ color: '#9C9484' }}>{icon}</span>}
-                {label}
-            </span>
-            <span className="rf-info-value">{value || "—"}</span>
         </div>
     );
 }
@@ -270,39 +60,8 @@ function Kpi({ tone, tag, value, label, clickable, onClick }) {
 }
 
 /* ════════ HELPERS ════════ */
-function annStatutLabel(s) {
-    const m = {
-        SOUMISE: "Soumise — en attente du conducteur",
-        EN_ATTENTE_CONDUCTEUR: "En attente du conducteur",
-        TRANSMISE_AU_PASTEUR: "Transmise au pasteur",
-        VALIDEE: "Validée par le pasteur",
-        PUBLIEE: "Publiée par le pasteur",
-        CELEBRE: "Publiée",
-        TERMINE: "Terminée",
-        REFUSEE_PAR_CONDUCTEUR: "Refusée par le conducteur",
-        REFUSEE_PAR_PASTEUR: "Refusée par le pasteur",
-    };
-    return m[s] || s;
-}
-
-/* ── Regroupement des statuts bruts d'annonces (colonnes `statut` du backend)
-      vers les 4 libellés affichés sur l'onglet « Mes annonces » :
-      En attente / Publiée / Refusée / Archivée. ── */
-function annGroupeStatut(s) {
-    const statut = String(s || "SOUMISE").trim().toUpperCase();
-    if (statut.startsWith("REFUSEE")) return "refusee";
-    if (statut === "PUBLIEE" || statut === "CELEBRE") return "publiee";
-    if (["ARCHIVEE", "TERMINE", "ANNULEE"].includes(statut)) return "archivee";
-    // SOUMISE, EN_ATTENTE_CONDUCTEUR, TRANSMISE_AU_BUREAU_CONDUCTEUR,
-    // TRANSMISE_AU_PASTEUR, VALIDEE… : encore en cours de circuit
-    return "attente";
-}
-const ANN_GROUPES = {
-    attente: { label: "En attente", bg: "#fef9c3", color: "#92400e", border: "#fde68a" },
-    publiee: { label: "Publiée", bg: "#dcfce7", color: "#166534", border: "#bbf7d0" },
-    refusee: { label: "Refusée", bg: "#fee2e2", color: "#991b1b", border: "#fca5a5" },
-    archivee: { label: "Archivée", bg: "#f3f4f6", color: "#6b7280", border: "#d1d5db" },
-};
+/* NB : le regroupement des statuts d'annonces (annGroupeStatut / ANN_GROUPES)
+      vit désormais dans le composant partagé Liturgie/components/AnnonceDetailsModal. */
 function prettyType(t) {
     const m = {
         bapteme: "Baptême",
@@ -314,12 +73,6 @@ function prettyType(t) {
         deces: "Décès",
     };
     return m[t] || t || "Acte";
-}
-function formatDate(v) {
-    if (!v) return "—";
-    const d = new Date(v);
-    if (isNaN(d.getTime())) return v;
-    return d.toLocaleDateString("fr-FR");
 }
 function initials(f, l) {
     return (
@@ -354,7 +107,8 @@ export default function Index({
     filters = {},
     familyMembers: rawFamilyMembers = [],
     conducteurs = {},
-    flashAnnonces = [],
+    flashAnnonces = {},
+    annoncesFilters = {},
     flashInfoBadgeCount = 0,
 }) {
     /* ── Flux unifié « Mes actes » : une page paginée, avec filtres serveur ──
@@ -424,28 +178,14 @@ export default function Index({
     const [selectedAnnonce, setSelectedAnnonce] = useState(null);
     const [annonceProcessing, setAnnonceProcessing] = useState(false);
     const [annonceForm, setAnnonceForm] = useState({ titre: "", contenu: "" });
-    // Annonces lues depuis le serveur (rechargement Inertia après soumission)
-    const localFlashAnnonces = useMemo(() => flashAnnonces ?? [], [flashAnnonces]);
-    const [flashPage, setFlashPage] = useState(1);
-    // Filtres exclusivement dédiés à l'onglet « Mes annonces » (client-side,
-    // indépendants des filtres serveur du flux « Mes actes »)
-    const [annSearch, setAnnSearch] = useState("");
-    const [annStatut, setAnnStatut] = useState("");
-
-    // Liste des annonces après application des filtres dédiés de l'onglet
-    const annFiltrees = useMemo(() => {
-        const needle = annSearch.trim().toLowerCase();
-        return localFlashAnnonces.filter((ann) => {
-            // Le filtre compare des GROUPES (attente/publiee/refusee/archivee),
-            // car le statut brut en base peut être intermédiaire (EN_ATTENTE_CONDUCTEUR, …)
-            if (annStatut && annGroupeStatut(ann.statut) !== annStatut) return false;
-            if (!needle) return true;
-            const d = ann.details || {};
-            return [d.titre, d.contenu, ann.reference].some((v) =>
-                String(v ?? "").toLowerCase().includes(needle),
-            );
-        });
-    }, [localFlashAnnonces, annSearch, annStatut]);
+    // « Mes annonces » : pagination et filtres pilotés par le serveur.
+    // flashAnnonces est un paginator Laravel (5/page) et annoncesFilters reflète
+    // la query string (ann_q / ann_statut), indépendamment du flux « Mes actes ».
+    const annonces = flashAnnonces?.data ?? [];
+    const annoncesTotal = flashAnnonces?.total ?? 0;
+    const [annSearch, setAnnSearch] = useState(annoncesFilters.ann_q ?? "");
+    const annStatut = annoncesFilters.ann_statut ?? "";
+    const annFiltresActifs = Boolean(annoncesFilters.ann_q || annStatut);
 
     /* ── tabs principal ── */
     const [activeTab, setActiveTab] = useState("actes");
@@ -476,6 +216,30 @@ export default function Index({
         // donc window.route n'existe pas — on construit l'URL directement.
         router.get(withBasePath("", "/responsable-famille/liturgie"), query, APPLY_FILTER);
     };
+
+    /* ── Filtres dédiés à l'onglet « Mes annonces » : ann_q / ann_statut via la
+          query string. Les filtres du flux « Mes actes » sont préservés. ── */
+    const goToAnnonce = (page, annQ = annoncesFilters.ann_q ?? "", annStat = annStatut) => {
+        const query = {
+            ...(filters.type ? { filtre_type: filters.type } : {}),
+            ...(filters.statut ? { statut: filters.statut } : {}),
+            ...(filters.membre ? { membre: filters.membre } : {}),
+            ...(filters.q ? { q: filters.q } : {}),
+            ...(annQ ? { ann_q: annQ } : {}),
+            ...(annStat ? { ann_statut: annStat } : {}),
+        };
+        // Sans page explicite, « annonces_page » est omis : retour à la page 1
+        if (page) query.annonces_page = page;
+        router.get(withBasePath("", "/responsable-famille/liturgie"), query, APPLY_FILTER);
+    };
+
+    // Recherche texte : debounce 400 ms pour ne pas spammer le serveur à chaque frappe
+    useEffect(() => {
+        if ((annoncesFilters.ann_q ?? "") === annSearch) return;
+        const timer = setTimeout(() => goToAnnonce(null, annSearch), 400);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [annSearch]);
 
     /* ── computed ── */
     const familyMembers = Array.isArray(rawFamilyMembers)
@@ -799,7 +563,7 @@ export default function Index({
                     <Kpi
                         tone="violet"
                         tag="Mes annonces"
-                        value={localFlashAnnonces.length}
+                        value={annoncesTotal}
                         label="Annonces soumises au flash info"
                         clickable
                         onClick={() => setActiveTab("annonces")}
@@ -817,11 +581,10 @@ export default function Index({
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
                             </svg>
                             Mes annonces
-                            {localFlashAnnonces.filter(a => a.statut === 'SOUMISE').length > 0 && (
-                                <span className="tbadge tbadge-terra">
-                                    {localFlashAnnonces.filter(a => a.statut === 'SOUMISE').length}
-                                </span>
-                            )}
+                            {/* NB : le compteur « en attente » local est supprimé — la liste
+                                est paginée côté serveur (5/page), un comptage sur la page
+                                courante serait trompeur. Seul le badge serveur
+                                (flashInfoBadgeCount) reste affiché. */}
                             {flashInfoBadgeCount > 0 && (
                                 <span className="tbadge tbadge-sage">
                                     {flashInfoBadgeCount}
@@ -1153,22 +916,23 @@ export default function Index({
                             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                                 <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#f59e0b" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                                 <span style={{ fontSize: 16, fontWeight: 800, color: "#fff" }}>Mes annonces</span>
-                                <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)", fontWeight: 500 }}>({localFlashAnnonces.length})</span>
+                                <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)", fontWeight: 500 }}>({annoncesTotal})</span>
                             </div>
                             <button type="button" className="btn-cta-ann btn-cta-ann-sm" onClick={openAnnonce}>
                                 + Nouvelle annonce
                             </button>
                         </div>
 
-                        {/* Barre de filtres exclusivement dédiée à « Mes annonces »
-                            (client-side : recherche texte + statut, indépendante du
-                            flux serveur « Mes actes ») */}
-                        {localFlashAnnonces.length > 0 && (
-                            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                        {/* Barre de filtres exclusivement dédiée à « Mes annonces » :
+                            recherche (debounce 400 ms) et statut envoyés au serveur
+                            via la query string (ann_q / ann_statut).
+                            TOUJOURS affichée tant que l'onglet est actif — même quand
+                            0 résultat ne correspond au filtre, pour pouvoir en repartir. */}
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                                 <input
                                     type="text"
                                     value={annSearch}
-                                    onChange={(e) => { setAnnSearch(e.target.value); setFlashPage(1); }}
+                                    onChange={(e) => setAnnSearch(e.target.value)}
                                     placeholder="Rechercher une annonce (titre, contenu, référence)…"
                                     maxLength={100}
                                     aria-label="Rechercher dans mes annonces"
@@ -1176,7 +940,7 @@ export default function Index({
                                 />
                                 <select
                                     value={annStatut}
-                                    onChange={(e) => { setAnnStatut(e.target.value); setFlashPage(1); }}
+                                    onChange={(e) => goToAnnonce(null, annSearch, e.target.value)}
                                     aria-label="Filtrer mes annonces par statut"
                                     style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", background: "#fff", cursor: "pointer" }}
                                 >
@@ -1186,44 +950,47 @@ export default function Index({
                                     <option value="refusee">Refusée</option>
                                     <option value="archivee">Archivée</option>
                                 </select>
-                                {(annSearch || annStatut) && (
+                                {annFiltresActifs && (
                                     <button
                                         type="button"
-                                        onClick={() => { setAnnSearch(""); setAnnStatut(""); setFlashPage(1); }}
+                                        onClick={() => { setAnnSearch(""); goToAnnonce(null, "", ""); }}
                                         style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", fontSize: 12, fontWeight: 600, color: "#6b7280", cursor: "pointer" }}
                                     >Réinitialiser</button>
                                 )}
-                                {annFiltrees.length !== localFlashAnnonces.length && (
+                                {annoncesTotal > annonces.length && (
                                     <span style={{ fontSize: 12, color: "#9ca3af" }}>
-                                        {annFiltrees.length} / {localFlashAnnonces.length} annonce(s)
+                                        Page {flashAnnonces?.current_page ?? 1} / {flashAnnonces?.last_page ?? 1} · {annoncesTotal} annonce(s)
                                     </span>
                                 )}
                             </div>
-                        )}
 
                         {/* Liste */}
-                        {annFiltrees.length === 0 ? (
+                        {annonces.length === 0 ? (
                             <div style={{ textAlign: "center", padding: "48px 24px", background: "#fff", borderRadius: 12, border: "1px solid #e5e7eb", boxShadow: "0 1px 4px rgba(15,23,42,0.06)" }}>
                                 <div style={{ fontSize: 36, marginBottom: 12 }}><Megaphone size={36} className="text-blue-600" /></div>
-                                {localFlashAnnonces.length === 0 ? (
+                                {!annFiltresActifs ? (
                                     <>
                                         <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce soumise</div>
                                         <div style={{ fontSize: 13, color: "#6b7280" }}>Cliquez sur "+ Nouvelle annonce" pour soumettre une annonce au flash info.</div>
                                     </>
                                 ) : (
                                     <>
-                                        <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce ne correspond aux filtres</div>
-                                        <div style={{ fontSize: 13, color: "#6b7280" }}>Modifiez la recherche ou le statut, ou cliquez sur « Réinitialiser ».</div>
+                                        <div style={{ fontSize: 15, fontWeight: 700, color: "#111827", marginBottom: 6 }}>Aucune annonce ne correspond à vos filtres</div>
+                                        <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 14 }}>Modifiez la recherche ou le statut, ou réinitialisez les filtres.</div>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setAnnSearch(""); goToAnnonce(null, "", ""); }}
+                                            style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", fontSize: 13, fontWeight: 600, color: "#374151", cursor: "pointer" }}
+                                        >Réinitialiser les filtres</button>
                                     </>
                                 )}
                             </div>
                         ) : (() => {
-                            const FLASH_PER_PAGE = 5;
-                            const flashTotalPages = Math.ceil(annFiltrees.length / FLASH_PER_PAGE);
-                            const pagedFlash = annFiltrees.slice((flashPage - 1) * FLASH_PER_PAGE, flashPage * FLASH_PER_PAGE);
+                            const currentAnnPage = flashAnnonces?.current_page ?? 1;
+                            const lastAnnPage = flashAnnonces?.last_page ?? 1;
                             return (
                             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                {pagedFlash.map((ann) => {
+                                {annonces.map((ann) => {
                                     const titre = ann.details?.titre || "(Sans titre)";
                                     const contenu = ann.details?.contenu || "";
                                     const statut = ann.statut || "SOUMISE";
@@ -1241,15 +1008,23 @@ export default function Index({
                                     const cfg = ANN_GROUPES[groupeStatut];
 
                                     return (
-                                        <div key={ann.id} style={{
-                                            background: "#fff",
-                                            borderRadius: 12,
-                                            border: `1px solid ${groupeStatut === "publiee" ? "#bbf7d0" : "#e5e7eb"}`,
-                                            boxShadow: "0 1px 4px rgba(15,23,42,0.07)",
-                                            padding: "16px 20px",
-                                            display: "flex", flexDirection: "column", gap: 8,
-                                            opacity: isExpired ? 0.6 : 1,
-                                        }}>
+                                        <div
+                                            key={ann.id}
+                                            onClick={() => setSelectedAnnonce(ann)}
+                                            role="button"
+                                            tabIndex={0}
+                                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSelectedAnnonce(ann); }}
+                                            style={{
+                                                background: "#fff",
+                                                borderRadius: 12,
+                                                border: `1px solid ${groupeStatut === "publiee" ? "#bbf7d0" : "#e5e7eb"}`,
+                                                boxShadow: "0 1px 4px rgba(15,23,42,0.07)",
+                                                padding: "16px 20px",
+                                                display: "flex", flexDirection: "column", gap: 8,
+                                                opacity: isExpired ? 0.6 : 1,
+                                                cursor: "pointer",
+                                            }}
+                                        >
                                             {/* Titre + statut */}
                                             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
                                                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
@@ -1317,31 +1092,32 @@ export default function Index({
                                                 {ann.reference && (
                                                     <span style={{ color: "#d1d5db" }}>Réf. {ann.reference}</span>
                                                 )}
+                                                <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: "#5B3FAF" }}>Voir le détail →</span>
                                             </div>
                                         </div>
                                     );
                                 })}
-                                {flashTotalPages > 1 && (
+                                {lastAnnPage > 1 && (
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, paddingTop: 8 }}>
                                         <button
                                             type="button"
-                                            onClick={() => setFlashPage(p => Math.max(1, p - 1))}
-                                            disabled={flashPage === 1}
-                                            style={{ padding: "6px 14px", borderRadius: 8, background: "#fff", border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", cursor: flashPage === 1 ? "not-allowed" : "pointer", opacity: flashPage === 1 ? 0.4 : 1 }}
+                                            onClick={() => goToAnnonce(currentAnnPage - 1)}
+                                            disabled={currentAnnPage <= 1}
+                                            style={{ padding: "6px 14px", borderRadius: 8, background: "#fff", border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", cursor: currentAnnPage <= 1 ? "not-allowed" : "pointer", opacity: currentAnnPage <= 1 ? 0.4 : 1 }}
                                         >← Précédent</button>
-                                        {Array.from({ length: flashTotalPages }, (_, i) => i + 1).map(n => (
+                                        {Array.from({ length: lastAnnPage }, (_, i) => i + 1).map(n => (
                                             <button
                                                 key={n}
                                                 type="button"
-                                                onClick={() => setFlashPage(n)}
-                                                style={{ padding: "6px 12px", borderRadius: 8, fontSize: 13, fontWeight: 700, border: "1px solid", background: flashPage === n ? "#2563eb" : "#fff", color: flashPage === n ? "#fff" : "#374151", borderColor: flashPage === n ? "#2563eb" : "#e5e7eb", cursor: "pointer" }}
+                                                onClick={() => goToAnnonce(n)}
+                                                style={{ padding: "6px 12px", borderRadius: 8, fontSize: 13, fontWeight: 700, border: "1px solid", background: currentAnnPage === n ? "#2563eb" : "#fff", color: currentAnnPage === n ? "#fff" : "#374151", borderColor: currentAnnPage === n ? "#2563eb" : "#e5e7eb", cursor: "pointer" }}
                                             >{n}</button>
                                         ))}
                                         <button
                                             type="button"
-                                            onClick={() => setFlashPage(p => Math.min(flashTotalPages, p + 1))}
-                                            disabled={flashPage === flashTotalPages}
-                                            style={{ padding: "6px 14px", borderRadius: 8, background: "#fff", border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", cursor: flashPage === flashTotalPages ? "not-allowed" : "pointer", opacity: flashPage === flashTotalPages ? 0.4 : 1 }}
+                                            onClick={() => goToAnnonce(currentAnnPage + 1)}
+                                            disabled={currentAnnPage >= lastAnnPage}
+                                            style={{ padding: "6px 14px", borderRadius: 8, background: "#fff", border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", cursor: currentAnnPage >= lastAnnPage ? "not-allowed" : "pointer", opacity: currentAnnPage >= lastAnnPage ? 0.4 : 1 }}
                                         >Suivant →</button>
                                     </div>
                                 )}
@@ -1731,159 +1507,17 @@ export default function Index({
                 </div>
             )}
 
-            {/* ── MODAL DÉTAIL ANNONCE ── */}
+            {/* ── MODAL DÉTAIL ANNONCE (composant partagé, sans stepline) ── */}
             {selectedAnnonce && (
-                <div
-                    className="modal-overlay"
-                    onClick={() => setSelectedAnnonce(null)}
-                >
-                    <div
-                        className="modal ann-detail-modal"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="modal-head">
-                            <div>
-                                <div
-                                    className="modal-title"
-                                    style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 8,
-                                    }}
-                                >
-                                    <span style={{ fontSize: 22 }}>
-                                        {ANNONCE_TYPES.find(
-                                            (t) =>
-                                                t.value ===
-                                                (selectedAnnonce.type_annonce ||
-                                                    selectedAnnonce.type_acte),
-                                        )?.icon || <Megaphone size={22} />}
-                                    </span>
-                                    Détail de l'annonce
-                                </div>
-                                <div className="modal-sub">
-                                    {
-                                        ANNONCE_TYPES.find(
-                                            (t) =>
-                                                t.value ===
-                                                (selectedAnnonce.type_annonce ||
-                                                    selectedAnnonce.type_acte),
-                                        )?.label
-                                    }
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                className="modal-close"
-                                onClick={() => setSelectedAnnonce(null)}
-                            >
-                                ×
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            {/* Preview infos */}
-                            <div className="ann-detail-preview">
-                                {selectedAnnonce.membre && (
-                                    <InfoRow
-                                        label="Concerné(e)"
-                                        value={`${selectedAnnonce.membre.prenom} ${selectedAnnonce.membre.nom}`}
-                                    />
-                                )}
-                                <InfoRow
-                                    label="Statut"
-                                    value={annStatutLabel(
-                                        selectedAnnonce.statut,
-                                    )}
-                                />
-                                <InfoRow
-                                    label="Soumise le"
-                                    value={formatDate(
-                                        selectedAnnonce.created_at,
-                                    )}
-                                />
-                                {selectedAnnonce.date_annonce && (
-                                    <InfoRow
-                                        label="Date événement"
-                                        value={formatDate(
-                                            selectedAnnonce.date_annonce,
-                                        )}
-                                    />
-                                )}
-                            </div>
-
-                            {/* Progress bar */}
-                            <div style={{ margin: "14px 0 6px" }}>
-                                <div className="ann-detail-progress-label">
-                                    Avancement
-                                </div>
-                            </div>
-                            <AnnonceDotTrack
-                                statut={selectedAnnonce.statut}
-                                ann={selectedAnnonce}
-                                expanded
-                            />
-
-                            {/* Message */}
-                            <div style={{ margin: "16px 0 6px" }}>
-                                <div className="rf-details-title">Message</div>
-                            </div>
-                            <div className="ann-detail-msg">
-                                {selectedAnnonce.details?.contenu ||
-                                    selectedAnnonce.details?.titre ||
-                                    selectedAnnonce.message ||
-                                    "(Sans message)"}
-                            </div>
-
-                            {/* Motif refus si applicable */}
-                            {String(selectedAnnonce.statut).startsWith(
-                                "REFUSEE",
-                            ) &&
-                                (selectedAnnonce.note_conducteur ||
-                                    selectedAnnonce.motif_refus) && (
-                                    <div className="ann-detail-refus">
-                                        <svg
-                                            width="13"
-                                            height="13"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                                            />
-                                        </svg>
-                                        Motif :{" "}
-                                        {selectedAnnonce.note_conducteur ||
-                                            selectedAnnonce.motif_refus}
-                                    </div>
-                                )}
-
-                            {/* PDF si validée */}
-                            {VALID.includes(selectedAnnonce.statut) && (
-                                <button
-                                    type="button"
-                                    className="btn-pdf"
-                                    style={{
-                                        marginTop: 16,
-                                        width: "100%",
-                                        justifyContent: "center",
-                                    }}
-                                    onClick={() =>
-                                        window.open(
-                                            withBasePath("", `/responsable-famille/annonces/${selectedAnnonce.id}/fiche`),
-                                            "_blank",
-                                        )
-                                    }
-                                >
-                                    <Eye size={13} /> Voir la fiche PDF
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                <AnnonceDetailsModal
+                    annonce={selectedAnnonce}
+                    onClose={() => setSelectedAnnonce(null)}
+                    ficheUrl={
+                        VALID.includes(selectedAnnonce.statut)
+                            ? withBasePath("", `/responsable-famille/annonces/${selectedAnnonce.id}/fiche`)
+                            : null
+                    }
+                />
             )}
 
             {/* ── MODAL CONTACT CONDUCTEUR ── */}
@@ -2140,19 +1774,6 @@ const styles = `
 .ann-badge-sage{background:rgba(74,124,94,.08);color:#4A7C5E;border:1px solid rgba(74,124,94,.2)}
 .ann-badge-terra{background:rgba(192,96,64,.08);color:#C06040;border:1px solid rgba(192,96,64,.2)}
 
-/* PROGRESS TRACKER */
-.ann-track{display:flex;align-items:flex-start;gap:0}
-.ann-track-exp{gap:0}
-.ann-track-step{display:flex;flex-direction:column;align-items:center;flex:1}
-.ann-track-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;border:2px solid #D6D1C7;background:#F5F4F0;color:#9C9484;flex-shrink:0;transition:all .3s}
-.ann-track-dot.done{background:#4A7C5E;border-color:#4A7C5E;color:#fff}.ann-track-dot.active{background:rgba(184,122,32,.08);border-color:#B87A20;color:#B87A20;animation:activePulse 2s infinite}.ann-track-dot.refuse{background:#ef4444;border-color:#ef4444;color:#fff}
-@keyframes activePulse{0%,100%{box-shadow:0 0 0 0 rgba(184,122,32,.3)}50%{box-shadow:0 0 0 5px rgba(184,122,32,0)}}
-.ann-track-line{width:100%;height:2px;background:#E8E4DC;transition:background .3s;margin:11px 0 0}.ann-track-line.done-line{background:#4A7C5E;opacity:.4}.ann-track-line.refuse-line{background:#fca5a5}
-.ann-track-lbl{font-size:9.5px;font-weight:700;text-align:center;margin-top:5px;color:#9C9484;white-space:nowrap}
-.ann-track-lbl.done-lbl{color:#4A7C5E}.ann-track-lbl.active-lbl{color:#B87A20}.ann-track-lbl.refuse-lbl{color:#dc2626}
-.ann-track-exp .ann-track-step{flex-direction:column;gap:4px;flex:1}
-.ann-track-exp .ann-track-line{width:100%;height:2px;align-self:flex-start;margin-top:11px}
-
 /* CIRCUIT SIDEBAR */
 .ann-circuit-steps{padding:16px 18px;display:flex;flex-direction:column}
 .ann-cs-step{display:flex;align-items:flex-start;gap:10px;position:relative;padding-bottom:14px}.ann-cs-step:last-child{padding-bottom:0}
@@ -2228,7 +1849,6 @@ const styles = `
 /* MODAL DÉTAIL ANNONCE */
 .ann-detail-modal{max-width:520px}
 .ann-detail-preview{background:rgba(91,63,175,.04);border:1px solid rgba(91,63,175,.12);border-radius:10px;padding:12px 16px;margin-bottom:4px}
-.ann-detail-progress-label{font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#9C9484;margin-bottom:8px}
 .ann-detail-msg{background:#F5F4F0;border:1px solid #E8E4DC;border-left:3px solid #5B3FAF;border-radius:8px;padding:14px;font-size:13.5px;color:#1E1B16;line-height:1.7}
 .ann-detail-refus{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:10px 14px;background:rgba(192,96,64,.05);border:1px solid rgba(192,96,64,.18);border-left:3px solid #C06040;border-radius:8px;font-size:12.5px;color:#C06040;font-weight:600;line-height:1.5}
 
