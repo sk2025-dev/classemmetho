@@ -10,6 +10,7 @@ import {
     getStatusLabel,
     getDossierStageLabel,
 } from "../../../Liturgie/constants/workflowLabels";
+import { heureCulteResolve } from "../../../Liturgie/forms/HeureCulteSelector";
 
 const BADGE_CONFIG = {
     grace:  { label: 'Action de grâce',       icon: HandHeart, bg: '#fef3c7', color: '#d97706' },
@@ -46,7 +47,7 @@ function Row({ label, value }) {
     );
 }
 
-function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
+function MiniDetail({ item, isAnn, onClose }) {
     const typeKey = item.type_annonce || item.type_acte;
     const b = isAnn ? (BADGE_CONFIG[typeKey] || { label: typeKey, icon: Heart, bg:'#ede9fe', color:'#7c3aed' }) : null;
     const submitter = item.createur
@@ -55,14 +56,24 @@ function MiniDetail({ item, isAnn, onClose, ANNONCE_TYPES }) {
             ? `${item.membre.prenom} ${item.membre.nom}`
             : '—';
 
-    // Motif label
+    // Motif label (+ précision saisie quand le motif « Autre » est choisi)
     const motifVal = item.details?.motif;
-    const motifLabel = motifVal
+    const motifLabelBase = motifVal
         ? ([...MOTIFS_GRACE, ...MOTIFS_INTERCESSION].find(m => m.value === motifVal)?.label || motifVal)
+        : null;
+    const motifAutre = String(item.details?.motif_autre ?? '').trim();
+    const motifLabel = motifLabelBase
+        ? (motifAutre ? `${motifLabelBase} — ${motifAutre}` : motifLabelBase)
         : null;
 
     const dateSouhaitee = item.date_souhaitee || item.details?.date_annonce;
-    const heureCulte   = item.details?.heure_culte;
+    // Heure finale : créneau choisi, ou heure libre au format HH:MM si « Autre »
+    const heureCulte = (() => {
+        const brute = item.details?.heure_culte;
+        if (!brute) return null;
+        const resolvee = heureCulteResolve(brute, item.details?.heure_culte_libre);
+        return resolvee || String(brute);
+    })();
     const temoignage   = item.details?.temoignage_public;
     const contenu      = item.details?.contenu || item.message;
     const ficheStatuts = [

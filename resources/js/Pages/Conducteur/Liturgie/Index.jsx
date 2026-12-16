@@ -16,33 +16,25 @@ import {
 import {
     BookOpen,
     ExternalLink,
-    X,
     Check,
-    AlertCircle,
-    RotateCcw,
     Calendar,
     Clock,
-    Users,
     FileText,
-    Zap,
-    Bell,
     Heart,
     Baby,
     Droplet,
     Wheat,
-    Church,
     Flame,
     Cross,
     Sparkles,
     Megaphone,
-    Award,
-    HandHeart,
     Home,
-    Eye,
     Plus,
     CheckCircle2,
     XCircle,
+    Zap,
 } from "lucide-react";
+import { annGroupeStatut, ANN_GROUPES } from "../../Liturgie/components/AnnonceDetailsModal";
 
 const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const sacrementTypes = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
@@ -167,7 +159,7 @@ function FichesMariageModal({ open, onClose, acte, ids, selectedActes = [], onEd
         // Apply state updates
         if (shouldSetLoading !== undefined) setLoading(shouldSetLoading);
         if (shouldSetSelectedDate) setSelectedDate(null);
-        if (shouldSetPdfUrl !== undefined) setPdfUrl(shouldSetPdfUrl);
+        if (shouldSetPdfUrl) setPdfUrl(shouldSetPdfUrl);
 
         if (shouldFetchDates) {
             axios
@@ -537,6 +529,7 @@ import MesDemandesTab from "./tabs/MesDemandesTab";
 import HistoriqueTab from "./tabs/HistoriqueTab";
 import StatsTab from "./tabs/StatsTab";
 import ProgrammeObsequesEditor from "../../Liturgie/forms/ProgrammeObsequesEditor";
+import HeureCulteSelector, { heureCulteResolve } from "../../Liturgie/forms/HeureCulteSelector";
 import {
     emptyProgrammeRow,
     validateProgrammeRows,
@@ -607,6 +600,9 @@ const MOTIFS_INTERCESSION = [
     { value: "maladie", label: "Maladie" },
     { value: "autre_probleme", label: "Autre(s) problème(s)" },
 ];
+
+/** Motifs dont le choix impose une précision (`motif_autre`). */
+const MOTIFS_AVEC_PRECISION = ["autres_bienfaits", "autre_probleme"];
 
 export default function Index({
     actes = [],
@@ -709,6 +705,9 @@ export default function Index({
     const [flashForm, setFlashForm] = useState({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
     const [flashSubmitting, setFlashSubmitting] = useState(false);
     const [flashErrors, setFlashErrors] = useState({});
+    /* Filtres lecture seule de l'historique Flash Info (côté client, liste déjà chargée) */
+    const [fiSearch, setFiSearch] = useState("");
+    const [fiStatut, setFiStatut] = useState("");
 
     const handleFlashSubmit = async (e) => {
         e.preventDefault();
@@ -753,12 +752,19 @@ export default function Index({
     const [annonceForm, setAnnonceForm] = useState({
         type_annonce: "",
         motif: "",
+        motif_autre: "",
         temoignage_public: false,
         membre_id: familyMembers[0]?.id || "",
         message: "",
         date_annonce: "",
         heure_culte: "",
+        heure_culte_libre: "",
     });
+    // La précision « motif_autre » est obligatoire quand le motif « Autre » est choisi
+    const estMotifAutreRequis =
+        (annonceForm.type_annonce === "grace" ||
+            annonceForm.type_annonce === "priere") &&
+        MOTIFS_AVEC_PRECISION.includes(annonceForm.motif);
     const [annonceStep, setAnnonceStep] = useState(1);
     const selectedType = ANNONCE_TYPES.find(
         (t) => t.value === annonceForm.type_annonce,
@@ -873,10 +879,7 @@ export default function Index({
         (soumisesPage - 1) * SOUMISES_PER_PAGE,
         soumisesPage * SOUMISES_PER_PAGE,
     );
-    const historiqueTotalPages = Math.max(
-        1,
-        Math.ceil(historique.length / HISTO_PER_PAGE),
-    );
+    // const historiqueTotalPages = Math.max(1, Math.ceil(historique.length / HISTO_PER_PAGE)); // TODO: réutiliser si besoin de pagination historique
     const _pagedHistorique = historique.slice(
         (historiquePage - 1) * HISTO_PER_PAGE,
         historiquePage * HISTO_PER_PAGE,
@@ -1157,9 +1160,9 @@ export default function Index({
             .every((a) => annSelectedIds.has(a.id));
 
     // Compute corrected page numbers during render to avoid setState in effects
-    const correctedSoumisesPage = Math.min(soumisesPage, soumisesTotalPages);
-    const correctedHistoriquePage = Math.min(historiquePage, historiqueTotalPages);
-    const correctedAnnoncesPage = Math.min(annoncesPage, annTotalPages);
+    // const correctedSoumisesPage = Math.min(soumisesPage, soumisesTotalPages);
+    // const correctedHistoriquePage = Math.min(historiquePage, historiqueTotalPages);
+    // const correctedAnnoncesPage = Math.min(annoncesPage, annTotalPages);
 
     // Track previous filter/search to reset pagination
     const prevFilterRef = useRef(quickFilter);
@@ -1367,59 +1370,19 @@ export default function Index({
         }
     };
 
-    const refuseSelected = async () => {
-        // Exclure les sacrements du refus groupé
-        const ids = Array.from(selectedIds).filter((id) => {
-            const acte = localActes.find((a) => a.id === id);
-            return acte && !sacrementTypes.includes(acte.type_acte);
-        });
-        if (!ids.length) return;
-        setBulkRefuseIds(ids);
-        setBulkRefuseReason("");
-        setBulkRefuseOpen(true);
-    };
-
-    // État pour le modal de refus groupé
-    const [bulkRefuseOpen, setBulkRefuseOpen] = useState(false);
-    const [bulkRefuseIds, setBulkRefuseIds] = useState([]);
-    const [bulkRefuseReason, setBulkRefuseReason] = useState("");
-
-    const handleBulkRefuseSubmit = async () => {
-        if (!bulkRefuseReason.trim()) return;
-        const ids = bulkRefuseIds;
-        try {
-            setProcessing(true);
-            for (const id of ids)
-                await axios.post(
-                    withBasePath("", `/conducteur/liturgie/${id}/transition`),
-                    {
-                        statut: "REFUSEE_PAR_CONDUCTEUR",
-                        commentaire: bulkRefuseReason,
-                    },
-                );
-            setLocalActes((prev) =>
-                prev.map((a) =>
-                    ids.includes(a.id)
-                        ? {
-                              ...a,
-                              statut: "REFUSEE_PAR_CONDUCTEUR",
-                              updated_at: new Date().toISOString(),
-                              note_conducteur: bulkRefuseReason,
-                          }
-                        : a,
-                ),
-            );
-            clearSelection();
-            setBulkRefuseOpen(false);
-            setBulkRefuseIds([]);
-            setBulkRefuseReason("");
-            showToast("Demandes refusées.");
-        } catch (e) {
-            showToast(e?.response?.data?.message || "Echec du refus groupé.");
-        } finally {
-            setProcessing(false);
-        }
-    };
+    // const refuseSelected = async () => { TODO: implémenter le refus groupé
+    //     // Exclure les sacrements du refus groupé
+    //     const ids = Array.from(selectedIds).filter((id) => {
+    //         const acte = localActes.find((a) => a.id === id);
+    //         return acte && !sacrementTypes.includes(acte.type_acte);
+    //     });
+    //     if (!ids.length) return;
+    //     setBulkRefuseIds(ids);
+    //     setBulkRefuseReason("");
+    //     setBulkRefuseOpen(true);
+    // };
+    // const [bulkRefuseIds, setBulkRefuseIds] = useState([]);
+    // const [bulkRefuseReason, setBulkRefuseReason] = useState("");
 
     const submitTransition = async (statut) => {
         if (!selected?.id) return;
@@ -1585,11 +1548,13 @@ export default function Index({
             setAnnonceForm({
                 type_annonce: "",
                 motif: "",
+                motif_autre: "",
                 temoignage_public: false,
                 membre_id: familyMembers[0]?.id || "",
                 message: "",
                 date_annonce: "",
                 heure_culte: "",
+                heure_culte_libre: "",
                 date_publication: "",
                 date_expiration: "",
             });
@@ -1605,10 +1570,12 @@ export default function Index({
         setAnnonceForm({
             type_annonce: "",
             motif: "",
+            motif_autre: "",
             membre_id: familyMembers[0]?.id || "",
             message: "",
             date_annonce: "",
             heure_culte: "",
+            heure_culte_libre: "",
             date_publication: "",
             date_expiration: "",
         });
@@ -1729,7 +1696,7 @@ export default function Index({
             );
             setAnnSelectedIds(new Set());
             showToast("Demandes de prière transmises au Bureau des Conducteurs.");
-        } catch (_e) {
+        } catch {
             showToast("Echec de la validation groupée.");
         } finally {
             setAnnonceProcessing(false);
@@ -1784,7 +1751,7 @@ export default function Index({
             setBulkRefuseAnnoncesIds([]);
             setBulkRefuseAnnoncesReason("");
             showToast("Demandes de prière refusées.");
-        } catch (_e) {
+        } catch {
             showToast("Echec du refus groupé.");
         } finally {
             setAnnonceProcessing(false);
@@ -1803,6 +1770,17 @@ export default function Index({
         }
         if (!annonceForm.date_annonce) {
             showToast("La date de l'annonce est requise.");
+            return;
+        }
+        if (estMotifAutreRequis && !annonceForm.motif_autre.trim()) {
+            showToast("Veuillez préciser le motif sélectionné (« Autre »).");
+            return;
+        }
+        if (
+            String(annonceForm.heure_culte).trim().toLowerCase() === "autre" &&
+            !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(annonceForm.heure_culte_libre)
+        ) {
+            showToast("Précisez l'heure du culte au format HH:MM (ex. 11:30).");
             return;
         }
         try {
@@ -2307,7 +2285,6 @@ export default function Index({
                             setSoumisesPage={setSoumisesPage}
                             toggleSelectAllPage={toggleSelectAllPage}
                             approveSelected={approveSelected}
-                            refuseSelected={refuseSelected}
                             toggleSelected={toggleSelected}
                             openModal={openModal}
                             openFicheModalForActe={openFicheModalForActe}
@@ -2472,43 +2449,95 @@ export default function Index({
                                     </button>
                                 </div>
                             ) : (
-                                <div className="fi-list">
-                                    {flashList.map((a) => {
-                                        const titre = a.details?.titre || "(Sans titre)";
-                                        const contenu = a.details?.contenu || "";
-                                        const statut = a.statut || "SOUMISE";
-                                        const isPublished = statut === "PUBLIEE";
-                                        const isArchived = statut === "ARCHIVEE";
-                                        const dateCreation = a.created_at
-                                            ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) +
-                                              " à " + new Date(a.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-                                            : "—";
-                                        const dateExp = a.date_expiration
-                                            ? new Date(a.date_expiration).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
-                                            : null;
+                                <>
+                                    {/* Filtres lecture seule de l'historique (recherche + statut) */}
+                                    <div className="fi-filters">
+                                        <input
+                                            type="text"
+                                            className="fi-filter-input"
+                                            placeholder="Rechercher un titre ou un contenu…"
+                                            maxLength={100}
+                                            value={fiSearch}
+                                            onChange={(e) => setFiSearch(e.target.value)}
+                                        />
+                                        <select
+                                            className="fi-filter-select"
+                                            value={fiStatut}
+                                            onChange={(e) => setFiStatut(e.target.value)}
+                                        >
+                                            <option value="">Tous les statuts</option>
+                                            <option value="attente">En attente</option>
+                                            <option value="publiee">Publiée</option>
+                                            <option value="archivee">Archivée</option>
+                                            <option value="refusee">Refusée</option>
+                                        </select>
+                                    </div>
+                                    {(() => {
+                                        const q = normalizeSearch(fiSearch.trim());
+                                        const filtered = flashList.filter((a) => {
+                                            if (fiStatut && annGroupeStatut(a.statut || "SOUMISE") !== fiStatut) return false;
+                                            if (!q) return true;
+                                            const hay = normalizeSearch(`${a.details?.titre || ""} ${a.details?.contenu || ""}`);
+                                            return hay.includes(q);
+                                        });
+                                        if (filtered.length === 0) {
+                                            return (
+                                                <div className="fi-empty">
+                                                    <div className="fi-empty-icon"><Megaphone size={32} /></div>
+                                                    <div className="fi-empty-title">Aucune annonce ne correspond aux filtres</div>
+                                                    <div className="fi-empty-sub">Modifiez votre recherche ou réinitialisez les filtres.</div>
+                                                    <button className="fi-btn-new" onClick={() => { setFiSearch(""); setFiStatut(""); }}>
+                                                        Réinitialiser les filtres
+                                                    </button>
+                                                </div>
+                                            );
+                                        }
                                         return (
-                                            <div key={a.id} className={`fi-item ${isPublished ? "fi-published" : isArchived ? "fi-archived" : "fi-pending"}`}>
-                                                <div className="fi-item-top">
-                                                    <div className="fi-item-title">
-                                                        <span className="fi-zap">⚡</span>
-                                                        {titre}
-                                                    </div>
-                                                    <span className={`fi-badge ${isPublished ? "fi-badge-ok" : isArchived ? "fi-badge-arc" : "fi-badge-wait"}`}>
-                                                        {isPublished ? "Publiée" : isArchived ? "Archivée" : "En attente"}
-                                                    </span>
-                                                </div>
-                                                <div className="fi-item-content">{contenu}</div>
-                                                <div className="fi-item-meta">
-                                                    <span><Clock size={12} /> Soumis le {dateCreation}</span>
-                                                    {isPublished && a.date_publication && (
-                                                        <span className="fi-meta-ok"><Check size={12} /> Publié le {new Date(a.date_publication).toLocaleDateString("fr-FR")}</span>
-                                                    )}
-                                                    {dateExp && <span><Calendar size={12} /> Expire le {dateExp}</span>}
-                                                </div>
+                                            <div className="fi-list">
+                                                {filtered.map((a) => {
+                                                    const titre = a.details?.titre || "(Sans titre)";
+                                                    const contenu = a.details?.contenu || "";
+                                                    const statut = a.statut || "SOUMISE";
+                                                    const groupe = annGroupeStatut(statut);
+                                                    const isPublished = groupe === "publiee";
+                                                    const isArchived = groupe === "archivee";
+                                                    const badgeClass = groupe === "publiee" ? "fi-badge-ok"
+                                                        : groupe === "archivee" ? "fi-badge-arc"
+                                                        : groupe === "refusee" ? "fi-badge-refuse"
+                                                        : "fi-badge-wait";
+                                                    const dateCreation = a.created_at
+                                                        ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) +
+                                                          " à " + new Date(a.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+                                                        : "—";
+                                                    const dateExp = a.date_expiration
+                                                        ? new Date(a.date_expiration).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
+                                                        : null;
+                                                    return (
+                                                        <div key={a.id} className={`fi-item ${isPublished ? "fi-published" : isArchived ? "fi-archived" : "fi-pending"}`}>
+                                                            <div className="fi-item-top">
+                                                                <div className="fi-item-title">
+                                                                    <span className="fi-zap"><Zap size={14} /></span>
+                                                                    {titre}
+                                                                </div>
+                                                                <span className={`fi-badge ${badgeClass}`}>
+                                                                    {ANN_GROUPES[groupe].label}
+                                                                </span>
+                                                            </div>
+                                                            <div className="fi-item-content">{contenu}</div>
+                                                            <div className="fi-item-meta">
+                                                                <span><Clock size={12} /> Soumis le {dateCreation}</span>
+                                                                {isPublished && a.date_publication && (
+                                                                    <span className="fi-meta-ok"><Check size={12} /> Publié le {new Date(a.date_publication).toLocaleDateString("fr-FR")}</span>
+                                                                )}
+                                                                {dateExp && <span><Calendar size={12} /> Expire le {dateExp}</span>}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         );
-                                    })}
-                                </div>
+                                    })()}
+                                </>
                             )}
 
                             {/* Modal création Flash Info */}
@@ -3737,6 +3766,17 @@ export default function Index({
                                                     </button>
                                                 ))}
                                             </div>
+                                            {estMotifAutreRequis && (
+                                                <input
+                                                    className="ann-input"
+                                                    style={{ marginTop: 8 }}
+                                                    type="text"
+                                                    maxLength={255}
+                                                    placeholder="Précisez le motif… *"
+                                                    value={annonceForm.motif_autre}
+                                                    onChange={(e) => setAnnonceForm((f) => ({ ...f, motif_autre: e.target.value }))}
+                                                />
+                                            )}
                                         </Field>
                                     )}
                                     {(annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") && (
@@ -3824,21 +3864,24 @@ export default function Index({
                                             />
                                         </Field>
                                         <Field label="Heure du culte" style={{ flex: 1 }}>
-                                            <select
-                                                className="ann-input"
+                                            <HeureCulteSelector
                                                 value={annonceForm.heure_culte}
-                                                onChange={(e) =>
+                                                libreValue={annonceForm.heure_culte_libre}
+                                                onChange={(v) =>
                                                     setAnnonceForm((prev) => ({
                                                         ...prev,
-                                                        heure_culte:
-                                                            e.target.value,
+                                                        heure_culte: v,
                                                     }))
                                                 }
-                                            >
-                                                <option value="">-- Choisir --</option>
-                                                <option value="07:30">7h30</option>
-                                                <option value="09:30">9h30</option>
-                                            </select>
+                                                onChangeLibre={(v) =>
+                                                    setAnnonceForm((prev) => ({
+                                                        ...prev,
+                                                        heure_culte_libre: v,
+                                                    }))
+                                                }
+                                                selectClassName="ann-input"
+                                                inputClassName="ann-input"
+                                            />
                                         </Field>
                                     </div>
                                     <div style={{ display: "flex", gap: 12 }}>
@@ -3891,6 +3934,7 @@ export default function Index({
                                             {selectedMotifLabel && (
                                                 <div className="art-sub" style={{ fontWeight: 600 }}>
                                                     Motif : {selectedMotifLabel}
+                                                    {annonceForm.motif_autre?.trim() && ` — ${annonceForm.motif_autre.trim()}`}
                                                 </div>
                                             )}
                                             <div className="art-sub">
@@ -3927,7 +3971,14 @@ export default function Index({
                                     {annonceForm.heure_culte && (
                                         <RecapRow
                                             label="Heure du culte"
-                                            value={annonceForm.heure_culte}
+                                            value={(() => {
+                                                const resolvee = heureCulteResolve(
+                                                    annonceForm.heure_culte,
+                                                    annonceForm.heure_culte_libre,
+                                                );
+                                                // « Autre » sans heure encore saisie : on affiche le créneau choisi
+                                                return resolvee || String(annonceForm.heure_culte);
+                                            })()}
                                         />
                                     )}
                                     {annonceForm.date_publication && (
@@ -4003,6 +4054,28 @@ export default function Index({
                                             if (!annonceForm.date_annonce) {
                                                 showToast(
                                                     "La date de l'annonce est requise.",
+                                                );
+                                                return;
+                                            }
+                                            if (
+                                                estMotifAutreRequis &&
+                                                !annonceForm.motif_autre.trim()
+                                            ) {
+                                                showToast(
+                                                    "Veuillez préciser le motif sélectionné (« Autre »).",
+                                                );
+                                                return;
+                                            }
+                                            if (
+                                                String(annonceForm.heure_culte)
+                                                    .trim()
+                                                    .toLowerCase() === "autre" &&
+                                                !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(
+                                                    annonceForm.heure_culte_libre,
+                                                )
+                                            ) {
+                                                showToast(
+                                                    "Précisez l'heure du culte au format HH:MM (ex. 11:30).",
                                                 );
                                                 return;
                                             }
@@ -5318,17 +5391,23 @@ const styles = `
 .fi-notice{display:flex;align-items:center;gap:8px;padding:10px 16px;background:rgba(30,64,175,.08);border:1px solid rgba(30,64,175,.18);border-radius:8px;font-size:12px;color:#1e3a8a;font-weight:500}
 .fi-notice strong{font-weight:700}
 .fi-list{display:flex;flex-direction:column;gap:10px}
+.fi-filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.fi-filter-input{flex:1;min-width:180px;padding:8px 12px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;outline:none;background:#fff}
+.fi-filter-input:focus{border-color:#4A7C5E;box-shadow:0 0 0 2px rgba(74,124,94,.12)}
+.fi-filter-select{padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;background:#fff;outline:none;cursor:pointer}
+.fi-filter-select:focus{border-color:#4A7C5E;box-shadow:0 0 0 2px rgba(74,124,94,.12)}
 .fi-item{background:#fff;border-radius:12px;border:1.5px solid #e8e4dc;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .fi-pending{border-left:4px solid #f59e0b}
 .fi-published{border-left:4px solid #4A7C5E}
 .fi-archived{border-left:4px solid #d1d5db;opacity:.7}
 .fi-item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap}
 .fi-item-title{font-size:14px;font-weight:700;color:#1E1B16;display:flex;align-items:center;gap:6px}
-.fi-zap{font-size:14px}
+.fi-zap{display:inline-flex;align-items:center;color:#f59e0b;flex-shrink:0}
 .fi-badge{font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:20px;flex-shrink:0}
 .fi-badge-wait{background:rgba(245,158,11,.1);color:#b45309;border:1px solid rgba(245,158,11,.25)}
 .fi-badge-ok{background:rgba(74,124,94,.1);color:#4A7C5E;border:1px solid rgba(74,124,94,.25)}
 .fi-badge-arc{background:#f3f4f6;color:#6b7280;border:1px solid #e5e7eb}
+.fi-badge-refuse{background:rgba(220,38,38,.08);color:#991b1b;border:1px solid rgba(220,38,38,.25)}
 .fi-item-content{font-size:12.5px;color:#5C5748;line-height:1.55;margin-bottom:8px}
 .fi-item-meta{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:#9C9484}
 .fi-meta-ok{color:#4A7C5E;font-weight:600}

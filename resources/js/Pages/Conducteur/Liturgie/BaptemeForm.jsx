@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
@@ -11,7 +11,6 @@ export default function BaptemeForm({
     backHref: backHrefProp,
     submitUrl: submitUrlProp,
     familyMembers = [],
-    canSelectMember = false,
     typeActe = "bapteme",
 }) {
     const backHref = withBasePath("", backHrefProp);
@@ -462,7 +461,7 @@ export default function BaptemeForm({
                                         <Field label="Date souhaitée *">
                                             <input
                                                 type="date"
-                                                max={new Date().toISOString().split('T')[0]}
+                                                min={new Date().toISOString().split('T')[0]}
                                                 value={form.details.date || ""}
                                                 onChange={(e) =>
                                                     setDetail("date", e.target.value)

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, router } from "@inertiajs/react";
 import {
     ArrowLeft,
@@ -15,6 +15,7 @@ import {
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
+import HeureCulteSelector, { heureCulteResolve } from "../../Liturgie/forms/HeureCulteSelector";
 
 const ACTE_OPTIONS = [
     {
@@ -76,6 +77,28 @@ function getPlaceholder(type) {
     return p[type] || "Rédigez votre message…";
 }
 
+/** Motifs dont le choix impose une précision (`motif_autre`). */
+const MOTIFS_AVEC_PRECISION = ["autres_bienfaits", "autre_probleme"];
+
+/** Formulaire vierge de la demande de prière. */
+const EMPTY_ANNONCE_FORM = {
+    type_annonce: "",
+    motif: "",
+    motif_autre: "",
+    temoignage_public: false,
+    membre_id: "",
+    message: "",
+    date_annonce: "",
+    heure_culte: "",
+    heure_culte_libre: "",
+};
+
+/** Date du jour au format YYYY-MM-DD (pour l'attribut `min` du champ date). */
+function dateAujourdhui() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export default function Selection({
     basePath: basePathProp = "/conducteur/liturgie",
     familyMembers = [],
@@ -86,15 +109,7 @@ export default function Selection({
     const [showAnnonceModal, setShowAnnonceModal] = useState(false);
     const [annonceStep, setAnnonceStep] = useState(1);
     const [annonceProcessing, setAnnonceProcessing] = useState(false);
-    const [annonceForm, setAnnonceForm] = useState({
-        type_annonce: "",
-        motif: "",
-        temoignage_public: false,
-        membre_id: "",
-        message: "",
-        date_annonce: "",
-        heure_culte: "",
-    });
+    const [annonceForm, setAnnonceForm] = useState(EMPTY_ANNONCE_FORM);
     const [toast, setToast] = useState(null);
 
     const selectedType = ANNONCE_TYPES.find(
@@ -114,15 +129,7 @@ export default function Selection({
     };
 
     const openAnnonce = () => {
-        setAnnonceForm({
-            type_annonce: "",
-            motif: "",
-            temoignage_public: false,
-            membre_id: "",
-            message: "",
-            date_annonce: "",
-            heure_culte: "",
-        });
+        setAnnonceForm(EMPTY_ANNONCE_FORM);
         setAnnonceStep(1);
         setShowAnnonceModal(true);
     };
@@ -131,15 +138,33 @@ export default function Selection({
         if (annonceProcessing) return;
         setShowAnnonceModal(false);
         setAnnonceStep(1);
-        setAnnonceForm({
-            type_annonce: "",
-            motif: "",
-            temoignage_public: false,
-            membre_id: "",
-            message: "",
-            date_annonce: "",
-            heure_culte: "",
-        });
+        setAnnonceForm(EMPTY_ANNONCE_FORM);
+    };
+
+    // La précision « motif_autre » est obligatoire quand le motif « Autre » est choisi
+    const estMotifAutreRequis =
+        (annonceForm.type_annonce === "grace" ||
+            annonceForm.type_annonce === "priere") &&
+        MOTIFS_AVEC_PRECISION.includes(annonceForm.motif);
+
+    // Contrôle commun aux boutons « Suivant » et « Soumettre »
+    const validerChampsDetails = () => {
+        if (!annonceForm.message.trim()) {
+            notify("Le message est obligatoire.", "error");
+            return false;
+        }
+        if (estMotifAutreRequis && !annonceForm.motif_autre.trim()) {
+            notify("Veuillez préciser le motif sélectionné (« Autre »).", "error");
+            return false;
+        }
+        if (
+            String(annonceForm.heure_culte).trim().toLowerCase() === "autre" &&
+            !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(annonceForm.heure_culte_libre)
+        ) {
+            notify("Précisez l'heure du culte au format HH:MM (ex. 11:30).", "error");
+            return false;
+        }
+        return true;
     };
 
     const submitAnnonce = async () => {
@@ -155,6 +180,7 @@ export default function Selection({
             notify("Veuillez sélectionner un motif.", "error");
             return;
         }
+        if (!validerChampsDetails()) return;
         try {
             setAnnonceProcessing(true);
             await axios.post(
@@ -448,6 +474,22 @@ export default function Selection({
                                                         </button>
                                                     ))}
                                                 </div>
+                                                {estMotifAutreRequis && (
+                                                    <input
+                                                        className="sel-ann-input"
+                                                        style={{ marginTop: 8 }}
+                                                        type="text"
+                                                        maxLength={255}
+                                                        placeholder="Précisez le motif… *"
+                                                        value={annonceForm.motif_autre}
+                                                        onChange={(e) =>
+                                                            setAnnonceForm((f) => ({
+                                                                ...f,
+                                                                motif_autre: e.target.value,
+                                                            }))
+                                                        }
+                                                    />
+                                                )}
                                             </SelField>
 
                                             <SelField
@@ -549,7 +591,7 @@ export default function Selection({
                                                 <input
                                                     className="sel-ann-input"
                                                     type="date"
-                                                    max={new Date().toISOString().split('T')[0]}
+                                                    min={dateAujourdhui()}
                                                     value={annonceForm.date_annonce}
                                                     onChange={(e) =>
                                                         setAnnonceForm((f) => ({
@@ -565,23 +607,24 @@ export default function Selection({
                                                 icon={<Clock size={13} />}
                                                 style={{ flex: "1 1 140px" }}
                                             >
-                                                <input
-                                                    className="sel-ann-input"
-                                                    type="time"
-                                                    list="sel-heures-culte"
+                                                <HeureCulteSelector
                                                     value={annonceForm.heure_culte}
-                                                    onChange={(e) =>
+                                                    libreValue={annonceForm.heure_culte_libre}
+                                                    onChange={(v) =>
                                                         setAnnonceForm((f) => ({
                                                             ...f,
-                                                            heure_culte:
-                                                                e.target.value,
+                                                            heure_culte: v,
                                                         }))
                                                     }
+                                                    onChangeLibre={(v) =>
+                                                        setAnnonceForm((f) => ({
+                                                            ...f,
+                                                            heure_culte_libre: v,
+                                                        }))
+                                                    }
+                                                    selectClassName="sel-ann-input"
+                                                    inputClassName="sel-ann-input"
                                                 />
-                                                <datalist id="sel-heures-culte">
-                                                    <option value="07:30" label="7h30" />
-                                                    <option value="09:30" label="9h30" />
-                                                </datalist>
                                             </SelField>
                                         </div>
                                     </div>
@@ -607,6 +650,7 @@ export default function Selection({
                                             {selectedMotifLabel && (
                                                 <div style={{ fontSize: 11, color: "#9C9484", marginTop: 2, fontWeight: 600 }}>
                                                     Motif : {selectedMotifLabel}
+                                                    {annonceForm.motif_autre.trim() && ` — ${annonceForm.motif_autre.trim()}`}
                                                 </div>
                                             )}
                                             <div style={{ fontSize: 11, color: "#9C9484", marginTop: 2 }}>
@@ -640,7 +684,14 @@ export default function Selection({
                                     {annonceForm.heure_culte && (
                                         <SelRecapRow
                                             label="Heure du culte"
-                                            value={annonceForm.heure_culte}
+                                            value={(() => {
+                                                const resolvee = heureCulteResolve(
+                                                    annonceForm.heure_culte,
+                                                    annonceForm.heure_culte_libre,
+                                                );
+                                                // « Autre » sans heure encore saisie : on affiche le créneau choisi
+                                                return resolvee || String(annonceForm.heure_culte);
+                                            })()}
                                         />
                                     )}
                                     <div style={{ background: "#F5F4F0", borderRadius: 8, padding: 13 }}>
@@ -712,16 +763,7 @@ export default function Selection({
                                             );
                                             return;
                                         }
-                                        if (
-                                            annonceStep === 2 &&
-                                            !annonceForm.message.trim()
-                                        ) {
-                                            notify(
-                                                "Le message est obligatoire.",
-                                                "error",
-                                            );
-                                            return;
-                                        }
+                                        if (annonceStep === 2 && !validerChampsDetails()) return;
                                         setAnnonceStep((s) => s + 1);
                                     }}
                                 >

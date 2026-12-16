@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -12,7 +12,6 @@ export default function NaissanceForm({
     submitUrl: submitUrlProp,
     familyMembers = [],
     classes = [],
-    canSelectMember = false,
 }) {
     const backHref = withBasePath("", backHrefProp);
     const submitUrl = withBasePath("", submitUrlProp);
@@ -26,7 +25,6 @@ export default function NaissanceForm({
         toasts,
         removeToast,
         success: showSuccess,
-        error: showError,
         handleApiError,
     } = useToastWithErrorHandling();
 
@@ -572,6 +570,7 @@ export default function NaissanceForm({
                                     <Field label="Date de culte">
                                         <input
                                             type="date"
+                                            min={new Date().toISOString().split('T')[0]}
                                             value={
                                                 form.details.date_presentation
                                             }
