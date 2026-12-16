@@ -20,6 +20,7 @@ const ICONES = {
     pasteur: Cross,
     publication: Globe,
     celebration: Sparkles,
+    finalisation: Sparkles,
 };
 
 function IconeEtape({ etape, size }) {
@@ -104,8 +105,8 @@ export default function ActeStepline({ steps = [], variante = "compact" }) {
                         <div className="uf-step-lbl">{etape.label}</div>
                         {etape.qui && <div className="uf-step-who" title={etape.qui}>{etape.qui}</div>}
                         {etape.date && <div className="uf-step-date">{etape.date}</div>}
-                        {!etape.qui && !etape.date && etape.etat === "active" && (
-                            <div className="uf-step-wait">{etape.note || "En cours"}</div>
+                        {!etape.qui && !etape.date && (etape.etat === "active" || etape.etat === "wait") && (
+                            <div className="uf-step-wait">{etape.etat === "active" ? etape.note || "En cours" : "En attente"}</div>
                         )}
                         {etape.commentaire && (etape.etat === "refused" || etape.etat === "warning") && (
                             <div className="uf-step-comment" title={etape.commentaire}>

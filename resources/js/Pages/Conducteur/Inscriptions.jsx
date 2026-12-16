@@ -43,8 +43,6 @@ import {
     Ban,
     ToggleLeft,
     ToggleRight,
-    Megaphone,
-    Zap,
     Archive,
     AlertCircle,
     CreditCard,
@@ -283,7 +281,6 @@ export default function Inscriptions({
     rejectedCount = 0,
     userFamilyId = null,
     pendingTransfersCount = 0,
-    flashInfoAnnonces = [],
 }) {
     const formatDateDisplay = (value, fallback = "N/A") => {
         if (!value) return fallback;
@@ -368,57 +365,8 @@ export default function Inscriptions({
         setPagination({ ...pagination, [tab]: newPage });
     };
 
-    // --- ÉTAT FLASH INFO ---
-    const [flashInfoList, setFlashInfoList] = useState(flashInfoAnnonces);
-    const [showFlashModal, setShowFlashModal] = useState(false);
-    const [flashForm, setFlashForm] = useState({ titre: "", contenu: "", date_expiration: "" });
-    const [flashSubmitting, setFlashSubmitting] = useState(false);
-    const [flashErrors, setFlashErrors] = useState({});
-    const [flashSearch, setFlashSearch] = useState("");
-
-    const handleFlashSubmit = async (e) => {
-        e.preventDefault();
-        const newErrors = {};
-        if (!flashForm.titre.trim()) newErrors.titre = "Le titre est obligatoire.";
-        if (!flashForm.contenu.trim()) newErrors.contenu = "Le contenu est obligatoire.";
-        if (Object.keys(newErrors).length) { setFlashErrors(newErrors); return; }
-        setFlashSubmitting(true);
-        try {
-            const res = await axios.post(withBasePath("", "/conducteur/flash-info"), {
-                titre: flashForm.titre,
-                contenu: flashForm.contenu,
-                date_expiration: flashForm.date_expiration || null,
-            });
-            setFlashInfoList((prev) => [res.data.annonce, ...prev]);
-            setFlashForm({ titre: "", contenu: "", date_expiration: "" });
-            setFlashErrors({});
-            setShowFlashModal(false);
-            showSuccessToast("✅ Annonce soumise ! Elle sera publiée après validation par l'administrateur.");
-        } catch (err) {
-            const msg = err.response?.data?.message || "Une erreur est survenue.";
-            showError("❌ " + msg);
-        } finally {
-            setFlashSubmitting(false);
-        }
-    };
-
-    // KPI de l'onglet Flash Info, calculés sur les annonces du conducteur (flashInfoList)
-    const flashStatut = (a) => a.statut || "SOUMISE";
-    const annEnAttente = flashInfoList.filter((a) => flashStatut(a) === "SOUMISE");
-    const annPubliees = flashInfoList.filter((a) => flashStatut(a) === "PUBLIEE");
-    const annRefusees = flashInfoList.filter((a) => flashStatut(a).startsWith("REFUSEE"));
-
-    const filteredFlash = flashInfoList.filter((a) => {
-        if (!flashSearch.trim()) return true;
-        const q = flashSearch.toLowerCase();
-        return (
-            (a.details?.titre || "").toLowerCase().includes(q) ||
-            (a.details?.contenu || "").toLowerCase().includes(q)
-        );
-    });
-
     // --- ÉTAT ---
-    const [activeTab, setActiveTab] = useState("members"); // Onglet actif : families, members, flash-info
+    const [activeTab, setActiveTab] = useState("members"); // Onglet actif : families, members
 
     // --- AJOUT DES FILTRES ---
     const [filters, setFilters] = useState({
@@ -2027,12 +1975,6 @@ setSelectedMember(normalized);
                                 </span>
                             )}
                         </button>
-                        <button
-                            onClick={() => switchTab("flash-info")}
-                            className={`px-6 py-3 rounded-xl font-bold transition transform hover:scale-[1.02] flex items-center gap-2 whitespace-nowrap ${activeTab === "flash-info" ? "bg-yellow-400 text-gray-900 shadow-lg" : "bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20"}`}
-                        >
-                            <Megaphone className="w-5 h-5" /> Flash Info
-                        </button>
                     </div>
                     {/* KPI CARDS - Adaptent selon l'onglet actif (unifié depuis l'ancien "STATS MEMBRES") */}
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
@@ -2088,34 +2030,6 @@ setSelectedMember(normalized);
                                     icon={<Users className="w-5 h-5" />}
                                     label="Responsables"
                                     value={membersOnly.filter(m => m.is_responsable || m.is_family_responsible || m.responsable_famille).length}
-                                    color="blue"
-                                />
-                            </>
-                        )}
-                        {activeTab === "flash-info" && (
-                            <>
-                                <KpiCard
-                                    icon={<Megaphone className="w-5 h-5" />}
-                                    label="Annonces en attente"
-                                    value={annEnAttente.length}
-                                    color="yellow"
-                                />
-                                <KpiCard
-                                    icon={<Megaphone className="w-5 h-5" />}
-                                    label="Annonces publiées"
-                                    value={annPubliees.length}
-                                    color="green"
-                                />
-                                <KpiCard
-                                    icon={<AlertCircle className="w-5 h-5" />}
-                                    label="Annonces refusées"
-                                    value={annRefusees.length}
-                                    color="red"
-                                />
-                                <KpiCard
-                                    icon={<Users className="w-5 h-5" />}
-                                    label="Vos annonces"
-                                    value={flashInfoList.length}
                                     color="blue"
                                 />
                             </>
@@ -3076,213 +2990,6 @@ setSelectedMember(normalized);
                                 itemsCount={filteredItems.length}
                                 itemsPerPage={ITEMS_PER_PAGE}
                             />
-                        </div>
-                    ) : activeTab === "flash-info" ? (
-                        /* ══════════ ONGLET FLASH INFO ══════════ */
-                        <div className="space-y-6">
-                            {/* Header */}
-                            <div className="flex items-center justify-between flex-wrap gap-4">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-                                        <Megaphone className="w-6 h-6 text-white" />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-xl font-bold text-white">Flash Info Paroissial</h2>
-                                        <p className="text-blue-200 text-sm">Soumettez des informations à diffuser dans toute la communauté</p>
-                                    </div>
-                                </div>
-                                <button
-                                    onClick={() => setShowFlashModal(true)}
-                                    className="flex items-center gap-2 px-5 py-2.5 bg-yellow-400 hover:bg-yellow-300 text-gray-900 font-bold rounded-xl shadow-lg transition-all hover:scale-105 active:scale-95"
-                                >
-                                    <Plus className="w-4 h-4" />
-                                    Faire une annonce
-                                </button>
-                            </div>
-
-                            {/* Bandeau info */}
-                            <div className="flex items-start gap-3 bg-blue-600/20 border border-blue-400/30 rounded-xl px-5 py-4 text-blue-100 text-sm">
-                                <Zap className="w-5 h-5 flex-shrink-0 text-yellow-300 mt-0.5" />
-                                <span>
-                                    Vos annonces sont soumises à l'<strong>administrateur</strong> pour validation avant d'apparaître dans le flash info visible par toute la plateforme.
-                                </span>
-                            </div>
-
-                            {/* Barre de recherche */}
-                            <div className="relative">
-                                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                                <input
-                                    type="text"
-                                    value={flashSearch}
-                                    onChange={(e) => setFlashSearch(e.target.value)}
-                                    placeholder="Rechercher par titre ou contenu…"
-                                    className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-white/40 outline-none focus:border-yellow-400/60 focus:bg-white/15 transition-all"
-                                />
-                            </div>
-
-                            {/* Liste */}
-                            <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20 space-y-3">
-                                {filteredFlash.length === 0 ? (
-                                    <div className="text-center py-10">
-                                        <Megaphone className="w-12 h-12 text-white/30 mx-auto mb-3" />
-                                        <p className="text-white/60 text-sm">
-                                            {flashSearch ? "Aucun résultat pour votre recherche." : "Aucune annonce soumise pour le moment."}
-                                        </p>
-                                        {!flashSearch && (
-                                            <button
-                                                onClick={() => setShowFlashModal(true)}
-                                                className="mt-4 px-4 py-2 bg-yellow-400 hover:bg-yellow-300 text-gray-900 rounded-lg text-sm font-semibold transition-colors"
-                                            >
-                                                + Faire ma première annonce
-                                            </button>
-                                        )}
-                                    </div>
-                                ) : (
-                                    filteredFlash.map((a) => {
-                                        const titre = a.details?.titre || "(Sans titre)";
-                                        const contenu = a.details?.contenu || "";
-                                        const statut = a.statut || "SOUMISE";
-                                        const dateCreation = a.created_at
-                                            ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
-                                            : "—";
-                                        const datePublication = a.date_publication
-                                            ? new Date(a.date_publication).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
-                                            : null;
-                                        const dateExp = a.date_expiration
-                                            ? new Date(a.date_expiration).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
-                                            : null;
-                                        const isPublished = statut === "PUBLIEE";
-                                        const isArchived = statut === "ARCHIVEE";
-                                        return (
-                                            <div key={a.id} className={`bg-white rounded-xl border shadow-sm p-4 flex flex-col gap-2 ${isPublished ? "border-green-200" : isArchived ? "border-gray-200 opacity-60" : "border-yellow-200"}`}>
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div className="flex items-center gap-2 min-w-0">
-                                                        <Zap className={`w-4 h-4 flex-shrink-0 ${isPublished ? "text-green-500" : "text-yellow-500"}`} />
-                                                        <span className="font-semibold text-gray-900 truncate">{titre}</span>
-                                                    </div>
-                                                    <span className={`flex-shrink-0 text-xs font-bold px-3 py-1 rounded-full border ${
-                                                        isPublished
-                                                            ? "bg-green-50 text-green-700 border-green-200"
-                                                            : isArchived
-                                                              ? "bg-gray-50 text-gray-500 border-gray-200"
-                                                              : "bg-yellow-50 text-yellow-700 border-yellow-200"
-                                                    }`}>
-                                                        {isPublished ? "✅ Publiée" : isArchived ? "Archivée" : "⏳ En attente de validation"}
-                                                    </span>
-                                                </div>
-                                                <p className="text-sm text-gray-600 line-clamp-2">{contenu}</p>
-                                                <div className="flex items-center gap-4 text-xs text-gray-400 mt-1 flex-wrap">
-                                                    <span className="flex items-center gap-1">
-                                                        <Calendar className="w-3.5 h-3.5" />
-                                                        Soumise le {dateCreation}
-                                                    </span>
-                                                    {isPublished && datePublication && (
-                                                        <span className="flex items-center gap-1 text-green-500">
-                                                            <CheckCircle className="w-3.5 h-3.5" />
-                                                            Publiée le {datePublication}
-                                                        </span>
-                                                    )}
-                                                    {dateExp && (
-                                                        <span className="flex items-center gap-1">
-                                                            <Clock className="w-3.5 h-3.5" />
-                                                            Expire le {dateExp}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        );
-                                    })
-                                )}
-                            </div>
-
-                            {/* Modal création flash info */}
-                            {showFlashModal && (
-                                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                                    <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => { setShowFlashModal(false); setFlashErrors({}); }} />
-                                    <div className="relative z-10 bg-white rounded-2xl shadow-2xl w-full max-w-lg">
-                                        <form onSubmit={handleFlashSubmit}>
-                                            <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
-                                                        <Megaphone className="w-5 h-5 text-blue-600" />
-                                                    </div>
-                                                    <div>
-                                                        <h2 className="text-lg font-bold text-gray-900">Nouvelle annonce Flash Info</h2>
-                                                        <p className="text-xs text-gray-500">Sera publiée après validation par l'administrateur</p>
-                                                    </div>
-                                                </div>
-                                                <button type="button" onClick={() => { setShowFlashModal(false); setFlashErrors({}); }} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg">
-                                                    <X className="w-5 h-5" />
-                                                </button>
-                                            </div>
-                                            <div className="px-6 py-5 space-y-4">
-                                                <div>
-                                                    <label className="block text-sm font-semibold text-gray-700 mb-1">Titre <span className="text-red-500">*</span></label>
-                                                    <input
-                                                        type="text"
-                                                        className={`w-full h-11 border rounded-lg px-4 text-sm outline-none transition-all focus:shadow-md ${flashErrors.titre ? "border-red-400 focus:border-red-400" : "border-gray-300 focus:border-blue-500"}`}
-                                                        placeholder="ex: Réunion de prière, Service du dimanche..."
-                                                        value={flashForm.titre}
-                                                        onChange={(e) => {
-                                                            setFlashForm((p) => ({ ...p, titre: e.target.value }));
-                                                            setFlashErrors((p) => ({ ...p, titre: "" }));
-                                                        }}
-                                                    />
-                                                    {flashErrors.titre && <p className="text-red-500 text-xs mt-1">{flashErrors.titre}</p>}
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-semibold text-gray-700 mb-1">Message <span className="text-red-500">*</span></label>
-                                                    <textarea
-                                                        rows={4}
-                                                        className={`w-full border rounded-lg px-4 py-3 text-sm outline-none transition-all resize-none focus:shadow-md ${flashErrors.contenu ? "border-red-400 focus:border-red-400" : "border-gray-300 focus:border-blue-500"}`}
-                                                        placeholder="Rédigez votre message ici. Il sera affiché dans le flash info après validation..."
-                                                        value={flashForm.contenu}
-                                                        onChange={(e) => {
-                                                            setFlashForm((p) => ({ ...p, contenu: e.target.value }));
-                                                            setFlashErrors((p) => ({ ...p, contenu: "" }));
-                                                        }}
-                                                    />
-                                                    <div className="flex justify-between mt-1">
-                                                        {flashErrors.contenu ? <p className="text-red-500 text-xs">{flashErrors.contenu}</p> : <span />}
-                                                        <span className="text-xs text-gray-400">{flashForm.contenu.length}/2000</span>
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-semibold text-gray-700 mb-1">
-                                                        Date d'expiration
-                                                        <span className="ml-1 text-xs text-gray-400 font-normal">(optionnel)</span>
-                                                    </label>
-                                                    <input
-                                                        type="date"
-                                                        className="w-full h-11 border border-gray-300 rounded-lg px-4 text-sm outline-none focus:border-blue-500 focus:shadow-md transition-all"
-                                                        value={flashForm.date_expiration}
-                                                        min={new Date().toISOString().split("T")[0]}
-                                                        onChange={(e) => setFlashForm((p) => ({ ...p, date_expiration: e.target.value }))}
-                                                    />
-                                                </div>
-                                                <div className="flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-lg px-4 py-3 text-xs text-amber-700">
-                                                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                                                    Cette annonce sera visible <strong>uniquement après validation par l'administrateur</strong>.
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center justify-end gap-3 px-6 pb-6">
-                                                <button type="button" onClick={() => { setShowFlashModal(false); setFlashErrors({}); }} className="px-5 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                                                    Annuler
-                                                </button>
-                                                <button type="submit" disabled={flashSubmitting} className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-md">
-                                                    {flashSubmitting ? (
-                                                        <><svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" /></svg> Envoi...</>
-                                                    ) : (
-                                                        <><Megaphone className="w-4 h-4" /> Soumettre</>
-                                                    )}
-                                                </button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     ) : (
                         // TABLEAU DES INSCRIPTIONS (pending, approved, rejected)

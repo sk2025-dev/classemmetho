@@ -2,9 +2,13 @@
  * Moteur de la stepline unifiée (cartes + modale) du flux « Mes actes ».
  *
  * Une seule logique pour tous les types, avec des étapes propres à chaque famille :
- *  - acte liturgique  : Soumise → Conducteur → Bureau des conducteurs → Pasteur (→ Célébration pour un mariage)
- *  - demande de prière : Soumise → Conducteur → Bureau des conducteurs → Pasteur → Publication
+ *  - acte liturgique  : Soumise → Conducteur → Bureau des conducteurs → Pasteur → étape finale
+ *    (Célébration pour un mariage, Publication pour une prière, Célébrée / Finalisée ailleurs)
  *  - dossier sacrement : Soumis → Contrôle conducteur → Liste transmise → Bureau → Pasteur → Célébration
+ *
+ * Toute la chaîne d'acteurs est donc toujours représentée de bout en bout : chaque type
+ * d'acte se termine par son étape finale, avec exécuteur + date quand elle est franchie
+ * et libellé « En attente » explicite quand elle reste à venir.
  *
  * Chaque étape franchie affiche QUI l'a traitée et QUAND (dd/mm/yyyy HH:mm), à partir de
  * l'historique (statut_precedent → statut_nouveau). Une étape refusée affiche aussi le motif.
@@ -63,7 +67,13 @@ function etapesActe(acte) {
         {
             key: "bureau",
             label: "Bureau des conducteurs",
-            evenements: [transition(["TRANSMISE_AU_BUREAU_CONDUCTEUR"], ["TRANSMISE_AU_PASTEUR"])],
+            // est(TBUREAU) d'abord : pour les données qui n'ont que l'arrivée au bureau
+            // (pas encore de transmission au pasteur), l'étape affiche au moins le nom
+            // de l'arrivée ; puis l'événement de transmission, si présent.
+            evenements: [
+                est(["TRANSMISE_AU_BUREAU_CONDUCTEUR"]),
+                transition(["TRANSMISE_AU_BUREAU_CONDUCTEUR"], ["TRANSMISE_AU_PASTEUR"]),
+            ],
             repli: acte.bureau_conducteur,
         },
         {
@@ -80,6 +90,15 @@ function etapesActe(acte) {
         etapes.push({ key: "publication", label: "Publication", evenements: [est(["PUBLIEE"])] });
     } else if (low(acte.type_acte) === "mariage") {
         etapes.push({ key: "celebration", label: "Célébration" });
+    } else {
+        // Étape finale générique (naissance, décès, etc.) : sans elle la chaîne
+        // s'arrêtait à « Pasteur » alors que CELEBRE / TERMINE existent dans le circuit.
+        etapes.push({
+            key: "finalisation",
+            label: "Célébrée / Finalisée",
+            evenements: [est(["CELEBRE"]), est(["TERMINE"]), est(["ARCHIVEE"])],
+            repli: acte.pasteur,
+        });
     }
     return etapes;
 }
@@ -104,7 +123,12 @@ function etapesSacrement(acte) {
         {
             key: "bureau",
             label: "Bureau des conducteurs",
-            evenements: [transition(["TRANSMISE_AU_BUREAU_CONDUCTEUR"], ["TRANSMISE_AU_PASTEUR"])],
+            // Même double prédicat que pour un acte : arrivée au bureau d'abord,
+            // puis transmission au pasteur si présente.
+            evenements: [
+                est(["TRANSMISE_AU_BUREAU_CONDUCTEUR"]),
+                transition(["TRANSMISE_AU_BUREAU_CONDUCTEUR"], ["TRANSMISE_AU_PASTEUR"]),
+            ],
             repli: acte.bureau_conducteur,
         },
         { key: "pasteur", label: "Pasteur", evenements: [est(["VALIDEE"])], repli: acte.pasteur },
@@ -171,6 +195,11 @@ function positionActe(acte, hists, nbEtapes) {
     if (rang === 4) {
         if (priere) return statut === "PUBLIEE" ? { courante: 99 } : { courante: 4, note: "Publication en cours" };
         if (low(acte.type_acte) === "mariage") return ceremonieMariage(acte);
+        // Type générique (naissance, décès, etc.) : la décision pastorale est prise,
+        // l'étape finale « Célébrée / Finalisée » reste à franchir. Les statuts terminaux
+        // (CELEBRE / TERMINE / ARCHIVEE, rang 99) passent par le return ci-dessous et
+        // donnent toutes les étapes « done », finale comprise.
+        return { courante: 4, note: statut === "PUBLIEE" ? "Publication en cours" : "En attente de finalisation" };
     }
     return { courante: rang };
 }

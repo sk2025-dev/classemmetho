@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Conducteur;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActeLiturgique;
 use App\Models\Classe;
 use App\Models\Family;
 use App\Models\Fonction;
@@ -385,6 +384,16 @@ class InscriptionsController extends Controller
                         'famille_id' => $member->family_id,
                         'famille_nom' => $member->family?->nom,
                         'code_famille' => $member->family?->code_famille,
+                        // Un membre est « responsable » s'il porte le role responsable_famille
+                        // ou s'il est le responsable attitré (responsable_id) de sa famille.
+                        // Utilisé par le KPI « Responsables » de la page Inscriptions.
+                        'is_family_responsible' => (
+                            $member->role === 'responsable_famille'
+                            || \App\Models\Family::withTrashed()
+                                ->where('id', $member->family_id)
+                                ->where('responsable_id', $member->id)
+                                ->exists()
+                        ),
                         'ancienne_famille_code' => $originFamilyCode,
                         'nouvelle_famille_code' => count($familyCodeHistory) > 1 ? $member->family?->code_famille : null,
                         'code_famille_historique' => $familyCodeHistory,
@@ -570,14 +579,6 @@ class InscriptionsController extends Controller
 
             $pendingTransfersCount = $pendingAsSource + $pendingAsTarget;
 
-            $flashInfoAnnonces = ActeLiturgique::annonces()
-                ->whereNull('family_id')
-                ->where('conducteur_id', $user->id)
-                // 'annonce' : type créé par AnnonceController@storeFlashInfo.
-                ->whereIn('type_acte', ['annonce', 'generale', 'flash_info'])
-                ->latest()
-                ->get(['id', 'reference', 'statut', 'details', 'date_publication', 'date_expiration', 'created_at']);
-
             return Inertia::render('Conducteur/Inscriptions', [
                 'inscriptions' => $allInscriptions,
                 'members' => $members,
@@ -589,7 +590,6 @@ class InscriptionsController extends Controller
                 'membersCount' => $membersCount,
                 'userFamilyId' => $user->family_id,
                 'pendingTransfersCount' => $pendingTransfersCount,
-                'flashInfoAnnonces' => $flashInfoAnnonces,
             ]);
         } catch (\Exception $e) {
             Log::error('Erreur InscriptionsController@index: ' . $e->getMessage());

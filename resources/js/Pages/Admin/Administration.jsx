@@ -479,8 +479,10 @@ export default function AdminPage({
                 </div>
             </div>
 
-            {/* Contenu Principal */}
-            <div className="relative z-10 flex-1 flex flex-col pt-4 overflow-hidden px-4 sm:px-6 lg:px-8 pb-8">
+            {/* Contenu Principal — pas de z-index ici : un z-index sur ce conteneur
+                crée un contexte d'empilement qui piège les modales `fixed` des
+                onglets (z-[90]/z-[100]) sous le header sticky z-50. */}
+            <div className="relative flex-1 flex flex-col pt-4 overflow-hidden px-4 sm:px-6 lg:px-8 pb-8">
                 {activeTab === "utilisateurs" && (
                     <TabUtilisateurs
                         rawData={dataByType}

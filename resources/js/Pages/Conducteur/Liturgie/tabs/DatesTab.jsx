@@ -11,6 +11,7 @@ export default function DatesTab({
     approveSelectedCeremony,
     toggleCeremonySelect,
     openModal,
+    onDetail,
     formatDate,
     formatDateTime,
     ceremonyStatusLabel,
@@ -20,6 +21,9 @@ export default function DatesTab({
     const [search, setSearch]           = useState("");
     const [filterClasse, setFilterClasse] = useState("");
     const [filterStatut, setFilterStatut] = useState("");
+    // Filtre de période (du / au) appliqué à la date choisie pour la cérémonie.
+    const [filterDebut, setFilterDebut] = useState("");
+    const [filterFin, setFilterFin]     = useState("");
 
     // Valeurs uniques pour les filtres
     const uniqueClasses = useMemo(() => (
@@ -39,9 +43,13 @@ export default function DatesTab({
             ].some((v) => String(v ?? "").toLowerCase().includes(q));
             const byClasse = !filterClasse || row.classeName === filterClasse;
             const byStatut = !filterStatut || row.ceremonyStatut === filterStatut;
-            return bySearch && byClasse && byStatut;
+            // Période du/au comparée sur la date choisie (AAAA-MM-JJ).
+            const dateChoisie = String(row.dateChosen ?? "").slice(0, 10);
+            const byDebut = !filterDebut || !dateChoisie || dateChoisie >= filterDebut;
+            const byFin   = !filterFin   || !dateChoisie || dateChoisie <= filterFin;
+            return bySearch && byClasse && byStatut && byDebut && byFin;
         });
-    }, [ceremonyHistoryRows, search, filterClasse, filterStatut]);
+    }, [ceremonyHistoryRows, search, filterClasse, filterStatut, filterDebut, filterFin]);
 
     const totalPages = Math.max(1, Math.ceil(filteredRows.length / ROWS_PER_PAGE));
     const safePage   = Math.min(page, totalPages);
@@ -291,6 +299,18 @@ export default function DatesTab({
                                             </div>
                                         </div>
                                         <div className="date-card-actions">
+                                            {/* Ouvre la modale de détails complète
+                                                (ActeDetailsModal : conjoint(e), témoins,
+                                                créneau, lieu, dates avec heure, historique) */}
+                                            {onDetail && (
+                                                <button
+                                                    className="btn-see date-card-button"
+                                                    type="button"
+                                                    onClick={() => onDetail(acte.id)}
+                                                >
+                                                    Voir détails
+                                                </button>
+                                            )}
                                             <button
                                                 className="btn-see date-card-button"
                                                 type="button"
@@ -335,9 +355,8 @@ export default function DatesTab({
                         </div>
                     </div>
 
-                    {/* Recherche + Filtres */}
-                    {ceremonyHistoryRows.length > 0 && (
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "12px 0 10px" }}>
+                    {/* Recherche + Filtres — TOUJOURS affichés, même à 0 résultat */}
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "12px 0 10px" }}>
                             {/* Recherche */}
                             <div style={{ position: "relative", flex: "1 1 180px", minWidth: 160 }}>
                                 <svg
@@ -380,11 +399,28 @@ export default function DatesTab({
                                 ))}
                             </select>
 
+                            {/* Filtre de période : du */}
+                            <input
+                                type="date"
+                                aria-label="Dates à partir du"
+                                value={filterDebut}
+                                onChange={(e) => { setFilterDebut(e.target.value); resetPage(); }}
+                                style={{ ...inputStyle, flex: "0 1 140px", cursor: "pointer" }}
+                            />
+                            {/* Filtre de période : au */}
+                            <input
+                                type="date"
+                                aria-label="Dates jusqu'au"
+                                value={filterFin}
+                                onChange={(e) => { setFilterFin(e.target.value); resetPage(); }}
+                                style={{ ...inputStyle, flex: "0 1 140px", cursor: "pointer" }}
+                            />
+
                             {/* Réinitialiser */}
-                            {(search || filterClasse || filterStatut) && (
+                            {(search || filterClasse || filterStatut || filterDebut || filterFin) && (
                                 <button
                                     type="button"
-                                    onClick={() => { setSearch(""); setFilterClasse(""); setFilterStatut(""); resetPage(); }}
+                                    onClick={() => { setSearch(""); setFilterClasse(""); setFilterStatut(""); setFilterDebut(""); setFilterFin(""); resetPage(); }}
                                     style={{
                                         height: 34,
                                         border: "1px solid #e0e0ec",
@@ -406,7 +442,6 @@ export default function DatesTab({
                                 {filteredRows.length} résultat{filteredRows.length !== 1 ? "s" : ""}
                             </span>
                         </div>
-                    )}
 
                     {ceremonyHistoryRows.length === 0 ? (
                         <div className="empty empty-history">
@@ -436,7 +471,27 @@ export default function DatesTab({
                                     </thead>
                                     <tbody>
                                         {pagedRows.map((row, idx) => (
-                                            <tr key={row.rowKey}>
+                                            <tr
+                                                key={row.rowKey}
+                                                /* Clic sur la ligne → modale de détails
+                                                   complète du dossier (ActeDetailsModal). */
+                                                onClick={
+                                                    onDetail && row.id
+                                                        ? () => onDetail(row.id)
+                                                        : undefined
+                                                }
+                                                style={{
+                                                    cursor:
+                                                        onDetail && row.id
+                                                            ? "pointer"
+                                                            : "default",
+                                                }}
+                                                title={
+                                                    onDetail && row.id
+                                                        ? "Voir les détails du dossier"
+                                                        : undefined
+                                                }
+                                            >
                                                 <td>{(safePage - 1) * ROWS_PER_PAGE + idx + 1}</td>
                                                 <td>{row.reference}</td>
                                                 <td>{row.memberName}</td>

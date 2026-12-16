@@ -78,7 +78,9 @@ class LiturgieController extends Controller
         $user = Auth::user();
         $classIds = $user->getManagedClasses()->pluck('id')->toArray();
 
-        $query = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur', 'createur', 'conducteur'])
+        // bureauConducteur et pasteur servent au repli de la stepline (buildStepline
+        // du Responsable Famille lit acte.conducteur / bureau_conducteur / pasteur).
+        $query = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur', 'createur', 'conducteur', 'bureauConducteur:id,prenom,nom', 'pasteur:id,prenom,nom'])
             ->whereIn('classe_id', $classIds)
             // ne pas mélanger les annonces dans les actes liturgiques
             ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
@@ -153,12 +155,40 @@ class LiturgieController extends Controller
             ActeLiturgique::STATUT_TERMINE,
         ];
 
-        $calendarEvents = ActeLiturgique::with(['membre', 'classe'])
+        // Filtres dédiés de l'onglet « Calendrier » (query string calendrier_*) :
+        // recherche conjoint/membre et bornes de période (yyyy-mm-dd depuis le sélecteur mois).
+        $calFilterQ = trim((string) $request->query('calendrier_q', ''));
+        $calFilterDebut = $request->query('calendrier_debut');
+        $calFilterFin = $request->query('calendrier_fin');
+
+        $calendarQuery = ActeLiturgique::with(['membre', 'classe'])
             ->whereIn('classe_id', $classIds)
             ->where('type_acte', ActeLiturgique::TYPE_MARIAGE)
             ->whereIn('statut', $calendarStatuses)
             ->whereNotNull('date_souhaitee')
-            ->orderBy('date_souhaitee', 'asc')
+            ->orderBy('date_souhaitee', 'asc');
+
+        if ($calFilterQ !== '') {
+            $likeCal = '%' . addcslashes($calFilterQ, '%_\\') . '%';
+            $calendarQuery->where(function (Builder $w) use ($likeCal) {
+                $w->where('details->conjoint_prenom', 'like', $likeCal)
+                    ->orWhere('details->conjoint_nom', 'like', $likeCal)
+                    ->orWhere('details->epoux_prenom', 'like', $likeCal)
+                    ->orWhere('details->epoux_nom', 'like', $likeCal)
+                    ->orWhereHas('membre', function (Builder $m) use ($likeCal) {
+                        $m->where('nom', 'like', $likeCal)
+                            ->orWhere('prenom', 'like', $likeCal);
+                    });
+            });
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $calFilterDebut)) {
+            $calendarQuery->whereDate('date_souhaitee', '>=', $calFilterDebut);
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $calFilterFin)) {
+            $calendarQuery->whereDate('date_souhaitee', '<=', $calFilterFin);
+        }
+
+        $calendarEvents = $calendarQuery
             ->get()
             ->map(function (ActeLiturgique $acte) {
                 $date = $acte->date_souhaitee;
@@ -216,6 +246,7 @@ class LiturgieController extends Controller
         [$soumisesFlux, $soumisesFilters] = $this->loadFluxConducteur($request, $user, $classIds, 'soumise');
         [$transmisesFlux, $transmisesFilters] = $this->loadFluxConducteur($request, $user, $classIds, 'transmise');
         [$mesDemandesFlux, $mesDemandesFilters] = $this->loadFluxConducteur($request, $user, $classIds, 'mes-demandes');
+        [$annoncesFlux, $annoncesFilters] = $this->loadAnnoncesFlux($request, $user, $classIds);
 
         return Inertia::render('Conducteur/Liturgie/Index', [
             'actes' => $actes,
@@ -225,6 +256,13 @@ class LiturgieController extends Controller
             'calendarEvents' => $calendarEvents,
             'flashInfoPropres' => $flashInfoPropres,
             'authUserId' => $conducteurId,
+            'annoncesFlux' => $annoncesFlux,
+            'annoncesFilters' => $annoncesFilters,
+            'calendarFilters' => [
+                'q' => $calFilterQ,
+                'debut' => $calFilterDebut,
+                'fin' => $calFilterFin,
+            ],
             'soumisesFlux' => $soumisesFlux,
             'transmisesFlux' => $transmisesFlux,
             'mesDemandesFlux' => $mesDemandesFlux,
@@ -360,6 +398,11 @@ class LiturgieController extends Controller
                 'createur:id,prenom,nom,telephone,email',
                 'historiques.acteur:id,prenom,nom,role',
                 'conducteur:id,prenom,nom,telephone,email',
+                // Repli de la stepline (mêmes relations que le flux Responsable Famille) :
+                // sans elles, les étapes « Bureau des conducteurs » et « Pasteur »
+                // restent muettes dans UnifiedActeCard / buildStepline.
+                'bureauConducteur:id,prenom,nom',
+                'pasteur:id,prenom,nom',
                 'piecesJointes',
             ])
             // Tri par dernière mise à jour (le plus récent en haut),
@@ -369,6 +412,131 @@ class LiturgieController extends Controller
             ->paginate(self::FLUX_PER_PAGE, ['*'], "{$prefixe}_page")
             ->withQueryString()
             ->through(fn (ActeLiturgique $acte) => $this->enrichActeForFlux($acte, $user));
+
+        return [$flux, $filters];
+    }
+
+    /**
+     * Flux de l'onglet fusionné « Annonces » : uniquement les annonces
+     * paroissiales (Flash Info, annonces liturgiques, annonces générales),
+     * 5 par page, les plus récentes en haut.
+     *
+     * Exclusion STRICTE des prières / actions de grâce des familles
+     * (types « priere » et « grace » déjà couverts par les flux unifiés) :
+     * une annonce paroissiale n'a pas de family_id (créée par un conducteur,
+     * un admin ou une famille pour la paroisse entière).
+     *
+     * Filtres dédiés (query string préfixée « annonces_ ») :
+     * annonces_q (titre / contenu / référence), annonces_type
+     * (annonce | annonce_liturgique | generale), annonces_statut (groupe :
+     * attente | publiee | archivee | refusee — miroir de annGroupeStatut côté
+     * frontend) et annonces_debut / annonces_fin (période sur created_at).
+     *
+     * @return array{0: \Illuminate\Pagination\LengthAwarePaginator, 1: array}
+     */
+    private function loadAnnoncesFlux(Request $request, User $user, array $classIds): array
+    {
+        $texte = function (string $key) use ($request): string {
+            $value = $request->query($key);
+            return is_string($value) ? trim($value) : '';
+        };
+
+        $type = $texte('annonces_type');
+        $statut = $texte('annonces_statut');
+        $debut = $texte('annonces_debut');
+        $fin = $texte('annonces_fin');
+
+        // Groupes de statuts (miroir de annGroupeStatut / ANN_GROUPES côté frontend).
+        $groupesStatuts = [
+            'attente' => [
+                ActeLiturgique::STATUT_Soumise,
+                ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR,
+                ActeLiturgique::STATUT_TRANSMISE_AU_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
+                ActeLiturgique::STATUT_VALIDEE,
+            ],
+            'publiee' => [
+                ActeLiturgique::STATUT_PUBLIEE,
+                ActeLiturgique::STATUT_CELEBRE,
+            ],
+            'archivee' => [
+                ActeLiturgique::STATUT_ARCHIVEE,
+                ActeLiturgique::STATUT_TERMINE,
+                ActeLiturgique::STATUT_ANNULEE,
+            ],
+            'refusee' => [
+                ActeLiturgique::STATUT_REFUSEE_PAR_CONDUCTEUR,
+                ActeLiturgique::STATUT_REFUSEE_PAR_BUREAU_CONDUCTEUR,
+                ActeLiturgique::STATUT_REFUSEE_PAR_PASTEUR,
+                ActeLiturgique::STATUT_REFUSEE_PAR_ADMIN,
+            ],
+        ];
+
+        // Valeurs normalisées retournées au frontend (état contrôlé des filtres).
+        $filters = [
+            'q' => mb_substr($texte('annonces_q'), 0, 100),
+            'type' => in_array($type, [
+                ActeLiturgique::TYPE_ANNOUNCE,
+                ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
+                ActeLiturgique::TYPE_GENERALE,
+            ], true) ? $type : '',
+            'statut' => isset($groupesStatuts[$statut]) ? $statut : '',
+            'debut' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $debut) ? $debut : '',
+            'fin' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $fin) ? $fin : '',
+        ];
+
+        $query = ActeLiturgique::query()
+            // Périmètre : classes gérées + annonces paroissiales sans classe.
+            ->where(function (Builder $perimetre) use ($classIds) {
+                $perimetre->whereIn('classe_id', $classIds)
+                    ->orWhereNull('classe_id');
+            })
+            // Annonces paroissiales stricto sensu : sans famille, et en excluant
+            // strictement les prières / actions de grâce déjà traitées dans les
+            // flux unifiés « À valider » / « Transmises ».
+            ->whereNull('family_id')
+            ->whereIn('type_acte', [
+                ActeLiturgique::TYPE_ANNOUNCE,
+                ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
+                ActeLiturgique::TYPE_GENERALE,
+            ])
+            ->whereNotIn('type_acte', [
+                ActeLiturgique::TYPE_PRIERE,
+                ActeLiturgique::TYPE_GRACE,
+            ]);
+
+        if ($filters['type'] !== '') {
+            $query->where('type_acte', $filters['type']);
+        }
+
+        if ($filters['statut'] !== '') {
+            $query->whereIn('statut', $groupesStatuts[$filters['statut']]);
+        }
+
+        if ($filters['q'] !== '') {
+            $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
+            $query->where(function (Builder $w) use ($like) {
+                $w->where('reference', 'like', $like)
+                    ->orWhere('details->titre', 'like', $like)
+                    ->orWhere('details->contenu', 'like', $like);
+            });
+        }
+
+        if ($filters['debut'] !== '') {
+            $query->whereDate('created_at', '>=', $filters['debut']);
+        }
+
+        if ($filters['fin'] !== '') {
+            $query->whereDate('created_at', '<=', $filters['fin']);
+        }
+
+        $flux = $query
+            ->with(['membre', 'classe:id,nom', 'createur:id,prenom,nom,telephone,email'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(self::FLUX_PER_PAGE, ['*'], 'annonces_page')
+            ->withQueryString()
+            ->through(fn (ActeLiturgique $acte) => $this->enrichActeWithPermissions($acte, $user));
 
         return [$flux, $filters];
     }
@@ -481,6 +649,57 @@ class LiturgieController extends Controller
         $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
 
         return $acte;
+    }
+
+    /**
+     * Création d'une annonce paroissiale depuis l'onglet fusionné « Annonces » :
+     * annonce liturgique ou annonce générale (Flash Info passe par
+     * POST /conducteur/flash-info, inchangé). L'annonce est créée au statut
+     * SOUMISE, sans famille (annonces paroissiales), en attente de validation.
+     */
+    public function storeAnnonceParoissiale(Request $request)
+    {
+        $validated = $request->validate([
+            'type' => ['required', 'string', \Illuminate\Validation\Rule::in([
+                ActeLiturgique::TYPE_ANNOUNCE_LITURGIQUE,
+                ActeLiturgique::TYPE_GENERALE,
+            ])],
+            'titre' => 'required|string|max:255',
+            'contenu' => 'required|string|max:2000',
+            'date_expiration' => 'nullable|date|after:now',
+            'membre_id' => 'nullable|exists:users,id',
+        ], [
+            'titre.required' => 'Le titre est obligatoire.',
+            'contenu.required' => 'Le contenu est obligatoire.',
+            'type.in' => 'Type d\'annonce invalide.',
+        ]);
+
+        $user = Auth::user();
+
+        $acte = ActeLiturgique::create([
+            'reference' => 'CDT-' . strtoupper(uniqid()),
+            'type_acte' => $validated['type'],
+            'statut' => ActeLiturgique::STATUT_Soumise,
+            'details' => [
+                'titre' => $validated['titre'],
+                'contenu' => $validated['contenu'],
+            ],
+            'date_souhaitee' => now(),
+            'date_publication' => null,
+            'date_expiration' => $validated['date_expiration'] ?? null,
+            'created_by' => $user->id,
+            'conducteur_id' => $user->id,
+            'membre_id' => $validated['membre_id'] ?? null,
+            'classe_id' => $user->classe_id ?? null,
+            'est_annonce' => true,
+            'family_id' => null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Annonce soumise. Elle sera publiée après validation par l\'administrateur.',
+            'annonce' => $acte->fresh(),
+        ]);
     }
 
     public function store(StoreActeLiturgiqueRequest $request)

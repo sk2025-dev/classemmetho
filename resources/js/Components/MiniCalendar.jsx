@@ -179,11 +179,25 @@ const STYLES = {
     },
 };
 
+/**
+ * Mini-calendrier mensuel avec liste des événements du jour sélectionné.
+ *
+ * Deux modes d'affichage du mois :
+ *  - libre (défaut) : le composant gère son propre mois via ses boutons ← / →
+ *    (et se cale sur highlightId s'il est fourni) ;
+ *  - contrôlé (`month` fourni) : le mois affiché vient du parent, les boutons
+ *    internes sont masqués pour éviter une double navigation, et chaque clic
+ *    sur les flèches du parent doit passer par `onMonthChange`.
+ */
 export default function MiniCalendar({
     events = [],
     highlightId = null,
     title = "Calendrier",
+    onEventClick = null,
+    month = null,
+    onMonthChange = null,
 }) {
+    const moisControle = month instanceof Date && !Number.isNaN(month.valueOf());
     const eventsByDate = useMemo(() => {
         const grouped = {};
         events.forEach((event) => {
@@ -260,29 +274,44 @@ export default function MiniCalendar({
         return { selectedDate: null, currentMonth: new Date() };
     };
 
-    const [currentMonth, setCurrentMonth] = useState(() => computeInitialState().currentMonth);
+    const [moisInterne, setMoisInterne] = useState(() => computeInitialState().currentMonth);
     const [selectedDate, setSelectedDate] = useState(() => computeInitialState().selectedDate);
 
-    // Synchroniser avec highlightId quand il change
+    // Mode contrôlé : le mois affiché vient du parent (CalendarTab synchronisé).
+    // Mémoïsé pour que la grille du mois ne reconstruise pas ses cellules à chaque rendu.
+    const currentMonth = useMemo(
+        () => (moisControle ? new Date(month.getFullYear(), month.getMonth(), 1) : moisInterne),
+        [moisControle, month, moisInterne],
+    );
+
+    // Synchroniser avec highlightId quand il change (mode libre uniquement)
     useEffect(() => {
+        if (moisControle) return;
         if (highlightId && eventsById[highlightId]) {
             const { dateKey, dateValue } = eventsById[highlightId];
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setSelectedDate(dateKey);
-             
-            setCurrentMonth(
+
+            setMoisInterne(
                 new Date(dateValue.getFullYear(), dateValue.getMonth(), 1),
             );
         }
-    }, [highlightId, eventsById]);
+    }, [moisControle, month, highlightId, eventsById]);
 
     const selectedEvents = selectedDate ? eventsByDate[selectedDate] || [] : [];
 
     const handleMonthChange = (delta) => {
-        setCurrentMonth((prev) => {
-            const next = new Date(prev.getFullYear(), prev.getMonth() + delta, 1);
-            return next;
-        });
+        if (moisControle) {
+            // Mode contrôlé : c'est le parent qui change de mois (et applique
+            // éventuellement son filtre serveur) — aucun état local modifié.
+            if (onMonthChange) {
+                onMonthChange(
+                    new Date(currentMonth.getFullYear(), currentMonth.getMonth() + delta, 1),
+                );
+            }
+            return;
+        }
+        setMoisInterne((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
     };
 
     const getMonthCells = useMemo(() => {
@@ -321,22 +350,24 @@ export default function MiniCalendar({
                     <div style={STYLES.title}>{title}</div>
                     <div style={STYLES.subtitle}>{monthLabel}</div>
                 </div>
-                <div style={STYLES.nav}>
-                    <button
-                        type="button"
-                        style={STYLES.navButton}
-                        onClick={() => handleMonthChange(-1)}
-                    >
-                        ←
-                    </button>
-                    <button
-                        type="button"
-                        style={STYLES.navButton}
-                        onClick={() => handleMonthChange(1)}
-                    >
-                        →
-                    </button>
-                </div>
+                {!moisControle && (
+                    <div style={STYLES.nav}>
+                        <button
+                            type="button"
+                            style={STYLES.navButton}
+                            onClick={() => handleMonthChange(-1)}
+                        >
+                            ←
+                        </button>
+                        <button
+                            type="button"
+                            style={STYLES.navButton}
+                            onClick={() => handleMonthChange(1)}
+                        >
+                            →
+                        </button>
+                    </div>
+                )}
             </div>
             <div style={STYLES.grid}>
                 {DAY_NAMES.map((dow) => (
@@ -412,7 +443,27 @@ export default function MiniCalendar({
                                 "—";
                             const lieu = event.details?.lieu_ceremonie || event.details?.lieu || "—";
                             return (
-                            <div key={event.id} style={STYLES.eventItem}>
+                            <div
+                                key={event.id}
+                                style={{
+                                    ...STYLES.eventItem,
+                                    cursor: onEventClick ? "pointer" : "default",
+                                }}
+                                onClick={onEventClick ? () => onEventClick(event) : undefined}
+                                role={onEventClick ? "button" : undefined}
+                                tabIndex={onEventClick ? 0 : undefined}
+                                onKeyDown={
+                                    onEventClick
+                                        ? (e) => {
+                                              if (e.key === "Enter" || e.key === " ") {
+                                                  e.preventDefault();
+                                                  onEventClick(event);
+                                              }
+                                          }
+                                        : undefined
+                                }
+                                title={onEventClick ? "Voir les détails de la cérémonie" : undefined}
+                            >
                                 {/* Nom du membre */}
                                 <div style={{ fontSize: 13, fontWeight: 700, color: "#111827", marginBottom: 6 }}>
                                     {[event.membre?.prenom, event.membre?.nom].filter(Boolean).join(" ") || "—"}
@@ -456,6 +507,11 @@ export default function MiniCalendar({
                                             {formatStatus(event.statut)}
                                         </span>
                                     </div>
+                                    {onEventClick && (
+                                        <div style={{ marginTop: 6, fontSize: 11, fontWeight: 700, color: "#5B3FAF" }}>
+                                            Voir les détails →
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                             );

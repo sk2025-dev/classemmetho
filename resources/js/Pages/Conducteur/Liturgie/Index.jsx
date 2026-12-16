@@ -8,15 +8,12 @@ import {
     isValidatedStatus,
     isRejectedStatus,
     getDossierStageLabel,
-    getStatusLabel,
     countActesParCategorie,
     ANNONCE_TYPES,
 } from "../../Liturgie/constants/workflowLabels";
 import {
     BookOpen,
     ExternalLink,
-    Check,
-    Calendar,
     Clock,
     FileText,
     Heart,
@@ -31,11 +28,9 @@ import {
     Plus,
     CheckCircle2,
     XCircle,
-    Zap,
 } from "lucide-react";
-import { annGroupeStatut, ANN_GROUPES } from "../../Liturgie/components/AnnonceDetailsModal";
+import AnnonceDetailsModal from "../../Liturgie/components/AnnonceDetailsModal";
 
-const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const sacrementTypes = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
 
 const isPendingActe = acte => acte.campagne_id && acte.suivi_sacrement?.etape
@@ -538,11 +533,21 @@ import {
     programmeStatutLabel,
 } from "../../Liturgie/forms/programmeObseques";
 
-const HISTO_PER_PAGE = 8;
-const ANNONCES_PER_PAGE = 8;
-
 /** Types de demandes de prière du flux unifié (miroir du backend). */
 const TYPES_PRIERE_FLUX = ["priere", "grace", "generale", "felicitations"];
+
+/* Statuts d'arrivée à terme du flux — alimentent l'onglet « Historique ». */
+const STATUTS_FIN_FLUX = [
+    "VALIDEE",
+    "PUBLIEE",
+    "ARCHIVEE",
+    "REFUSEE_PAR_CONDUCTEUR",
+    "REFUSEE_PAR_BUREAU_CONDUCTEUR",
+    "REFUSEE_PAR_PASTEUR",
+];
+
+// Types d'annonces exclus de l'historique (deces est un acte liturgique, pas une annonce)
+const TYPES_ANNONCE_HISTORIQUE = ["priere", "grace", "generale"];
 
 const ACTE_TYPES = [
     { value: "bapteme", label: "Baptême" },
@@ -590,22 +595,6 @@ const ACTE_DETAIL_INPUT_TYPES = {
     date_deces: "date",
 };
 
-const MOTIFS_GRACE = [
-    { value: "guerison", label: "Guérison" },
-    { value: "deuil", label: "Deuil" },
-    { value: "mariage", label: "Bénédiction de Mariage" },
-    { value: "autres_bienfaits", label: "Autre(s) bienfait(s)" },
-];
-
-const MOTIFS_INTERCESSION = [
-    { value: "soutien_assistance", label: "Soutien et assistance" },
-    { value: "maladie", label: "Maladie" },
-    { value: "autre_probleme", label: "Autre(s) problème(s)" },
-];
-
-/** Motifs dont le choix impose une précision (`motif_autre`). */
-const MOTIFS_AVEC_PRECISION = ["autres_bienfaits", "autre_probleme"];
-
 export default function Index({
     actes = [],
     familyMembers = [],
@@ -613,13 +602,15 @@ export default function Index({
     annonces: rawAnnonces = [],
     calendarEvents = [],
     flashInfoPropres = [],
-    authUserId = null,
     soumisesFlux = null,
     transmisesFlux = null,
     mesDemandesFlux = null,
+    annoncesFlux = null,
     soumisesFilters = {},
     transmisesFilters = {},
     mesDemandesFilters = {},
+    annoncesFilters = {},
+    calendarFilters = {},
 }) {
     // ...existing code...
     // Modal pour fiches PDF mariage
@@ -642,10 +633,12 @@ export default function Index({
        {phase}_statut, {phase}_membre) et de page ({phase}_page), pour ne pas
        qu'un onglet écrase l'offset de l'autre. */
     const NAVIGUER_FLUX = { preserveScroll: true, preserveState: true };
-    const appliquerFiltreFlux = (phase, patch = {}) => {
+    // Variante générique : chaque onglet flux possède ses propres clés de filtres
+    // ({phase}_q, {phase}_type, …) pour que les onglets ne s'écrasent pas.
+    const appliquerFiltreParams = (phase, cles, patch = {}) => {
         // On préserve les paramètres des AUTRES onglets (query string courante)
         const params = new URLSearchParams(window.location.search);
-        ["q", "type", "statut", "membre"].forEach((cle) => {
+        cles.forEach((cle) => {
             if (cle in patch) {
                 const key = `${phase}_${cle}`;
                 patch[cle] ? params.set(key, patch[cle]) : params.delete(key);
@@ -659,6 +652,18 @@ export default function Index({
             NAVIGUER_FLUX,
         );
     };
+    const appliquerFiltreFlux = (phase, patch = {}) =>
+        appliquerFiltreParams(phase, ["q", "type", "statut", "membre"], patch);
+    // Onglet fusionné « Annonces » (flux serveur « annonces_page »).
+    const appliquerFiltreAnnonces = (patch = {}) =>
+        appliquerFiltreParams(
+            "annonces",
+            ["q", "type", "statut", "debut", "fin"],
+            patch,
+        );
+    // Onglet « Calendrier » (recherche conjoint/membre + période).
+    const appliquerFiltreCalendar = (patch = {}) =>
+        appliquerFiltreParams("calendrier", ["q", "debut", "fin"], patch);
     const allerPageFlux = (url) => {
         if (!url) return;
         // Les liens du paginateur Laravel (prev_page_url, next_page_url, links[].url)
@@ -717,28 +722,9 @@ export default function Index({
     const selectedIsMariage =
         String(selected?.type_acte || "").toLowerCase() === "mariage";
     const [toast, setToast] = useState("");
-    const [historiquePage, setHistoriquePage] = useState(1);
     const [selectedCeremonyIds, setSelectedCeremonyIds] = useState(
         () => new Set(),
     );
-    const [quickFilter, setQuickFilter] = useState("all");
-    const [searchTerm, setSearchTerm] = useState("");
-    // Filtres complémentaires propres à l'onglet actif : statut lisible + période de soumission.
-    // Ils sont remis à zéro à chaque changement d'onglet.
-    const FILTRES_ONGLET_VIDES = { statut: "all", du: "", au: "" };
-    const [filtresParOnglet, setFiltresParOnglet] = useState({});
-    const filtresOnglet = filtresParOnglet[tab] || FILTRES_ONGLET_VIDES;
-    const statutFilter = filtresOnglet.statut;
-    const dateFrom = filtresOnglet.du;
-    const dateTo = filtresOnglet.au;
-    const majFiltresOnglet = (changements) => {
-        setFiltresParOnglet((prev) => ({
-            ...prev,
-            [tab]: { ...(prev[tab] || FILTRES_ONGLET_VIDES), ...changements },
-        }));
-        setHistoriquePage(1);
-        setAnnoncesPage(1);
-    };
     const defaultCreateForm = () => ({
         type_acte: "",
         membre_id: familyMembers[0]?.id || "",
@@ -749,15 +735,31 @@ export default function Index({
     });
     const [createForm, setCreateForm] = useState(defaultCreateForm);
     const [acteProcessing, setActeProcessing] = useState(false);
-    /* ── FLASH INFO state ── */
-    const [flashList, setFlashList] = useState(flashInfoPropres);
+    /* ── CRÉATION D'ANNONCE PAROISSIALE (onglet fusionné « Annonces ») ──
+       Trois types : Flash Info (endpoint dédié), annonce générale et annonce
+       liturgique (endpoint /conducteur/liturgie/annonces). */
     const [showFlashModal, setShowFlashModal] = useState(false);
-    const [flashForm, setFlashForm] = useState({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
+    const [flashForm, setFlashForm] = useState({
+        type_annonce: "annonce",
+        titre: "",
+        contenu: "",
+        date_expiration: "",
+        membre_id: "",
+    });
     const [flashSubmitting, setFlashSubmitting] = useState(false);
     const [flashErrors, setFlashErrors] = useState({});
-    /* Filtres lecture seule de l'historique Flash Info (côté client, liste déjà chargée) */
-    const [fiSearch, setFiSearch] = useState("");
-    const [fiStatut, setFiStatut] = useState("");
+
+    const fermerFlashModal = () => {
+        setShowFlashModal(false);
+        setFlashErrors({});
+        setFlashForm({
+            type_annonce: "annonce",
+            titre: "",
+            contenu: "",
+            date_expiration: "",
+            membre_id: "",
+        });
+    };
 
     const handleFlashSubmit = async (e) => {
         e.preventDefault();
@@ -767,17 +769,22 @@ export default function Index({
         if (Object.keys(errs).length) { setFlashErrors(errs); return; }
         setFlashSubmitting(true);
         try {
-            const res = await axios.post(withBasePath("", "/conducteur/flash-info"), {
+            // La Flash Info conserve son endpoint dédié ; les annonces générales
+            // et liturgiques passent par le nouvel endpoint du flux « Annonces ».
+            const url = flashForm.type_annonce === "annonce"
+                ? "/conducteur/flash-info"
+                : "/conducteur/liturgie/annonces";
+            await axios.post(withBasePath("", url), {
+                type: flashForm.type_annonce,
                 titre: flashForm.titre,
                 contenu: flashForm.contenu,
                 date_expiration: flashForm.date_expiration || null,
                 membre_id: flashForm.membre_id || null,
             });
-            setFlashList((prev) => [res.data.annonce, ...prev]);
-            setFlashForm({ titre: "", contenu: "", date_expiration: "", membre_id: "" });
-            setFlashErrors({});
-            setShowFlashModal(false);
+            fermerFlashModal();
             setToast("Annonce soumise ! Elle sera publiée après validation par l'administrateur.");
+            // Le flux serveur doit afficher la nouvelle annonce en tête de liste.
+            router.reload(NAVIGUER_FLUX);
         } catch (err) {
             setToast("Erreur : " + (err.response?.data?.message || "Une erreur est survenue."));
         } finally {
@@ -785,45 +792,17 @@ export default function Index({
         }
     };
 
-    /* ── ANNONCES state ── */
+    /* ── ANNONCES state ──
+       L'onglet fusionné est alimenté par le flux serveur « annoncesFlux ».
+       Ce qui reste ici concerne la modale de traitement des prières (déclenchée
+       depuis les flux unifiés) et les statistiques locales. */
     const [localAnnonces, setLocalAnnonces] = useState(rawAnnonces);
-    const [annoncesSubTab, setAnnoncesSubTab] = useState("pending"); // pending | done | mine
-    const [annoncesPage, setAnnoncesPage] = useState(1);
     const [selectedAnnonce, setSelectedAnnonce] = useState(null);
     const [annonceModal, setAnnonceModal] = useState(null);
     const [annonceComment, setAnnonceComment] = useState("");
     const [annonceProcessing, setAnnonceProcessing] = useState(false);
-    const [annSelectedIds, setAnnSelectedIds] = useState(() => new Set());
-    // Bulk refuse modal state for annonces
-    const [bulkRefuseAnnoncesModal, setBulkRefuseAnnoncesModal] = useState(false);
-    const [bulkRefuseAnnoncesIds, setBulkRefuseAnnoncesIds] = useState([]);
-    const [bulkRefuseAnnoncesReason, setBulkRefuseAnnoncesReason] = useState("");
-    // création d'annonces par le conducteur
-    const [annonceForm, setAnnonceForm] = useState({
-        type_annonce: "",
-        motif: "",
-        motif_autre: "",
-        temoignage_public: false,
-        membre_id: familyMembers[0]?.id || "",
-        message: "",
-        date_annonce: "",
-        heure_culte: "",
-        heure_culte_libre: "",
-    });
-    // La précision « motif_autre » est obligatoire quand le motif « Autre » est choisi
-    const estMotifAutreRequis =
-        (annonceForm.type_annonce === "grace" ||
-            annonceForm.type_annonce === "priere") &&
-        MOTIFS_AVEC_PRECISION.includes(annonceForm.motif);
-    const [annonceStep, setAnnonceStep] = useState(1);
-    const selectedType = ANNONCE_TYPES.find(
-        (t) => t.value === annonceForm.type_annonce,
-    );
-    const selectedMotifLabel = annonceForm.type_annonce === "grace"
-        ? MOTIFS_GRACE.find((m) => m.value === annonceForm.motif)?.label
-        : annonceForm.type_annonce === "priere"
-        ? MOTIFS_INTERCESSION.find((m) => m.value === annonceForm.motif)?.label
-        : null;
+    // Détail d'une annonce paroissiale (onglet « Annonces » → AnnonceDetailsModal).
+    const [annonceDetail, setAnnonceDetail] = useState(null);
     const requiredActeFields = ACTE_REQUIRED_FIELDS[createForm.type_acte] || [];
 
     /* ── COMPUTED actes ── */
@@ -857,67 +836,48 @@ export default function Index({
     }, [localActes, localAnnonces]);
     const kpiPct = (n) => (stats.total ? Math.round((n / stats.total) * 100) : 0);
 
-    const searchNeedle = normalizeSearch(searchTerm.trim());
-    // Statut + période (date de soumission, format AAAA-MM-JJ comparable en chaîne)
-    const matchesExtraFilters = (item) => {
-        if (statutFilter !== "all" && String(item?.statut || "") !== statutFilter) return false;
-        if (dateFrom || dateTo) {
-            const jour = String(item?.created_at || "").slice(0, 10);
-            if (!jour) return false;
-            if (dateFrom && jour < dateFrom) return false;
-            if (dateTo && jour > dateTo) return false;
-        }
-        return true;
-    };
-
-    const filteredActes = useMemo(() => {
-        return localActes.filter((a) => {
-            if (!matchesExtraFilters(a)) return false;
-            if (quickFilter === "mes_annonces") return false;
-            if (quickFilter === "sacrements" && !sacrementTypes.includes(a.type_acte)) return false;
-            if (
-                quickFilter !== "all" &&
-                quickFilter !== "mes_demandes" &&
-                quickFilter !== "sacrements" &&
-                String(a.type_acte || "").toLowerCase() !==
-                    quickFilter.toLowerCase()
-            ) {
-                return false;
-            }
-            if (!searchNeedle) return true;
-            return [
-                a.type_acte,
-                prettyType(a.type_acte),
-                a.reference,
-                a.statut,
-                sacrementEtapes[a.suivi_sacrement?.etape],
-                a.membre?.prenom,
-                a.membre?.nom,
-                a.classe?.nom,
-            ].some((field) =>
-                normalizeSearch(field).includes(searchNeedle),
-            );
-        });
-    }, [localActes, quickFilter, searchNeedle, statutFilter, dateFrom, dateTo]);
-
-    // Types d'annonces à exclure de l'historique (deces est un acte liturgique, pas une annonce)
-    const ANNONCE_TYPE_VALUES = ["priere", "grace", "generale"];
-
-    const historique = filteredActes.filter(
-        (a) =>
-            [
-                "VALIDEE",
-                "PUBLIEE",
-                "ARCHIVEE",
-                "REFUSEE_PAR_CONDUCTEUR", "REFUSEE_PAR_BUREAU_CONDUCTEUR", "REFUSEE_PAR_PASTEUR",].includes(a.statut) && !ANNONCE_TYPE_VALUES.includes(
-                String(a.type_acte || "").toLowerCase(),
-            ),
+    /* ── STATISTIQUES CONSOLIDÉES ──
+       L'onglet « Statistiques » agrège TOUT ce que suit le conducteur :
+       actes liturgiques ET prières/annonces (localAnnonces). Les compteurs
+       et graphiques sont calculés sur cette base réelle fusionnée, sans
+       toucher aux KPIs d'en-tête (qui gardent `stats`). */
+    const toutesDemandes = useMemo(
+        () => [...localActes, ...localAnnonces],
+        [localActes, localAnnonces],
     );
+    const statsConsolidees = useMemo(() => {
+        const kpis = countActesParCategorie(toutesDemandes);
+        return {
+            en_cours: kpis.en_cours,
+            succes: kpis.succes,
+            echec: kpis.echec,
+            total: toutesDemandes.length,
+        };
+    }, [toutesDemandes]);
 
-    // const historiqueTotalPages = Math.max(1, Math.ceil(historique.length / HISTO_PER_PAGE)); // TODO: réutiliser si besoin de pagination historique
-    const _pagedHistorique = historique.slice(
-        (historiquePage - 1) * HISTO_PER_PAGE,
-        historiquePage * HISTO_PER_PAGE,
+    /* ── HISTORIQUE ──
+       Liste brute des actes au statut final (les filtres dédiés — recherche
+       membre/référence, type, statut, période — et la pagination 10 par page
+       sont gérés dans HistoriqueTab). Tri du plus récent au plus ancien.
+       Les constantes de statut/type vivent au niveau module (STATUTS_FIN_FLUX,
+       TYPES_ANNONCE_HISTORIQUE) pour rester stables entre les rendus. */
+    const historique = useMemo(
+        () =>
+            [...localActes]
+                .filter(
+                    (a) =>
+                        STATUTS_FIN_FLUX.includes(a.statut) &&
+                        !TYPES_ANNONCE_HISTORIQUE.includes(
+                            String(a.type_acte || "").toLowerCase(),
+                        ),
+                )
+                .sort((a, b) => {
+                    // Du plus récent au plus ancien (id en départage).
+                    const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+                    const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+                    return tb - ta || (b.id ?? 0) - (a.id ?? 0);
+                }),
+        [localActes],
     );
 
     const ceremonyActs = useMemo(() => {
@@ -1109,113 +1069,6 @@ export default function Index({
         });
     }, [localActes, conducteurClasseId]);
 
-    /* ── COMPUTED annonces ── */
-    // Options du filtre statut : statuts réellement présents, affichés en clair
-    const statutOptions = useMemo(() => {
-        const statuts = new Set(
-            [...localActes, ...localAnnonces].map((x) => x?.statut).filter(Boolean),
-        );
-        return [...statuts].sort((a, b) =>
-            getStatusLabel(a).localeCompare(getStatusLabel(b), "fr"),
-        );
-    }, [localActes, localAnnonces]);
-
-    const filteredAnnonces = useMemo(() => {
-        return localAnnonces.filter((a) => {
-            if (!matchesExtraFilters(a)) return false;
-            if (quickFilter === "mes_demandes") return false;
-            if (
-                quickFilter !== "all" &&
-                quickFilter !== "mes_annonces" &&
-                ![a.type_annonce, a.type_acte]
-                    .map((field) => String(field || "").toLowerCase())
-                    .includes(quickFilter.toLowerCase())
-            ) {
-                return false;
-            }
-            if (!searchNeedle) return true;
-            return [
-                a.type_annonce,
-                a.type_acte,
-                a.statut,
-                a.message,
-                a.details?.contenu,
-                a.createur?.prenom,
-                a.createur?.nom,
-                a.nom_concerne,
-            ].some((field) =>
-                normalizeSearch(field).includes(searchNeedle),
-            );
-        });
-    }, [localAnnonces, quickFilter, searchNeedle, statutFilter, dateFrom, dateTo]);
-
-    // Helper pour identifier les annonces créées par le conducteur connecté
-    const isMyAnnonce = (ann) => {
-        if (!authUserId) return false;
-        return (
-            ann.createur?.id === authUserId || ann.created_by === authUserId
-        );
-    };
-
-    const annEnAttente = filteredAnnonces.filter(
-        (a) => a.statut === "SOUMISE" && !isMyAnnonce(a),
-    );
-    const annTraitees = filteredAnnonces.filter(
-        (a) => a.statut !== "SOUMISE" && !isMyAnnonce(a),
-    );
-    // Mes demandes de prière : seulement les types "grace" et "priere" (exclut Flash Info et autres)
-    const annMines = filteredAnnonces.filter(
-        (a) => isMyAnnonce(a) && ["grace", "priere"].includes(a.type_annonce),
-    );
-    const annDisplay =
-        annoncesSubTab === "pending"
-            ? annEnAttente
-            : annoncesSubTab === "done"
-              ? annTraitees
-              : annMines;
-    const annTotalPages = Math.max(
-        1,
-        Math.ceil(annDisplay.length / ANNONCES_PER_PAGE),
-    );
-    const pagedAnn = annDisplay.slice(
-        (annoncesPage - 1) * ANNONCES_PER_PAGE,
-        annoncesPage * ANNONCES_PER_PAGE,
-    );
-    const allAnnSel =
-        pagedAnn.filter((a) => a.statut === "SOUMISE").length > 0 &&
-        pagedAnn
-            .filter((a) => a.statut === "SOUMISE")
-            .every((a) => annSelectedIds.has(a.id));
-
-    // Compute corrected page numbers during render to avoid setState in effects
-    // const correctedSoumisesPage = Math.min(soumisesPage, soumisesTotalPages);
-    // const correctedHistoriquePage = Math.min(historiquePage, historiqueTotalPages);
-    // const correctedAnnoncesPage = Math.min(annoncesPage, annTotalPages);
-
-    // Track previous filter/search to reset pagination
-    const prevFilterRef = useRef(quickFilter);
-    const prevSearchRef = useRef(searchTerm);
-    useEffect(() => {
-        const filterChanged = prevFilterRef.current !== quickFilter;
-        const searchChanged = prevSearchRef.current !== searchTerm;
-        prevFilterRef.current = quickFilter;
-        prevSearchRef.current = searchTerm;
-
-        if (filterChanged || searchChanged) {
-            setHistoriquePage(1);
-            setAnnoncesPage(1);
-            if (quickFilter === "mes_demandes") {
-                // « Mes demandes » = l'onglet dédié (l'onglet « À valider » est
-                // désormais un flux unifié serveur qui n'inclut pas mes propres demandes)
-                setTab("mes-demandes");
-            }
-            if (quickFilter === "mes_annonces") {
-                setTab("annonces");
-                setAnnoncesSubTab("pending");
-            }
-        }
-    }, [quickFilter, searchTerm]);
-
     // Sync localAnnonces with rawAnnonces when props change
     const prevRawAnnoncesRef = useRef(rawAnnonces);
     useEffect(() => {
@@ -1318,6 +1171,15 @@ export default function Index({
     };
 
     /* ── ACTES actions ── */
+    // Ouvre la modale de détails partagée (ActeDetailsModal) depuis un
+    // identifiant — événement du calendrier, ligne d'historique de
+    // « Dates choisies » : le dossier complet (historique, createur,
+    // conductrice, replis de stepline) est déjà chargé dans `localActes`.
+    const ouvrirDetailParId = (id) => {
+        const acte = localActes.find((a) => String(a.id) === String(id));
+        if (acte) setActeDetailFlux(acte);
+    };
+
     const openModal = (name, acte = null) => {
         setSelected(acte);
         setCommentaire("");
@@ -1598,63 +1460,17 @@ export default function Index({
         }
     };
 
-    /* ── ANNONCES actions ── */
+    /* ── ANNONCES actions (traitement des prières depuis les flux unifiés) ── */
     const openAnnonceModal = (name, ann = null) => {
         setSelectedAnnonce(ann);
         setAnnonceComment("");
         setAnnonceModal(name);
-        if (name === "create") {
-            setAnnonceForm({
-                type_annonce: "",
-                motif: "",
-                motif_autre: "",
-                temoignage_public: false,
-                membre_id: familyMembers[0]?.id || "",
-                message: "",
-                date_annonce: "",
-                heure_culte: "",
-                heure_culte_libre: "",
-                date_publication: "",
-                date_expiration: "",
-            });
-            setAnnonceStep(1);
-        }
     };
     const closeAnnonceModal = () => {
         setSelectedAnnonce(null);
         setAnnonceComment("");
         setAnnonceModal(null);
-        // reset creation state
-        setAnnonceStep(1);
-        setAnnonceForm({
-            type_annonce: "",
-            motif: "",
-            motif_autre: "",
-            membre_id: familyMembers[0]?.id || "",
-            message: "",
-            date_annonce: "",
-            heure_culte: "",
-            heure_culte_libre: "",
-            date_publication: "",
-            date_expiration: "",
-        });
     };
-
-    const toggleAnnSel = (id) =>
-        setAnnSelectedIds((prev) => {
-            const n = new Set(prev);
-            n.has(id) ? n.delete(id) : n.add(id);
-            return n;
-        });
-    const toggleAllAnnPage = () =>
-        setAnnSelectedIds((prev) => {
-            const n = new Set(prev);
-            const pending = pagedAnn.filter((a) => a.statut === "SOUMISE");
-            allAnnSel
-                ? pending.forEach((a) => n.delete(a.id))
-                : pending.forEach((a) => n.add(a.id));
-            return n;
-        });
 
     const getAnnonceAction = (statut, id, commentaire = "") => {
         if (statut === "TRANSMISE_AU_PASTEUR") {
@@ -1722,154 +1538,6 @@ export default function Index({
         }
     };
 
-    const approveAnnonces = async (overrideIds = null) => {
-        const sourceIds = overrideIds ?? Array.from(annSelectedIds);
-        const ids = sourceIds.filter(
-            (id) =>
-                localAnnonces.find((a) => a.id === id)?.statut === "SOUMISE",
-        );
-        if (!ids.length) return;
-        try {
-            setAnnonceProcessing(true);
-            for (const id of ids)
-                await getAnnonceAction("TRANSMISE_AU_PASTEUR", id);
-            setLocalAnnonces((prev) =>
-                prev.map((a) =>
-                    ids.includes(a.id)
-                        ? {
-                              ...a,
-                              statut: "TRANSMISE_AU_BUREAU_CONDUCTEUR",
-                              updated_at: new Date().toISOString(),
-                          }
-                        : a,
-                ),
-            );
-            // Sync with localActes
-            setLocalActes((prev) =>
-                prev.map((a) =>
-                    ids.includes(a.id)
-                        ? {
-                              ...a,
-                              statut: "TRANSMISE_AU_BUREAU_CONDUCTEUR",
-                              updated_at: new Date().toISOString(),
-                          }
-                        : a,
-                ),
-            );
-            setAnnSelectedIds(new Set());
-            showToast("Demandes de prière transmises au Bureau des Conducteurs.");
-        } catch {
-            showToast("Echec de la validation groupée.");
-        } finally {
-            setAnnonceProcessing(false);
-        }
-    };
-
-    const refuseAnnonces = (overrideIds = null) => {
-        const sourceIds = overrideIds ?? Array.from(annSelectedIds);
-        const ids = sourceIds.filter(
-            (id) =>
-                localAnnonces.find((a) => a.id === id)?.statut === "SOUMISE",
-        );
-        if (!ids.length) return;
-        setBulkRefuseAnnoncesIds(ids);
-        setBulkRefuseAnnoncesReason("");
-        setBulkRefuseAnnoncesModal(true);
-    };
-
-    const confirmBulkRefuseAnnonces = async () => {
-        const reason = bulkRefuseAnnoncesReason.trim();
-        const ids = bulkRefuseAnnoncesIds;
-        if (!reason || !ids.length) return;
-        try {
-            setAnnonceProcessing(true);
-            for (const id of ids)
-                await getAnnonceAction("REFUSEE_PAR_CONDUCTEUR", id, reason);
-            setLocalAnnonces((prev) =>
-                prev.map((a) =>
-                    ids.includes(a.id)
-                        ? {
-                              ...a,
-                              statut: "REFUSEE_PAR_CONDUCTEUR",
-                              updated_at: new Date().toISOString(),
-                          }
-                        : a,
-                ),
-            );
-            // Sync with localActes
-            setLocalActes((prev) =>
-                prev.map((a) =>
-                    ids.includes(a.id)
-                        ? {
-                              ...a,
-                              statut: "REFUSEE_PAR_CONDUCTEUR",
-                              updated_at: new Date().toISOString(),
-                          }
-                        : a,
-                ),
-            );
-            setAnnSelectedIds(new Set());
-            setBulkRefuseAnnoncesModal(false);
-            setBulkRefuseAnnoncesIds([]);
-            setBulkRefuseAnnoncesReason("");
-            showToast("Demandes de prière refusées.");
-        } catch {
-            showToast("Echec du refus groupé.");
-        } finally {
-            setAnnonceProcessing(false);
-        }
-    };
-
-    // création d'une annonce
-    const submitAnnonce = async () => {
-        if (!annonceForm.type_annonce || !annonceForm.message.trim()) {
-            showToast("Veuillez remplir tous les champs obligatoires.");
-            return;
-        }
-        if (!annonceForm.membre_id) {
-            showToast("Veuillez sélectionner un membre concerné.");
-            return;
-        }
-        if (!annonceForm.date_annonce) {
-            showToast("La date de l'annonce est requise.");
-            return;
-        }
-        if (estMotifAutreRequis && !annonceForm.motif_autre.trim()) {
-            showToast("Veuillez préciser le motif sélectionné (« Autre »).");
-            return;
-        }
-        if (
-            String(annonceForm.heure_culte).trim().toLowerCase() === "autre" &&
-            !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(annonceForm.heure_culte_libre)
-        ) {
-            showToast("Précisez l'heure du culte au format HH:MM (ex. 11:30).");
-            return;
-        }
-        try {
-            setAnnonceProcessing(true);
-            const res = await axios.post(
-                withBasePath("", "/conducteur/annonces"),
-                annonceForm,
-            );
-            const newA = res.data?.annonce || {
-                ...annonceForm,
-                // randomUUID n'existe qu'en contexte sécurisé (HTTPS/localhost)
-                id: globalThis.crypto?.randomUUID?.() ?? `tmp-${Date.now()}`,
-                statut: "SOUMISE",
-                created_at: new Date().toISOString(),
-            };
-            setLocalAnnonces((prev) => [newA, ...prev]);
-            closeAnnonceModal();
-            setAnnoncesSubTab("mine");
-            setAnnoncesPage(1);
-            showToast("Demande de prière soumise ! Elle sera traitée par le pasteur.");
-        } catch (e) {
-            showToast(e?.response?.data?.message || "Une erreur est survenue.");
-        } finally {
-            setAnnonceProcessing(false);
-        }
-    };
-
     /* ════════════════════════ RENDER ════════════════════════ */
     return (
         <div className="conductor-page">
@@ -1903,7 +1571,9 @@ export default function Index({
                 onEdit={(acte) => {
                     setSelected(acte);
                     closeFicheModal();
-                    setModal("detail");
+                    // Ouvre la modale complète de détails (ActeDetailsModal partagée),
+                    // et non l'ancienne modale « detail » incomplète.
+                    setActeDetailFlux(acte);
                 }}
             />
             <style>{styles}{unifiedStyles}</style>
@@ -2188,46 +1858,24 @@ export default function Index({
                                 </svg>
                                 Mes demandes d'acte
                             </button>
+                            {/* ★ ONGLET FUSIONNÉ « ANNONCES » (Flash Info + annonces
+                                paroissiales, flux serveur paginé) ★ */}
                             <button
-                                className={`tab ${tab === "annonces" ? "active" : ""}`}
-                                onClick={() => {
-                                    setTab("annonces");
-                                    setAnnoncesSubTab("mine");
-                                }}
-                            >
-                                <svg
-                                    width="13"
-                                    height="13"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
-                                    />
-                                </svg>
-                                Prières & annonces
-                                {annMines.length > 0 && (
-                                    <span className="tab-count">
-                                        {annMines.length}
-                                    </span>
-                                )}
-                            </button>
-                            {/* ★ ONGLET FLASH INFO ★ */}
-                            <button
-                                className={`tab tab-flash ${tab === "flash-info" ? "active" : ""}`}
-                                onClick={() => setTab("flash-info")}
+                                className={`tab tab-flash ${tab === "annonces" ? "active" : ""}`}
+                                onClick={() => setTab("annonces")}
                             >
                                 <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
                                 </svg>
-                                Flash Info
-                                {flashList.filter((a) => a.statut === "SOUMISE").length > 0 && (
+                                Annonces
+                                {/* Compteur TOTAL du flux serveur (toutes statuts,
+                                    toutes pages), visible dès l'onglet fermé. */}
+                                <span className="tab-count tab-gold">
+                                    {annoncesFlux?.total ?? 0}
+                                </span>
+                                {flashInfoPropres.filter((a) => a.statut === "SOUMISE").length > 0 && (
                                     <span className="tab-count tab-amber">
-                                        {flashList.filter((a) => a.statut === "SOUMISE").length}
+                                        {flashInfoPropres.filter((a) => a.statut === "SOUMISE").length}
                                     </span>
                                 )}
                             </button>
@@ -2272,77 +1920,11 @@ export default function Index({
                                 Statistiques
                             </button>
                         </div>
-                        {/* Barre de filtres partagée : masquée sur les onglets « À valider »
-                            et « Transmises », qui disposent de leur propre barre de filtres
-                            dédiée (flux unifié paginé côté serveur). */}
-                        {![
-                            "soumises",
-                            "transmises",
-                            "mes-demandes",
-                        ].includes(tab) && (
-                        <div className="quick-tools">
-                            <select
-                                aria-label="Filtrer par type de demande"
-                                className="quick-dropdown"
-                                value={quickFilter}
-                                onChange={(e) => setQuickFilter(e.target.value)}
-                            >
-                                <option value="all">
-                                    Tous les contenus
-                                </option>
-                                <optgroup label="Inscriptions aux sacrements">
-                                    <option value="sacrements">Toutes les inscriptions aux sacrements</option>
-                                    <option value="bapteme">Baptême</option>
-                                    <option value="premiere_communion">Première communion</option>
-                                    <option value="bapteme_premiere_communion">Baptême + Première communion</option>
-                                </optgroup>
-                                <optgroup label="Actes liturgiques">
-                                    <option value="deces">Décès</option>
-                                    <option value="mariage">Mariage</option>
-                                    <option value="naissance">
-                                        Présentation d'enfant
-                                    </option>
-                                </optgroup>
-                                <optgroup label="Demandes de prière">
-                                    <option value="grace">Action de grâce</option>
-                                    <option value="priere">Prière d'intercession</option>
-                                </optgroup>
-                                <optgroup label="Mes contenus">
-                                    <option value="mes_annonces">Mes demandes de prière</option>
-                                    <option value="mes_demandes">Mes demandes</option>
-                                </optgroup>
-                            </select>
-                            <input
-                                type="search"
-                                className="quick-search"
-                                aria-label="Rechercher une demande"
-                                placeholder="Nom, référence, sacrement, état..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                            />
-                            <select
-                                aria-label="Filtrer par statut"
-                                className="quick-search"
-                                style={{ minWidth: 200 }}
-                                value={statutFilter}
-                                onChange={(e) => majFiltresOnglet({ statut: e.target.value })}
-                            >
-                                <option value="all">Tous les statuts</option>
-                                {statutOptions.map((s) => (
-                                    <option key={s} value={s}>{getStatusLabel(s)}</option>
-                                ))}
-                            </select>
-                            <label className="quick-date" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#475569" }}>
-                                Du
-                                <input type="date" className="quick-search" style={{ minWidth: 0 }} value={dateFrom} max={dateTo || undefined} onChange={(e) => majFiltresOnglet({ du: e.target.value })} aria-label="Soumise à partir du" />
-                            </label>
-                            <label className="quick-date" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#475569" }}>
-                                au
-                                <input type="date" className="quick-search" style={{ minWidth: 0 }} value={dateTo} min={dateFrom || undefined} onChange={(e) => majFiltresOnglet({ au: e.target.value })} aria-label="Soumise jusqu'au" />
-                            </label>
-                            {(quickFilter !== "all" || searchTerm || statutFilter !== "all" || dateFrom || dateTo) && <button type="button" className="btn" onClick={() => { setQuickFilter("all"); setSearchTerm(""); majFiltresOnglet(FILTRES_ONGLET_VIDES); }}>Réinitialiser</button>}
-                        </div>
-                        )}
+                        {/* NB : l'ancienne barre de filtres partagée a été supprimée —
+                            chaque onglet dispose désormais de sa propre barre de filtres
+                            dédiée (flux serveur pour « À valider », « Transmises »,
+                            « Mes demandes », « Annonces » ; filtres internes pour
+                            « Historique », « Dates choisies », « Calendrier »). */}
                     </div>
 
                     {/* ══════════ ONGLET À VALIDER (design compact, flux serveur) ══════════ */}
@@ -2397,43 +1979,48 @@ export default function Index({
                             approveSelectedCeremony={approveSelectedCeremony}
                             toggleCeremonySelect={toggleCeremonySelect}
                             openModal={openModal}
+                            onDetail={ouvrirDetailParId}
                             formatDate={formatDate}
                             formatDateTime={formatDateTime}
                             ceremonyStatusLabel={ceremonyStatusLabel}
                         />
                     )}
 
+                    {/* ══════════ ONGLET CALENDRIER (filtres serveur calendrier_*) ══════════ */}
                     {tab === "calendar" && (
                         <CalendarTab
                             calendarEvents={calendarEvents}
+                            filters={calendarFilters}
+                            hasFilters={Boolean(
+                                calendarFilters.q ||
+                                    calendarFilters.debut ||
+                                    calendarFilters.fin,
+                            )}
+                            total={calendarEvents.length}
+                            onFilter={appliquerFiltreCalendar}
+                            onDetail={ouvrirDetailParId}
+                            onReset={() =>
+                                appliquerFiltreCalendar({
+                                    q: "",
+                                    debut: "",
+                                    fin: "",
+                                })
+                            }
                         />
                     )}
 
-                    {/* ══════════ ★★★ ONGLET ANNONCES ★★★ ══════════ */}
+                    {/* ══════════ ★★★ ONGLET FUSIONNÉ « ANNONCES » ★★★
+                        Flash Info + annonces paroissiales, flux serveur
+                        (5/page, plus récentes d'abord, filtres dédiés). */}
                     {tab === "annonces" && (
                         <AnnoncesTab
-                            annoncesSubTab={annoncesSubTab}
-                            setAnnoncesSubTab={setAnnoncesSubTab}
-                            annDisplay={annDisplay}
-                            pagedAnn={pagedAnn}
-                            annEnAttente={annEnAttente}
-                            annTraitees={annTraitees}
-                            annMines={annMines}
-                            annTotalPages={annTotalPages}
-                            annoncesPage={annoncesPage}
-                            setAnnoncesPage={setAnnoncesPage}
-                            annSelectedIds={annSelectedIds}
-                            allAnnSel={allAnnSel}
-                            annonceProcessing={annonceProcessing}
-                            localAnnonces={localAnnonces}
-                            toggleAnnSel={toggleAnnSel}
-                            toggleAllAnnPage={toggleAllAnnPage}
-                            approveAnnonces={approveAnnonces}
-                            refuseAnnonces={refuseAnnonces}
-                            openAnnonceModal={openAnnonceModal}
-                            ANNONCE_TYPES={ANNONCE_TYPES}
-                            prettyStatut={prettyStatut}
-                            formatDate={formatDate}
+                            paginator={annoncesFlux}
+                            filters={annoncesFilters}
+                            processing={annonceProcessing}
+                            onFilter={appliquerFiltreAnnonces}
+                            onPage={allerPageFlux}
+                            onCreate={() => setShowFlashModal(true)}
+                            onDetail={(acte) => setAnnonceDetail(acte)}
                         />
                     )}
 
@@ -2456,8 +2043,8 @@ export default function Index({
                     {/* ══════════ ONGLET STATS ══════════ */}
                     {tab === "stats" && (
                         <StatsTab
-                            stats={stats}
-                            localActes={localActes}
+                            stats={statsConsolidees}
+                            localActes={toutesDemandes}
                             prettyType={prettyType}
                             tone={tone}
                             IconEmoji={IconEmoji}
@@ -2478,146 +2065,48 @@ export default function Index({
                         />
                     )}
 
-                    {/* ══════════ ONGLET FLASH INFO ══════════ */}
-                    {tab === "flash-info" && (
-                        <div className="flash-info-tab">
-                            {/* Header */}
-                            <div className="fi-header">
-                                <div className="fi-header-left">
-                                    <div className="fi-icon"><Megaphone size={24} /></div>
-                                    <div>
-                                        <div className="fi-title">Flash Info Paroissial</div>
-                                        <div className="fi-sub">Diffusé aux membres de votre classe · Validé par l'administrateur</div>
-                                    </div>
-                                </div>
-                                <button className="fi-btn-new" onClick={() => setShowFlashModal(true)}>
-                                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                                    </svg>
-                                    Nouveau Flash Info
-                                </button>
-                            </div>
+                    {/* ══════════ MODALE CRÉATION D'ANNONCE (onglet « Annonces » fusionné) ══════════
+                        L'ancien onglet « Flash Info » a été fusionné dans « Annonces » :
+                        sa modale de création vit désormais à la racine, déclenchée
+                        par le bouton « Nouvelle annonce » d'AnnoncesTab. */}
+                </div>
+            </main>
 
-                            {/* Liste */}
-                            {flashList.length === 0 ? (
-                                <div className="fi-empty">
-                                    <div className="fi-empty-icon"><Megaphone size={32} /></div>
-                                    <div className="fi-empty-title">Aucune annonce soumise</div>
-                                    <div className="fi-empty-sub">Cliquez sur "Faire une annonce" pour commencer.</div>
-                                    <button className="fi-btn-new" onClick={() => setShowFlashModal(true)}>
-                                        + Créer mon premier Flash Info
-                                    </button>
-                                </div>
-                            ) : (
-                                <>
-                                    {/* Filtres lecture seule de l'historique (recherche + statut) */}
-                                    <div className="fi-filters">
-                                        <input
-                                            type="text"
-                                            className="fi-filter-input"
-                                            placeholder="Rechercher un titre ou un contenu…"
-                                            maxLength={100}
-                                            value={fiSearch}
-                                            onChange={(e) => setFiSearch(e.target.value)}
-                                        />
-                                        <select
-                                            className="fi-filter-select"
-                                            value={fiStatut}
-                                            onChange={(e) => setFiStatut(e.target.value)}
-                                        >
-                                            <option value="">Tous les statuts</option>
-                                            <option value="attente">En attente</option>
-                                            <option value="publiee">Publiée</option>
-                                            <option value="archivee">Archivée</option>
-                                            <option value="refusee">Refusée</option>
-                                        </select>
-                                    </div>
-                                    {(() => {
-                                        const q = normalizeSearch(fiSearch.trim());
-                                        const filtered = flashList.filter((a) => {
-                                            if (fiStatut && annGroupeStatut(a.statut || "SOUMISE") !== fiStatut) return false;
-                                            if (!q) return true;
-                                            const hay = normalizeSearch(`${a.details?.titre || ""} ${a.details?.contenu || ""}`);
-                                            return hay.includes(q);
-                                        });
-                                        if (filtered.length === 0) {
-                                            return (
-                                                <div className="fi-empty">
-                                                    <div className="fi-empty-icon"><Megaphone size={32} /></div>
-                                                    <div className="fi-empty-title">Aucune annonce ne correspond aux filtres</div>
-                                                    <div className="fi-empty-sub">Modifiez votre recherche ou réinitialisez les filtres.</div>
-                                                    <button className="fi-btn-new" onClick={() => { setFiSearch(""); setFiStatut(""); }}>
-                                                        Réinitialiser les filtres
-                                                    </button>
-                                                </div>
-                                            );
-                                        }
-                                        return (
-                                            <div className="fi-list">
-                                                {filtered.map((a) => {
-                                                    const titre = a.details?.titre || "(Sans titre)";
-                                                    const contenu = a.details?.contenu || "";
-                                                    const statut = a.statut || "SOUMISE";
-                                                    const groupe = annGroupeStatut(statut);
-                                                    const isPublished = groupe === "publiee";
-                                                    const isArchived = groupe === "archivee";
-                                                    const badgeClass = groupe === "publiee" ? "fi-badge-ok"
-                                                        : groupe === "archivee" ? "fi-badge-arc"
-                                                        : groupe === "refusee" ? "fi-badge-refuse"
-                                                        : "fi-badge-wait";
-                                                    const dateCreation = a.created_at
-                                                        ? new Date(a.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) +
-                                                          " à " + new Date(a.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-                                                        : "—";
-                                                    const dateExp = a.date_expiration
-                                                        ? new Date(a.date_expiration).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
-                                                        : null;
-                                                    return (
-                                                        <div key={a.id} className={`fi-item ${isPublished ? "fi-published" : isArchived ? "fi-archived" : "fi-pending"}`}>
-                                                            <div className="fi-item-top">
-                                                                <div className="fi-item-title">
-                                                                    <span className="fi-zap"><Zap size={14} /></span>
-                                                                    {titre}
-                                                                </div>
-                                                                <span className={`fi-badge ${badgeClass}`}>
-                                                                    {ANN_GROUPES[groupe].label}
-                                                                </span>
-                                                            </div>
-                                                            <div className="fi-item-content">{contenu}</div>
-                                                            <div className="fi-item-meta">
-                                                                <span><Clock size={12} /> Soumis le {dateCreation}</span>
-                                                                {isPublished && a.date_publication && (
-                                                                    <span className="fi-meta-ok"><Check size={12} /> Publié le {new Date(a.date_publication).toLocaleDateString("fr-FR")}</span>
-                                                                )}
-                                                                {dateExp && <span><Calendar size={12} /> Expire le {dateExp}</span>}
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        );
-                                    })()}
-                                </>
-                            )}
-
-                            {/* Modal création Flash Info */}
-                            {showFlashModal && (
-                                <div className="fi-modal-overlay" onClick={() => { setShowFlashModal(false); setFlashErrors({}); }}>
+            {/* Rendue HORS de <main> : .main (position:relative + z-index:1) crée
+                un contexte d'empilement qui emprisonne toute modale `fixed` sous
+                le header sticky z-50 du layout — d'où sa position au niveau
+                racine de la page, à côté des autres modales. */}
+            {showFlashModal && (
+                <div className="fi-modal-overlay" onClick={() => fermerFlashModal()}>
                                     <div className="fi-modal-box" onClick={(e) => e.stopPropagation()}>
                                         {/* En-tête */}
                                         <div className="fi-modal-head">
                                             <div className="fi-modal-head-left">
                                                 <div className="fi-modal-icon"><Megaphone size={24} /></div>
                                                 <div>
-                                                    <div className="fi-modal-title">Nouvelle annonce Flash Info</div>
+                                                    <div className="fi-modal-title">Nouvelle annonce</div>
                                                     <div className="fi-modal-sub">Sera publiée après validation par l'administrateur</div>
                                                 </div>
                                             </div>
-                                            <button className="fi-modal-close" onClick={() => { setShowFlashModal(false); setFlashErrors({}); }}>×</button>
+                                            <button className="fi-modal-close" onClick={() => fermerFlashModal()}>×</button>
                                         </div>
 
                                         <form onSubmit={handleFlashSubmit}>
                                             <div className="fi-modal-body">
+                                                {/* Type d'annonce */}
+                                                <div className="fi-field">
+                                                    <label className="fi-label">Type d'annonce <span className="fi-req">*</span></label>
+                                                    <select
+                                                        className="fi-input"
+                                                        value={flashForm.type_annonce}
+                                                        onChange={(e) => setFlashForm((p) => ({ ...p, type_annonce: e.target.value }))}
+                                                    >
+                                                        <option value="annonce">Flash Info</option>
+                                                        <option value="generale">Annonce générale</option>
+                                                        <option value="annonce_liturgique">Annonce liturgique</option>
+                                                    </select>
+                                                </div>
+
                                                 {/* Titre */}
                                                 <div className="fi-field">
                                                     <label className="fi-label">Titre <span className="fi-req">*</span></label>
@@ -2688,7 +2177,7 @@ export default function Index({
                                             </div>
 
                                             <div className="fi-modal-foot">
-                                                <button type="button" className="fi-btn-cancel" onClick={() => { setShowFlashModal(false); setFlashErrors({}); }}>
+                                                <button type="button" className="fi-btn-cancel" onClick={() => fermerFlashModal()}>
                                                     Annuler
                                                 </button>
                                                 <button type="submit" className="fi-btn-submit" disabled={flashSubmitting}>
@@ -2701,18 +2190,14 @@ export default function Index({
                                                             Envoi en cours…
                                                         </>
                                                     ) : (
-                                                        <>Créer Flash Info</>
+                                                        <>Créer l'annonce</>
                                                     )}
                                                 </button>
                                             </div>
                                         </form>
                                     </div>
                                 </div>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </main>
+            )}
 
             {/* ══════════ MODALE DE DÉTAIL PARTAGÉE (onglet « À valider ») ══════════
                 Même modale que le Responsable Famille : référence, type, statut,
@@ -3457,10 +2942,31 @@ export default function Index({
                             {modal === "ceremony" &&
                                 selected?.details?.ceremonie_statut ===
                                     "CEREMONIE_SOUMISE_AU_CONDUCTEUR" && (
-                                    <div
-                                        className="modal-actions-inline"
-                                        style={{ marginTop: 16 }}
-                                    >
+                                    <>
+                                        {/* Motif obligatoire pour « Refuser la date » :
+                                            submitCeremonyDecision bloque un refus sans
+                                            commentaire — le champ doit donc être visible
+                                            avant les boutons de décision. */}
+                                        <div className="modal-field" style={{ marginTop: 16 }}>
+                                            <label className="modal-label">
+                                                Motif du refus{" "}
+                                                <span className="modal-optional">
+                                                    (obligatoire en cas de refus)
+                                                </span>
+                                            </label>
+                                            <textarea
+                                                className="modal-textarea"
+                                                value={commentaire}
+                                                onChange={(e) =>
+                                                    setCommentaire(e.target.value)
+                                                }
+                                                placeholder="Précisez le motif si vous refusez la date choisie…"
+                                            />
+                                        </div>
+                                        <div
+                                            className="modal-actions-inline"
+                                            style={{ marginTop: 12 }}
+                                        >
                                         <button
                                             className="btn-modal btn-modal-gold"
                                             onClick={() =>
@@ -3487,7 +2993,8 @@ export default function Index({
                                                 ? "Traitement..."
                                                 : "Refuser la date"}
                                         </button>
-                                    </div>
+                                        </div>
+                                    </>
                                 )}
                             {modal === "approve" && (
                                 <div className="modal-field">
@@ -3792,483 +3299,7 @@ export default function Index({
                 </div>
             )}
 
-            {/* ══════════ MODAL ANNONCES ══════════ */}
-            {annonceModal === "create" && (
-                <div className="modal-overlay open" onClick={closeAnnonceModal}>
-                    <div
-                        className="modal ann-modal"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="modal-head ann-modal-head">
-                            <div>
-                                <div className="modal-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                    {annonceStep === 1 && <>✦ Nouvelle demande de prière</>}
-                                    {annonceStep === 2 && selectedType && (
-                                        <>
-                                            <selectedType.icon size={18} />
-                                            {selectedType.label || "Demande de prière"}
-                                        </>
-                                    )}
-                                    {annonceStep === 3 && "✓ Confirmation"}
-                                </div>
-                                <div className="modal-sub">
-                                    Étape {annonceStep} / 3 · Création directe
-                                    d'une annonce paroissiale
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                className="modal-close"
-                                onClick={closeAnnonceModal}
-                            >
-                                <svg
-                                    width="14"
-                                    height="14"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </button>
-                        </div>
-
-                        <div className="ann-steps-bar">
-                            {["Type d'annonce", "Contenu", "Confirmation"].map(
-                                (label, index) => (
-                                    <div
-                                        key={index}
-                                        className={`asb-step ${annonceStep > index + 1 ? "done" : annonceStep === index + 1 ? "active" : ""}`}
-                                    >
-                                        <div className="asb-dot">
-                                            {annonceStep > index + 1
-                                                ? "✓"
-                                                : index + 1}
-                                        </div>
-                                        <span>{label}</span>
-                                    </div>
-                                ),
-                            )}
-                        </div>
-
-                        <div className="modal-body">
-                            {annonceStep === 1 && (
-                                <div className="ann-type-grid">
-                                    {ANNONCE_TYPES.map((type) => (
-                                        <button
-                                            key={type.value}
-                                            type="button"
-                                            className={`ann-type-btn atype-${type.color} ${annonceForm.type_annonce === type.value ? "sel" : ""}`}
-                                            onClick={() =>
-                                                setAnnonceForm((prev) => ({
-                                                    ...prev,
-                                                    type_annonce: type.value,
-                                                    motif: "",
-                                                }))
-                                            }
-                                        >
-                                            <span className="atb-emoji">
-                                                <type.icon size={18} />
-                                            </span>
-                                            <span className="atb-label">
-                                                {type.label}
-                                            </span>
-                                            {annonceForm.type_annonce ===
-                                                type.value && (
-                                                <span className="atb-check">
-                                                    ✓
-                                                </span>
-                                            )}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-
-                            {annonceStep === 2 && (
-                                <div className="ann-form">
-                                    {(annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") && (
-                                        <Field label="Motif" required>
-                                            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-                                                {(annonceForm.type_annonce === "grace" ? MOTIFS_GRACE : MOTIFS_INTERCESSION).map((m) => (
-                                                    <button
-                                                        key={m.value}
-                                                        type="button"
-                                                        onClick={() => setAnnonceForm((f) => ({ ...f, motif: m.value }))}
-                                                        style={{
-                                                            padding: "6px 14px",
-                                                            borderRadius: 20,
-                                                            border: annonceForm.motif === m.value ? "2px solid #2563eb" : "1.5px solid #d1d5db",
-                                                            background: annonceForm.motif === m.value ? "#eff6ff" : "#fff",
-                                                            color: annonceForm.motif === m.value ? "#1d4ed8" : "#374151",
-                                                            fontWeight: annonceForm.motif === m.value ? 700 : 400,
-                                                            fontSize: 12,
-                                                            cursor: "pointer",
-                                                            transition: "all .15s",
-                                                        }}
-                                                    >
-                                                        {annonceForm.motif === m.value && "✓ "}{m.label}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                            {estMotifAutreRequis && (
-                                                <input
-                                                    className="ann-input"
-                                                    style={{ marginTop: 8 }}
-                                                    type="text"
-                                                    maxLength={255}
-                                                    placeholder="Précisez le motif… *"
-                                                    value={annonceForm.motif_autre}
-                                                    onChange={(e) => setAnnonceForm((f) => ({ ...f, motif_autre: e.target.value }))}
-                                                />
-                                            )}
-                                        </Field>
-                                    )}
-                                    {(annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") && (
-                                        <Field label="Voulez-vous rendre publiquement témoignage ?">
-                                            <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
-                                                {[{ val: true, label: "OUI" }, { val: false, label: "NON" }].map(({ val, label }) => (
-                                                    <button
-                                                        key={label}
-                                                        type="button"
-                                                        onClick={() => setAnnonceForm((f) => ({ ...f, temoignage_public: val }))}
-                                                        style={{
-                                                            padding: "6px 20px",
-                                                            borderRadius: 20,
-                                                            border: annonceForm.temoignage_public === val ? "2px solid #2563eb" : "1.5px solid #d1d5db",
-                                                            background: annonceForm.temoignage_public === val ? "#eff6ff" : "#fff",
-                                                            color: annonceForm.temoignage_public === val ? "#1d4ed8" : "#374151",
-                                                            fontWeight: annonceForm.temoignage_public === val ? 700 : 400,
-                                                            fontSize: 12,
-                                                            cursor: "pointer",
-                                                        }}
-                                                    >
-                                                        {label}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                            <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 4 }}>
-                                                Pour cas exceptionnel
-                                            </div>
-                                        </Field>
-                                    )}
-                                    <Field label="Membre concerné" required>
-                                        <Select2Single
-                                            name="annonce_membre_id"
-                                            value={annonceForm.membre_id}
-                                            onChange={(e) =>
-                                                setAnnonceForm((prev) => ({
-                                                    ...prev,
-                                                    membre_id: e.target.value,
-                                                }))
-                                            }
-                                            options={familyMembers.map((member) => ({
-                                                value: member.id,
-                                                label: `${member.prenom} ${member.nom}`,
-                                            }))}
-                                            placeholder="-- Sélectionnez un membre --"
-                                            isClearable={false}
-                                        />
-                                    </Field>
-                                    <Field
-                                        label="Message de l'annonce"
-                                        required
-                                    >
-                                        <textarea
-                                            className="ann-textarea"
-                                            rows={4}
-                                            placeholder={getPlaceholder(
-                                                annonceForm.type_annonce,
-                                            )}
-                                            value={annonceForm.message}
-                                            onChange={(e) =>
-                                                setAnnonceForm((prev) => ({
-                                                    ...prev,
-                                                    message: e.target.value,
-                                                }))
-                                            }
-                                        />
-                                        <div className="ann-chars">
-                                            {annonceForm.message.length}/500
-                                        </div>
-                                    </Field>
-                                    <div style={{ display: "flex", gap: 12 }}>
-                                        <Field label="Date du culte" required style={{ flex: 1 }}>
-                                            <input
-                                                className="ann-input"
-                                                type="date"
-                                                min={new Date().toISOString().split('T')[0]}
-                                                value={annonceForm.date_annonce}
-                                                onChange={(e) =>
-                                                    setAnnonceForm((prev) => ({
-                                                        ...prev,
-                                                        date_annonce:
-                                                            e.target.value,
-                                                    }))
-                                                }
-                                            />
-                                        </Field>
-                                        <Field label="Heure du culte" style={{ flex: 1 }}>
-                                            <HeureCulteSelector
-                                                value={annonceForm.heure_culte}
-                                                libreValue={annonceForm.heure_culte_libre}
-                                                onChange={(v) =>
-                                                    setAnnonceForm((prev) => ({
-                                                        ...prev,
-                                                        heure_culte: v,
-                                                    }))
-                                                }
-                                                onChangeLibre={(v) =>
-                                                    setAnnonceForm((prev) => ({
-                                                        ...prev,
-                                                        heure_culte_libre: v,
-                                                    }))
-                                                }
-                                                selectClassName="ann-input"
-                                                inputClassName="ann-input"
-                                            />
-                                        </Field>
-                                    </div>
-                                    <div style={{ display: "flex", gap: 12 }}>
-                                        <Field label="Date de publication" style={{ flex: 1 }}>
-                                            <input
-                                                className="ann-input"
-                                                type="date"
-                                                min={new Date().toISOString().split('T')[0]}
-                                                value={annonceForm.date_publication || ""}
-                                                onChange={(e) =>
-                                                    setAnnonceForm((prev) => ({
-                                                        ...prev,
-                                                        date_publication:
-                                                            e.target.value || "",
-                                                    }))
-                                                }
-                                            />
-                                        </Field>
-                                        <Field label="Date d'expiration" style={{ flex: 1 }}>
-                                            <input
-                                                className="ann-input"
-                                                type="date"
-                                                min={annonceForm.date_publication || new Date().toISOString().split('T')[0]}
-                                                value={annonceForm.date_expiration || ""}
-                                                onChange={(e) =>
-                                                    setAnnonceForm((prev) => ({
-                                                        ...prev,
-                                                        date_expiration:
-                                                            e.target.value || "",
-                                                    }))
-                                                }
-                                            />
-                                        </Field>
-                                    </div>
-                                </div>
-                            )}
-
-                            {annonceStep === 3 && (
-                                <div className="ann-recap">
-                                    <div
-                                        className={`ann-recap-type atype-${selectedType?.color}`}
-                                    >
-                                        <span style={{ fontSize: 30 }}>
-                                            {selectedType && <selectedType.icon size={28} />}
-                                        </span>
-                                        <div>
-                                            <div className="art-label">
-                                                {selectedType?.label}
-                                            </div>
-                                            {selectedMotifLabel && (
-                                                <div className="art-sub" style={{ fontWeight: 600 }}>
-                                                    Motif : {selectedMotifLabel}
-                                                    {annonceForm.motif_autre?.trim() && ` — ${annonceForm.motif_autre.trim()}`}
-                                                </div>
-                                            )}
-                                            <div className="art-sub">
-                                                Demande de prière conducteurs
-                                            </div>
-                                        </div>
-                                    </div>
-                                    {annonceForm.membre_id && (
-                                        <RecapRow
-                                            label="Concerné(e)"
-                                            value={(() => {
-                                                const member =
-                                                    familyMembers.find(
-                                                        (fm) =>
-                                                            String(fm.id) ===
-                                                            String(
-                                                                annonceForm.membre_id,
-                                                            ),
-                                                    );
-                                                return member
-                                                    ? `${member.prenom} ${member.nom}`
-                                                    : "Membre";
-                                            })()}
-                                        />
-                                    )}
-                                    {annonceForm.date_annonce && (
-                                        <RecapRow
-                                            label="Date du culte"
-                                            value={formatDate(
-                                                annonceForm.date_annonce,
-                                            )}
-                                        />
-                                    )}
-                                    {annonceForm.heure_culte && (
-                                        <RecapRow
-                                            label="Heure du culte"
-                                            value={(() => {
-                                                const resolvee = heureCulteResolve(
-                                                    annonceForm.heure_culte,
-                                                    annonceForm.heure_culte_libre,
-                                                );
-                                                // « Autre » sans heure encore saisie : on affiche le créneau choisi
-                                                return resolvee || String(annonceForm.heure_culte);
-                                            })()}
-                                        />
-                                    )}
-                                    {annonceForm.date_publication && (
-                                        <RecapRow
-                                            label="Date de publication"
-                                            value={formatDate(annonceForm.date_publication)}
-                                        />
-                                    )}
-                                    {annonceForm.date_expiration && (
-                                        <RecapRow
-                                            label="Date d'expiration"
-                                            value={formatDate(annonceForm.date_expiration)}
-                                        />
-                                    )}
-                                    <div className="ann-recap-msg">
-                                        <div className="arm-label">Message</div>
-                                        <div className="arm-text">
-                                            {annonceForm.message}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="modal-foot">
-                            {annonceStep > 1 ? (
-                                <button
-                                    className="btn-modal btn-modal-ghost"
-                                    type="button"
-                                    onClick={() => setAnnonceStep((s) => s - 1)}
-                                >
-                                    ← Retour
-                                </button>
-                            ) : (
-                                <button
-                                    className="btn-modal btn-modal-ghost"
-                                    type="button"
-                                    onClick={closeAnnonceModal}
-                                >
-                                    Annuler
-                                </button>
-                            )}
-                            {annonceStep < 3 ? (
-                                <button
-                                    className="btn-modal btn-modal-green"
-                                    type="button"
-                                    onClick={() => {
-                                        if (
-                                            annonceStep === 1 &&
-                                            !annonceForm.type_annonce
-                                        )
-                                            return;
-                                        if (annonceStep === 2) {
-                                            if (
-                                                (annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") &&
-                                                !annonceForm.motif
-                                            ) {
-                                                showToast("Veuillez sélectionner un motif.");
-                                                return;
-                                            }
-                                            if (!annonceForm.membre_id) {
-                                                showToast(
-                                                    "Veuillez sélectionner un membre concerné.",
-                                                );
-                                                return;
-                                            }
-                                            if (!annonceForm.message.trim()) {
-                                                showToast(
-                                                    "Le message est obligatoire.",
-                                                );
-                                                return;
-                                            }
-                                            if (!annonceForm.date_annonce) {
-                                                showToast(
-                                                    "La date de l'annonce est requise.",
-                                                );
-                                                return;
-                                            }
-                                            if (
-                                                estMotifAutreRequis &&
-                                                !annonceForm.motif_autre.trim()
-                                            ) {
-                                                showToast(
-                                                    "Veuillez préciser le motif sélectionné (« Autre »).",
-                                                );
-                                                return;
-                                            }
-                                            if (
-                                                String(annonceForm.heure_culte)
-                                                    .trim()
-                                                    .toLowerCase() === "autre" &&
-                                                !/^([01]?\d|2[0-3]):([0-5]\d)$/.test(
-                                                    annonceForm.heure_culte_libre,
-                                                )
-                                            ) {
-                                                showToast(
-                                                    "Précisez l'heure du culte au format HH:MM (ex. 11:30).",
-                                                );
-                                                return;
-                                            }
-                                        }
-                                        setAnnonceStep((s) => s + 1);
-                                    }}
-                                >
-                                    Suivant →
-                                </button>
-                            ) : (
-                                <button
-                                    className="btn-modal btn-msubmit"
-                                    type="button"
-                                    disabled={annonceProcessing}
-                                    onClick={submitAnnonce}
-                                >
-                                    {annonceProcessing ? (
-                                        <>
-                                            <svg
-                                                width="13"
-                                                height="13"
-                                                fill="none"
-                                                viewBox="0 0 24 24"
-                                                stroke="currentColor"
-                                                strokeWidth="2"
-                                                className="spin"
-                                            >
-                                                <path
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                                                />
-                                            </svg>{" "}
-                                            Envoi...
-                                        </>
-                                    ) : (
-                                        <> <Megaphone size={14} /> Soumettre l'annonce</>
-                                    )}
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* L'ancien assistant de création « Prières & annonces » (3 étapes) a été supprimé : les annonces paroissiales se créent désormais via la modale unifiée, et les prières via les formulaires dédiés de la page. */}
 
             {annonceModal && selectedAnnonce && (
                 <div className="modal-overlay open" onClick={closeAnnonceModal}>
@@ -4869,75 +3900,19 @@ export default function Index({
                 </div>
             )}
 
-            {/* BULK REFUSE MODAL - Annonces */}
-            {bulkRefuseAnnoncesModal && (
-                <div className="modal-overlay open" onClick={() => setBulkRefuseAnnoncesModal(false)}>
-                    <div
-                        className="modal modal-ann"
-                        onClick={(e) => e.stopPropagation()}
-                        style={{ maxWidth: 480 }}
-                    >
-                        <div className="modal-head">
-                            <div className="modal-head-left">
-                                <div className="modal-head-icon red">
-                                    <svg
-                                        width="16"
-                                        height="16"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2.5"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M6 18L18 6M6 6l12 12"
-                                        />
-                                    </svg>
-                                </div>
-                                <div>
-                                    <div className="modal-title">Refuser les annonces sélectionnées</div>
-                                    <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
-                                        {bulkRefuseAnnoncesIds.length} annonce{bulkRefuseAnnoncesIds.length > 1 ? "s" : ""} à refuser
-                                    </div>
-                                </div>
-                            </div>
-                            <button className="modal-close" onClick={() => setBulkRefuseAnnoncesModal(false)}>
-                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="modal-field" style={{ marginTop: 16 }}>
-                                <label className="modal-label">
-                                    Motif du refus{" "}
-                                    <span className="modal-required">*</span>
-                                </label>
-                                <textarea
-                                    className="modal-textarea"
-                                    value={bulkRefuseAnnoncesReason}
-                                    onChange={(e) => setBulkRefuseAnnoncesReason(e.target.value)}
-                                    placeholder="Expliquez pourquoi ces annonces sont refusées…"
-                                    rows={4}
-                                    autoFocus
-                                />
-                            </div>
-                        </div>
-                        <div className="modal-foot">
-                            <button className="btn-modal btn-modal-ghost" onClick={() => setBulkRefuseAnnoncesModal(false)}>
-                                Annuler
-                            </button>
-                            <button
-                                className="btn-modal btn-modal-red"
-                                disabled={annonceProcessing || !bulkRefuseAnnoncesReason.trim()}
-                                onClick={confirmBulkRefuseAnnonces}
-                            >
-                                {annonceProcessing ? "Traitement..." : "Confirmer le refus"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            {/* ══════════ DÉTAIL D'UNE ANNONCE PAROISSIALE (onglet « Annonces ») ══════════
+                Modale partagée avec Membre/Responsable Famille, sans stepline :
+                statuts regroupés (En attente / Publiée / Refusée / Archivée). */}
+            {annonceDetail && (
+                <AnnonceDetailsModal
+                    annonce={annonceDetail}
+                    onClose={() => setAnnonceDetail(null)}
+                    ficheUrl={
+                        ["VALIDEE", "PUBLIEE", "ARCHIVEE", "CELEBRE", "TERMINE"].includes(annonceDetail.statut)
+                            ? withBasePath("", `/conducteur/annonces/${annonceDetail.id}/fiche`)
+                            : null
+                    }
+                />
             )}
 
             {/* TOAST */}
@@ -4956,6 +3931,13 @@ function prettyType(type) {
         confirmation: "Confirmation",
         naissance: "Naissance",
         deces: "Décès",
+        // Prières et annonces — affichées dans les statistiques consolidées.
+        priere: "Prière d'intercession",
+        grace: "Action de grâce",
+        generale: "Prière générale",
+        felicitations: "Félicitations",
+        annonce: "Flash Info",
+        annonce_liturgique: "Annonce liturgique",
     };
     return m[type] || type || "Acte";
 }
@@ -5032,6 +4014,13 @@ function tone(type) {
         confirmation: "blue",
         naissance: "green",
         deces: "orange",
+        // Prières et annonces (statistiques consolidées).
+        priere: "gold",
+        grace: "gold",
+        generale: "gold",
+        felicitations: "green",
+        annonce: "orange",
+        annonce_liturgique: "green",
     };
     return m[type] || "blue";
 }
@@ -5044,6 +4033,11 @@ function IconEmoji({ type, size = 18 }) {
         confirmation: Cross,
         naissance: Baby,
         deces: Flame,
+        // Prières et annonces (statistiques consolidées).
+        priere: Heart,
+        grace: Heart,
+        generale: Heart,
+        felicitations: Heart,
     };
     const Icon = icons[type] || FileText;
     return <Icon size={size} />;
@@ -5093,25 +4087,6 @@ function Field({ label, required, children }) {
             {children}
         </div>
     );
-}
-
-function RecapRow({ label, value }) {
-    return (
-        <div className="ann-recap-row">
-            <span className="arm-label">{label}</span>
-            <span className="arm-text">{value || "—"}</span>
-        </div>
-    );
-}
-
-function getPlaceholder(type) {
-    const placeholders = {
-        priere: "Ex : Nous sollicitons les prières de la communauté pour la guérison de…",
-        grace: "Ex : La famille Kouassi rend grâce à Dieu pour la naissance de…",
-        deces: "Ex : La famille a la douleur de vous annoncer le rappel à Dieu de…",
-        generale: "Rédigez votre annonce à destination de l'assemblée…",
-    };
-    return placeholders[type] || "Rédigez votre message…";
 }
 
 /* ════════ STYLES ════════ */

@@ -17,6 +17,7 @@ import {
     Check,
     X,
     Loader2,
+    Eye,
     Search,
     ChevronLeft,
     ChevronRight,
@@ -453,6 +454,19 @@ export default function SoumisesTab({
                                     </span>
                                     <div className="item-actions" onClick={(e) => e.stopPropagation()}>
                                         {sacrement ? (
+                                            <>
+                                                {/* Le sacrement garde son lien de gestion,
+                                                    mais doit aussi pouvoir s'ouvrir dans la
+                                                    modale de détails complète (ActeDetailsModal) */}
+                                                <button
+                                                    type="button"
+                                                    className="btn-small btn-view"
+                                                    disabled={processing || chargement}
+                                                    onClick={() => onDetail(acte)}
+                                                    aria-label={`Voir les détails de la demande de ${acte.membre?.prenom ?? ""} ${acte.membre?.nom ?? ""}`}
+                                                >
+                                                    <Eye size={11} /> Voir détails
+                                                </button>
                                             <Link
                                                 href={withBasePath("", "/sacrements")}
                                                 className="btn-small btn-sacrements-link"
@@ -474,8 +488,20 @@ export default function SoumisesTab({
                                             >
                                                 <ExternalLink size={12} /> <BookOpen size={12} /> Gérer dans Sacrements
                                             </Link>
+                                            </>
                                         ) : (
                                             <>
+                                                {/* Bouton explicite : ouvre la modale
+                                                    complète de détails (ActeDetailsModal) */}
+                                                <button
+                                                    type="button"
+                                                    className="btn-small btn-view"
+                                                    disabled={processing || chargement}
+                                                    onClick={() => onDetail(acte)}
+                                                    aria-label={`Voir les détails de la demande de ${acte.membre?.prenom ?? ""} ${acte.membre?.nom ?? ""}`}
+                                                >
+                                                    <Eye size={11} /> Voir détails
+                                                </button>
                                                 <button
                                                     className="btn-small btn-approve"
                                                     disabled={processing || chargement}

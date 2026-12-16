@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Loader2, Search, X } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, Loader2, Search, Sparkles, X } from "lucide-react";
 import { Link, router } from "@inertiajs/react";
 import UnifiedActeCard from "../../../ResponsableFamille/Liturgie/partials/UnifiedActeCard";
 import ActeDetailsModal from "../../../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
@@ -199,6 +199,39 @@ export default function FluxUnifieConducteur({
                 .flux-panel>.uf-list{padding:14px 18px}
                 .flux-panel>.uf-list>.uf-item+.uf-item{margin-top:10px}
             `}</style>
+
+            {/* En-tête de l'onglet « Mes demandes d'acte » : accès direct au module
+                Sacrements, avec exactement le même bouton (style, icônes, libellé)
+                que celui de l'en-tête de l'onglet « À valider » (SoumisesTab). */}
+            {phase === "mes-demandes" && (
+                <div
+                    className="uf-filters"
+                    aria-label="Actions du flux"
+                    style={{ justifyContent: "space-between", alignItems: "center" }}
+                >
+                    <Link
+                        href={withBasePath("", "/sacrements")}
+                        className="btn-sacrements"
+                        style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            padding: "8px 14px",
+                            background: "linear-gradient(90deg, #7C3AED, #4F46E5)",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: 8,
+                            fontWeight: 700,
+                            fontSize: 13,
+                            textDecoration: "none",
+                            boxShadow: "0 2px 8px rgba(124, 58, 237, 0.3)",
+                        }}
+                        title="Accéder au module Baptême & Première communion"
+                    >
+                        <BookOpen size={14} /> <Sparkles size={14} /> Baptême & Communion
+                    </Link>
+                </div>
+            )}
 
             {/* Barre de filtres dédiée à l'onglet — TOUJOURS affichée, même à 0 résultat */}
             <div className="uf-filters" aria-label="Filtres du flux">

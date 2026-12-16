@@ -156,6 +156,9 @@ Route::middleware(['auth', 'role:conducteur'])->group(function () {
 
     // Annonces (Conducteur)
     Route::post('/conducteur/annonces', [\App\Http\Controllers\Conducteur\AnnonceController::class, 'store'])->name('conducteur.annonces.store');
+    // Création d'annonce paroissiale (annonce liturgique / annonce générale)
+    // depuis l'onglet fusionné « Annonces » de la page Liturgie du Conducteur.
+    Route::post('/conducteur/liturgie/annonces', [\App\Http\Controllers\Conducteur\LiturgieController::class, 'storeAnnonceParoissiale'])->name('conducteur.liturgie.annonces.store');
     Route::post('/conducteur/flash-info', [\App\Http\Controllers\Conducteur\AnnonceController::class, 'storeFlashInfo'])->name('conducteur.flash_info.store');
     Route::get('/conducteur/annonces', [\App\Http\Controllers\Conducteur\AnnonceController::class, 'index'])->name('conducteur.annonces.index');
     Route::get('/conducteur/annonces/{id}', [\App\Http\Controllers\Conducteur\AnnonceController::class, 'show'])->name('conducteur.annonces.show');

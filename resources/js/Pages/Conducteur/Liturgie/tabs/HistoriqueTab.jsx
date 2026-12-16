@@ -20,6 +20,9 @@ export default function HistoriqueTab({
     const [search, setSearch]           = useState("");
     const [filterType, setFilterType]   = useState("");
     const [filterStatut, setFilterStatut] = useState("");
+    // Filtre de période (du / au) appliqué à la date de dernière mise à jour.
+    const [filterDebut, setFilterDebut] = useState("");
+    const [filterFin, setFilterFin]     = useState("");
     const [page, setPage]               = useState(1);
 
     // Types uniques disponibles dans l'historique
@@ -37,13 +40,19 @@ export default function HistoriqueTab({
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return historique.filter((a) => {
+            // La recherche couvre le membre ET la référence de l'acte.
             const nom = `${a.membre?.prenom ?? ""} ${a.membre?.nom ?? ""}`.toLowerCase();
-            const bySearch  = !q || nom.includes(q);
+            const reference = String(a.reference ?? "").toLowerCase();
+            const bySearch  = !q || nom.includes(q) || reference.includes(q);
             const byType    = !filterType   || a.type_acte === filterType;
             const byStatut  = !filterStatut || a.statut    === filterStatut;
-            return bySearch && byType && byStatut;
+            // Période du/au comparée sur la date (AAAA-MM-JJ) de dernière activité.
+            const dateActe = String(a.updated_at || a.created_at || "").slice(0, 10);
+            const byDebut  = !filterDebut || dateActe >= filterDebut;
+            const byFin    = !filterFin   || dateActe <= filterFin;
+            return bySearch && byType && byStatut && byDebut && byFin;
         });
-    }, [historique, search, filterType, filterStatut]);
+    }, [historique, search, filterType, filterStatut, filterDebut, filterFin]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
     const safePage   = Math.min(page, totalPages);
@@ -91,12 +100,29 @@ export default function HistoriqueTab({
                         </svg>
                         <input
                             type="text"
-                            placeholder="Rechercher un membre…"
+                            placeholder="Membre ou référence…"
                             value={search}
                             onChange={(e) => { setSearch(e.target.value); resetPage(); }}
                             style={{ ...inputStyle, paddingLeft: 26, width: "100%", boxSizing: "border-box" }}
                         />
                     </div>
+
+                    {/* Filtre de période : du */}
+                    <input
+                        type="date"
+                        aria-label="Actes à partir du"
+                        value={filterDebut}
+                        onChange={(e) => { setFilterDebut(e.target.value); resetPage(); }}
+                        style={{ ...inputStyle, flex: "0 1 140px", cursor: "pointer" }}
+                    />
+                    {/* Filtre de période : au */}
+                    <input
+                        type="date"
+                        aria-label="Actes jusqu'au"
+                        value={filterFin}
+                        onChange={(e) => { setFilterFin(e.target.value); resetPage(); }}
+                        style={{ ...inputStyle, flex: "0 1 140px", cursor: "pointer" }}
+                    />
 
                     {/* Filtre type */}
                     <select
@@ -123,10 +149,10 @@ export default function HistoriqueTab({
                     </select>
 
                     {/* Réinitialiser */}
-                    {(search || filterType || filterStatut) && (
+                    {(search || filterType || filterStatut || filterDebut || filterFin) && (
                         <button
                             type="button"
-                            onClick={() => { setSearch(""); setFilterType(""); setFilterStatut(""); resetPage(); }}
+                            onClick={() => { setSearch(""); setFilterType(""); setFilterStatut(""); setFilterDebut(""); setFilterFin(""); resetPage(); }}
                             style={{
                                 height: 34,
                                 border: "1px solid #e0e0ec",

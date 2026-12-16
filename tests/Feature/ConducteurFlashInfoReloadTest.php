@@ -10,7 +10,11 @@ use Tests\Traits\TestsRoleAccess;
 /**
  * Non-régression : une flash info soumise par le conducteur
  * (type_acte = 'annonce') doit rester visible après rechargement
- * de /conducteur/inscriptions (prop flashInfoAnnonces).
+ * de /conducteur/liturgie (prop flashInfoPropres).
+ *
+ * Note : /conducteur/inscriptions n'expose plus de prop
+ * flashInfoAnnonces — la section « Flash Info » a été retirée de la
+ * page Inscriptions ; le test vérifie donc son absence.
  */
 class ConducteurFlashInfoReloadTest extends RoleTestCase
 {
@@ -33,16 +37,16 @@ class ConducteurFlashInfoReloadTest extends RoleTestCase
             ])
             ->assertSuccessful();
 
+        // La page Inscriptions ne contient plus la section Flash Info.
         $this->actingAs($conducteur)
             ->get('/conducteur/inscriptions')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Conducteur/Inscriptions')
-                ->has('flashInfoAnnonces', 1)
-                ->where('flashInfoAnnonces.0.details.titre', 'Réunion de classe')
+                ->missing('flashInfoAnnonces')
             );
 
-        // Même exigence dans l'onglet Flash Info de /conducteur/liturgie
+        // La flash info reste bien visible dans l'onglet Flash Info de /conducteur/liturgie
         $this->actingAs($conducteur)
             ->get('/conducteur/liturgie')
             ->assertOk()

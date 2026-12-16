@@ -56,6 +56,38 @@ const TYPE_ICONS = {
     felicitations: PartyPopper,
 };
 
+/* ── Styles propres à la modale, portés par le composant lui-même ──────────
+   Les règles vivo dans les blocs <style> des pages Responsable/Membre Famille
+   (classes .ann-detail-*, .rf-info-*, internes .modal-*). La page Conducteur
+   définit sa propre famille .modal concurrente (display:flex, overflow:hidden,
+   max-width:500px…) qui cassait le rendu de cette modale partagée.
+
+   Deux garde-fous :
+   1. sélecteurs élevés en spécificité (`.modal-overlay .ann-detail-modal …`) :
+      ils l'emportent sur les règles simples `.modal …` de n'importe quelle
+      page hôte, quel que soit l'ordre des <style> dans le DOM ;
+   2. valeurs copiées telles quelles du Responsable Famille : le rendu y
+      reste strictement inchangé, et le Conducteur obtient exactement le même. */
+const MODAL_CSS = `
+@keyframes annDetailIn{from{opacity:0;transform:scale(.97) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal-overlay .ann-detail-modal{display:block;width:100%;max-width:520px;max-height:90vh;overflow:auto;background:#fff;border:1px solid #E8E4DC;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.3);animation:annDetailIn .28s cubic-bezier(.34,1.56,.64,1) both}
+.modal-overlay .ann-detail-modal .modal-head{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #E8E4DC}
+.modal-overlay .ann-detail-modal .modal-title{font-size:18px;font-weight:800;color:#1E1B16}
+.modal-overlay .ann-detail-modal .modal-sub{font-size:12px;color:#9C9484;margin-top:3px}
+.modal-overlay .ann-detail-modal .modal-close{width:30px;height:30px;border-radius:7px;border:1px solid #D6D1C7;background:#F5F4F0;color:#5C5748;cursor:pointer;font-size:18px;line-height:1}
+.modal-overlay .ann-detail-modal .modal-body{display:block;flex:none;overflow:visible;padding:18px 22px}
+.modal-overlay .ann-detail-modal .modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid #E8E4DC;background:#FBFAF8}
+.modal-overlay .ann-detail-modal .btn-mghost{padding:9px 18px;border-radius:8px;background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.modal-overlay .ann-detail-modal .btn-pdf{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;background:#C06040;border:none;color:#fff}
+.modal-overlay .ann-detail-modal .ann-detail-preview{background:rgba(91,63,175,.04);border:1px solid rgba(91,63,175,.12);border-radius:10px;padding:12px 16px;margin-bottom:4px}
+.modal-overlay .ann-detail-modal .ann-detail-msg{background:#F5F4F0;border:1px solid #E8E4DC;border-left:3px solid #5B3FAF;border-radius:8px;padding:14px;font-size:13.5px;color:#1E1B16;line-height:1.7}
+.modal-overlay .ann-detail-modal .ann-detail-refus{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:10px 14px;background:rgba(192,96,64,.05);border:1px solid rgba(192,96,64,.18);border-left:3px solid #C06040;border-radius:8px;font-size:12.5px;color:#C06040;font-weight:600;line-height:1.5}
+.modal-overlay .ann-detail-modal .rf-info-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed #ECE8E2}
+.modal-overlay .ann-detail-modal .rf-info-label{font-size:12px;color:#9C9484;font-weight:600}
+.modal-overlay .ann-detail-modal .rf-info-value{font-size:12.5px;color:#1E1B16;font-weight:700;text-align:right}
+.modal-overlay .ann-detail-modal .rf-details-title{margin-top:14px;margin-bottom:6px;font-size:13px;font-weight:800;color:#5C5748}
+`;
+
 /** Date + heure au format dd/mm/yyyy HH:mm (null si absente/invalide). */
 function fmtDateTime(val) {
     if (!val) return null;
@@ -111,8 +143,13 @@ export default function AnnonceDetailsModal({ annonce, onClose, ficheUrl = null 
         motifRefus = details.motif_autre || details.motif || motifRefus;
     }
 
+    // La classe « open » est indispensable sur la page Conducteur, dont le CSS
+    // ne montre l'overlay que via `.modal-overlay.open` ; elle est sans effet
+    // ailleurs (les pages Membre/Responsable Famille affichent l'overlay en
+    // display:flex par défaut). Même convention que ActeDetailsModal (partials).
     return (
-        <div className="modal-overlay" onClick={onClose}>
+        <div className="modal-overlay open" onClick={onClose}>
+            <style>{MODAL_CSS}</style>
             <div className="modal ann-detail-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-head">
                     <div>
