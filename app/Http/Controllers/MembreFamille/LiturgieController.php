@@ -3,110 +3,78 @@
 namespace App\Http\Controllers\MembreFamille;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ActesLiturgiques\StoreActeLiturgiqueRequest;
 use App\Models\ActeLiturgique;
 use App\Models\ActeLiturgiquePieceJointe;
-use App\Models\Classe;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
-use App\Services\CampagneSacrementService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
+/**
+ * Liturgie côté Membre Famille : flux UNIFIÉ en lecture seule.
+ *
+ * Le membre ne crée rien depuis cette page (toutes les demandes sont portées par
+ * le Responsable Famille ou les Conducteurs) : il suit ses actes (« Mes actes »)
+ * et les annonces qui le concernent (« Mes annonces »).
+ */
 class LiturgieController extends Controller
 {
     public function __construct(
         private ActeLiturgiqueService $service,
-        private CampagneSacrementService $campagneSacrement,
     ) {}
+
+    /** Nombre d'actes affichés par page dans le flux unifié « Mes actes ». */
+    private const ACTES_PER_PAGE = 5;
+
+    /** Nombre d'annonces affichées par page dans l'onglet « Mes annonces ». */
+    private const ANNONCES_PER_PAGE = 5;
+
+    /** Groupes de statut du filtre « Mes annonces » (regroupement 4 états réels). */
+    private const ANN_STATUT_GROUPES = ['attente', 'publiee', 'refusee', 'archivee'];
+
+    /** Types proposés dans le filtre « Type » du flux unifié (actes + prières/grâces). */
+    private const TYPES_FILTRABLES = [
+        ActeLiturgique::TYPE_BAPTEME,
+        ActeLiturgique::TYPE_PREMIERE_COMMUNION,
+        ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION,
+        'confirmation',
+        ActeLiturgique::TYPE_MARIAGE,
+        ActeLiturgique::TYPE_NAISSANCE,
+        ActeLiturgique::TYPE_DECES,
+        ActeLiturgique::TYPE_PRIERE,
+        ActeLiturgique::TYPE_GRACE,
+    ];
 
     public function index(Request $request)
     {
         $user = Auth::user();
         $user->load('classe', 'sacrements');
 
-        // Actes liturgiques classiques (non sacrements)
-        $actes = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
-            ->whereNotIn('type_acte', CampagneSacrementService::TYPES_GATED)
-            ->where(function ($query) use ($user) {
-                $query->where('created_by', $user->id)
-                    ->orWhere('membre_id', $user->id);
-            })
-            ->latest()
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                return $this->enrichActeWithPermissions($acte, $user);
-            });
+        [$unifiedActes, $actesStats, $filters] = $this->loadUnifiedActes($request, $user);
+        [$mesAnnonces, $annoncesFilters] = $this->loadMesAnnonces($request, $user);
 
-        // Dossiers Baptême / Première Communion (sacrements)
-        $sacrementsDossiers = ActeLiturgique::with([
-            'membre',
-            'classe',
-            'historiques.acteur',
-            'piecesJointes',
-        ])
-            ->where(function ($query) use ($user) {
-                $query->where('created_by', $user->id)
-                    ->orWhere('membre_id', $user->id);
-            })
-            ->whereNotNull('campagne_id')
-            ->whereIn('type_acte', ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'])
-            ->latest()
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                $details = (array) ($acte->details ?? []);
-                $suivi = $acte->suivi_sacrement ?? [];
-                $etape = $suivi['etape'] ?? null;
-                $noteConducteur = $acte->note_conducteur;
-
-                $acte->suivi_sacrement = $suivi;
-                $acte->note_conducteur = $noteConducteur;
-                $acte->correction_url = $etape === 'a_corriger'
-                    ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id])
-                    : null;
-
-                return $this->enrichActeWithPermissions($acte, $user);
-            });
-
-        // Annonces paroissiales (flash info) + demandes de prière familiales - séparées
-        $annoncesParoissiales = ActeLiturgique::with(['membre', 'createur'])
-            ->annoncesParoissiales()
-            ->publiees()
-            ->where(function ($query) use ($user) {
-                $query->whereNull('family_id')
-                    ->orWhere('family_id', $user->family_id);
-            })
-            ->latest('date_publication')
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                return $this->enrichActeWithPermissions($acte, $user);
-            });
-
-        $demandesPriere = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
-            ->where(function ($query) use ($user) {
-                $query->where('created_by', $user->id)
-                    ->orWhere('membre_id', $user->id);
-            })
-            ->prieresFamiliales()
-            ->latest()
-            ->get()
-            ->map(function (ActeLiturgique $acte) use ($user) {
-                return $this->enrichActeWithPermissions($acte, $user);
-            });
-
-        // Pour compatibilité avec l'ancien frontend, on garde 'annonces' comme union des deux
-        $annonces = $annoncesParoissiales->merge($demandesPriere);
+        // Conducteurs de la classe du membre (modale de contact)
+        $conducteurs = $user->classe_id
+            ? User::query()
+                ->where('role', 'conducteur')
+                ->where('classe_id', $user->classe_id)
+                ->select(['id', 'prenom', 'nom', 'telephone', 'email', 'classe_id'])
+                ->get()
+                ->groupBy('classe_id')
+            : collect();
 
         return Inertia::render('MembreFamille/Liturgie/Index', [
-            'actes' => $actes,
-            'sacrementsDossiers' => $sacrementsDossiers,
-            'annonces' => $annonces,
-            'annoncesParoisse' => $annoncesParoissiales,
-            'demandesPriere' => $demandesPriere,
+            'unifiedActes' => $unifiedActes,
+            'actesStats' => $actesStats,
+            'filters' => $filters,
+            'mesAnnonces' => $mesAnnonces,
+            'annoncesFilters' => $annoncesFilters,
             'familyMembers' => [[
                 'id' => $user->id,
                 'nom' => $user->nom,
@@ -120,6 +88,7 @@ class LiturgieController extends Controller
                 'mere' => $user->mere ?? null,
                 'sacrements' => $user->sacrements,
             ]],
+            'conducteurs' => $conducteurs,
         ]);
     }
 
@@ -138,154 +107,256 @@ class LiturgieController extends Controller
         return $acte;
     }
 
-    public function create(Request $request)
+    /**
+     * Requête de base du flux « Mes actes » : strictement les actes qui concernent
+     * le membre connecté (il l'a créés ou sont faits pour lui).
+     *
+     * Sont exclus : les autres types d'annonces (generale, felicitations, annonce…)
+     * qui suivent dans l'onglet « Mes annonces », pour éviter toute duplication.
+     */
+    private function mesActesQuery(User $user): Builder
     {
-        $user = Auth::user();
-
-        $actesEnCours = ActeLiturgique::query()
-            ->where('membre_id', $user->id)
-            ->whereIn('statut', ActeLiturgique::statutsBloquantNouvelleDemande())
-            ->pluck('type_acte')
-            ->unique()
-            ->values()
-            ->toArray();
-
-        return Inertia::render('ResponsableFamille/Liturgie/Selection', [
-            'basePath'     => '/membre-famille/liturgie',
-            'actesEnCours' => $actesEnCours,
-        ]);
-    }
-
-    public function createForm(Request $request)
-    {
-        $user = Auth::user();
-        $user->load('classe', 'sacrements');
-
-        $actes = ActeLiturgique::with(['membre', 'classe', 'createur', 'historiques.acteur'])
-            ->where(function ($query) use ($user) {
-                $query->where('created_by', $user->id)
+        return ActeLiturgique::query()
+            ->where(function (Builder $q) use ($user) {
+                $q->where('created_by', $user->id)
                     ->orWhere('membre_id', $user->id);
             })
-            ->latest()
-            ->get();
-
-        $classes = Classe::query()
-            ->select('id', 'nom')
-            ->orderBy('nom')
-            ->get();
-
-        $allowedTypes = ['confirmation', 'mariage', 'naissance', 'deces'];
-        $initialType = $request->query('type_acte');
-
-        if (!in_array($initialType, $allowedTypes, true)) {
-            $initialType = null;
-        }
-
-        // Les types gated (baptême, 1ère communion) passent exclusivement par /sacrements
-        if ($initialType && $this->campagneSacrement->isGatedType($initialType)) {
-            return redirect()->route('sacrements.index', ['inscription' => 1, 'type_acte' => $initialType]);
-        }
-
-        return Inertia::render('ResponsableFamille/Liturgie/Form', [
-            'actes' => $actes,
-            'familyMembers' => [[
-                'id' => $user->id,
-                'nom' => $user->nom,
-                'prenom' => $user->prenom,
-                'classe_id' => $user->classe_id,
-                'classe' => $user->classe,
-                'genre' => $user->genre,
-                'date_naissance' => $user->date_naissance?->format('Y-m-d'),
-                'lieu_naissance' => $user->lieu_naissance ?? null,
-                'pere' => $user->pere ?? null,
-                'mere' => $user->mere ?? null,
-                'sacrements' => $user->sacrements,
-            ]],
-            'classes' => $classes,
-            'initialType' => $initialType,
-            'routeBase' => '/membre-famille/liturgie',
-            'canSelectMember' => false,
-            'campagneSacrement' => $this->campagneSacrement->publicStatus(),
-        ]);
+            ->where(function (Builder $q) {
+                // Actes liturgiques et sacrements : jamais une annonce
+                $q->where(function (Builder $acte) {
+                    $acte->where(fn (Builder $nonAnnonce) => $nonAnnonce
+                        ->where('est_annonce', false)
+                        ->orWhereNull('est_annonce'))
+                        ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES);
+                })
+                    // Prières et actions de grâce du membre (suivies comme des actes)
+                    ->orWhereIn('type_acte', [ActeLiturgique::TYPE_PRIERE, ActeLiturgique::TYPE_GRACE]);
+            });
     }
 
-    public function store(StoreActeLiturgiqueRequest $request)
+    /**
+     * Flux unifié paginé (5 par page, plus récents en premier) + indicateurs KPI.
+     *
+     * Les filtres (type, statut, recherche) sont appliqués côté serveur, sur
+     * l'ensemble des actes du membre et non sur la seule page affichée.
+     *
+     * @return array{0: LengthAwarePaginator, 1: array, 2: array}
+     */
+    private function loadUnifiedActes(Request $request, User $user): array
     {
-        $user = Auth::user();
-        $payload = $request->validated();
-        $uploadedFiles = $request->file('pieces_jointes', []);
-        unset($payload['pieces_jointes']);
-        $payload['created_by'] = $user->id;
-        $payload['statut'] = 'SOUMISE';
-        $payload['membre_id'] = $user->id;
+        $filters = $this->resolveActesFilters($request);
+        $baseQuery = $this->mesActesQuery($user);
 
-        try {
-            $this->campagneSacrement->assertAcceptsInscription($payload['type_acte'] ?? null);
-        } catch (\InvalidArgumentException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
+        // Vue légère de tous les actes du membre : KPI, filtre par statut.
+        $tousLesActes = (clone $baseQuery)->get(['id', 'statut', 'suivi_sacrement']);
+        $stats = ActeLiturgique::compterParCategorie($tousLesActes);
+
+        $query = clone $baseQuery;
+
+        if ($filters['type'] !== '') {
+            // « Baptême » et « Première communion » incluent aussi le dossier combiné
+            $types = in_array($filters['type'], [ActeLiturgique::TYPE_BAPTEME, ActeLiturgique::TYPE_PREMIERE_COMMUNION], true)
+                ? [$filters['type'], ActeLiturgique::TYPE_BAPTEME_PREMIERE_COMMUNION]
+                : [$filters['type']];
+            $query->whereIn('type_acte', $types);
         }
 
-        if (empty($payload['classe_id']) && $user->classe_id) {
-            $payload['classe_id'] = $user->classe_id;
+        if ($filters['statut'] !== '') {
+            // Catégorie calculée sur le DERNIER statut (étape du circuit pour les sacrements),
+            // avec la même règle que les KPI : ActeLiturgique::categorieKpi().
+            $ids = $tousLesActes
+                ->filter(fn (ActeLiturgique $acte) => $acte->categorieKpi() === $filters['statut'])
+                ->pluck('id');
+            $query->whereIn('id', $ids);
         }
 
-        if (!empty($payload['type_acte'])) {
-            $existingActe = ActeLiturgique::query()
-                ->where('membre_id', $user->id)
-                ->where('type_acte', $payload['type_acte'])
-                ->whereIn('statut', ActeLiturgique::statutsBloquantNouvelleDemande())
-                ->latest('id')
-                ->first();
-
-            if ($existingActe) {
-                $creator = $existingActe->created_by
-                    ? User::query()->select(['id', 'role', 'prenom', 'nom'])->find($existingActe->created_by)
-                    : null;
-
-                if ($creator && (int) $creator->id !== (int) $user->id && $creator->role === 'responsable_famille') {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "Votre responsable de famille a deja fait cette demande d'acte pour vous.",
-                    ], 422);
-                }
-
-                return response()->json([
-                    'success' => false,
-                    'message' => in_array($existingActe->statut, [
-                        ActeLiturgique::STATUT_Soumise,
-                        ActeLiturgique::STATUT_EN_ATTENTE_CONDUCTEUR,
-                        ActeLiturgique::STATUT_TRANSMISE_AU_PASTEUR,
-                    ], true)
-                        ? 'Une demande de ce type est deja en cours de traitement pour votre profil.'
-                        : 'Une demande de ce type existe deja pour votre profil.',
-                ], 422);
-            }
+        if ($filters['q'] !== '') {
+            $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
+            $query->where(function (Builder $w) use ($like) {
+                $w->where('reference', 'like', $like)
+                    ->orWhere('type_acte', 'like', $like)
+                    ->orWhere('details->titre', 'like', $like)
+                    ->orWhereHas('membre', function (Builder $m) use ($like) {
+                        $m->where('nom', 'like', $like)
+                            ->orWhere('prenom', 'like', $like);
+                    });
+            });
         }
 
-        $acte = $this->service->create($payload, $user);
+        $unifiedActes = $query
+            ->with([
+                'membre.classe:id,nom',
+                'membre.family:id,nom',
+                'classe:id,nom',
+                'createur:id,prenom,nom,telephone,email',
+                'historiques.acteur:id,prenom,nom,role',
+                'piecesJointes',
+                'conducteur:id,prenom,nom,telephone,email',
+                'bureauConducteur:id,prenom,nom',
+                'pasteur:id,prenom,nom',
+            ])
+            // Tri par dernière mise à jour (tout acte créé ou modifié remonte en haut),
+            // avec l'identifiant en départage pour un ordre stable.
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->paginate(self::ACTES_PER_PAGE, ['*'], 'actes_page')
+            ->withQueryString()
+            ->through(fn (ActeLiturgique $acte) => $this->enrichActeForUnifiedView($acte, $user));
 
-        if (!empty($uploadedFiles)) {
-            foreach ($uploadedFiles as $file) {
-                $storedPath = $file->store('actes_liturgiques/' . $acte->id, 'public');
-                ActeLiturgiquePieceJointe::create([
-                    'acte_id' => $acte->id,
-                    'path' => $storedPath,
-                    'original_name' => $file->getClientOriginalName(),
-                    'mime_type' => $file->getClientMimeType(),
-                    'size' => $file->getSize(),
-                    'uploaded_by' => $user->id,
-                ]);
-            }
+        return [$unifiedActes, $stats, $filters];
+    }
+
+    /**
+     * Valide les filtres du flux unifié reçus dans la query string.
+     * Toute valeur inconnue est ignorée (aucune erreur, aucun filtre appliqué).
+     */
+    private function resolveActesFilters(Request $request): array
+    {
+        $texte = function (string $key) use ($request): string {
+            $value = $request->query($key);
+            return is_string($value) ? trim($value) : '';
+        };
+
+        // « filtre_type » et non « type » : SacrementLegacyGuard redirige toute URL liturgie
+        // portant type=bapteme|premiere_communion vers le module Sacrements.
+        $type = $texte('filtre_type');
+        $statut = $texte('statut');
+        $categories = [
+            ActeLiturgique::CATEGORIE_EN_COURS,
+            ActeLiturgique::CATEGORIE_SUCCES,
+            ActeLiturgique::CATEGORIE_ECHEC,
+        ];
+
+        return [
+            'type' => in_array($type, self::TYPES_FILTRABLES, true) ? $type : '',
+            'statut' => in_array($statut, $categories, true) ? $statut : '',
+            'q' => mb_substr($texte('q'), 0, 100),
+        ];
+    }
+
+    /**
+     * Valide les filtres dédiés de l'onglet « Mes annonces » reçus dans la query string.
+     * Toute valeur inconnue est ignorée (aucune erreur, aucun filtre appliqué).
+     */
+    private function resolveAnnoncesFilters(Request $request): array
+    {
+        $texte = function (string $key) use ($request): string {
+            $value = $request->query($key);
+            return is_string($value) ? trim($value) : '';
+        };
+
+        $statut = $texte('ann_statut');
+
+        // Clés alignées sur les noms de paramètres query (annoncesFilters.ann_q / annoncesFilters.ann_statut)
+        return [
+            'ann_q' => mb_substr($texte('ann_q'), 0, 100),
+            'ann_statut' => in_array($statut, self::ANN_STATUT_GROUPES, true) ? $statut : '',
+        ];
+    }
+
+    /**
+     * Annonces qui concernent le membre connecté (il en est l'auteur ou le destinataire),
+     * prières et actions de grâce exclues (suivies dans « Mes actes »).
+     *
+     * Paginées côté serveur (5 par page, plus récentes en premier) avec filtres dédiés
+     * (recherche texte ann_q + statut regroupé ann_statut), indépendants des filtres
+     * du flux « Mes actes ».
+     *
+     * @return array{0: LengthAwarePaginator, 1: array}
+     */
+    private function loadMesAnnonces(Request $request, User $user): array
+    {
+        $filters = $this->resolveAnnoncesFilters($request);
+
+        $query = ActeLiturgique::query()
+            ->annonces()
+            ->where(function (Builder $q) use ($user) {
+                $q->where('created_by', $user->id)
+                    ->orWhere('membre_id', $user->id);
+            })
+            ->where(function (Builder $q) {
+                // Prières et actions de grâce : hors « Mes annonces » (voir « Mes actes »)
+                $q->whereNull('type_acte')
+                    ->orWhereNotIn('type_acte', [ActeLiturgique::TYPE_PRIERE, ActeLiturgique::TYPE_GRACE]);
+            });
+
+        // Filtre statut : comparaisons sur les GROUPES (attente/publiee/refusee/archivee),
+        // car le statut brut en base peut être intermédiaire (EN_ATTENTE_CONDUCTEUR, …)
+        if ($filters['ann_statut'] !== '') {
+            $query->where(function (Builder $q) use ($filters) {
+                match ($filters['ann_statut']) {
+                    'refusee' => $q->where('statut', 'like', 'REFUSEE%'),
+                    'publiee' => $q->whereIn('statut', [
+                        ActeLiturgique::STATUT_PUBLIEE,
+                        ActeLiturgique::STATUT_CELEBRE,
+                    ]),
+                    'archivee' => $q->whereIn('statut', [
+                        ActeLiturgique::STATUT_ARCHIVEE,
+                        ActeLiturgique::STATUT_TERMINE,
+                        ActeLiturgique::STATUT_ANNULEE,
+                    ]),
+                    default => $q->whereNotIn('statut', [
+                        ActeLiturgique::STATUT_PUBLIEE,
+                        ActeLiturgique::STATUT_CELEBRE,
+                        ActeLiturgique::STATUT_ARCHIVEE,
+                        ActeLiturgique::STATUT_TERMINE,
+                        ActeLiturgique::STATUT_ANNULEE,
+                    ])->where('statut', 'not like', 'REFUSEE%'),
+                };
+            });
         }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Demande liturgique soumise avec succes.',
-            'acte' => $acte->fresh(['membre', 'classe', 'historiques.acteur']),
-        ]);
+        if ($filters['ann_q'] !== '') {
+            $like = '%' . addcslashes($filters['ann_q'], '%_\\') . '%';
+            $query->where(function (Builder $q) use ($like) {
+                $q->where('reference', 'like', $like)
+                    ->orWhere('details->titre', 'like', $like)
+                    ->orWhere('details->contenu', 'like', $like);
+            });
+        }
+
+        $mesAnnonces = $query
+            ->with(['membre:id,prenom,nom', 'classe:id,nom', 'createur:id,prenom,nom'])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->paginate(self::ANNONCES_PER_PAGE, ['*'], 'annonces_page')
+            ->withQueryString()
+            ->through(fn (ActeLiturgique $acte) => $this->enrichActeWithPermissions($acte, $user));
+
+        return [$mesAnnonces, $filters];
+    }
+
+    /**
+     * Enrichit un acte pour la vue unifiée (mêmes partials que le Responsable Famille) :
+     * permissions, catégorie KPI, dossier sacrement avec lien de correction.
+     */
+    private function enrichActeForUnifiedView(ActeLiturgique $acte, User $user): ActeLiturgique
+    {
+        $acte = $this->enrichActeWithPermissions($acte, $user);
+
+        // Pour les sacrements (dossiers de campagne) : circuit propre + lien de correction
+        $type = strtolower((string) $acte->type_acte);
+        $acte->is_sacrement_dossier = $acte->campagne_id
+            && in_array($type, ['bapteme', 'premiere_communion', 'bapteme_premiere_communion'], true);
+        $acte->correction_url = null;
+        if ($acte->is_sacrement_dossier) {
+            $etape = ($acte->suivi_sacrement ?? [])['etape'] ?? null;
+            $acte->correction_url = $etape === 'a_corriger'
+                ? route('sacrements.index', ['campagne_id' => $acte->campagne_id, 'edit' => $acte->id])
+                : null;
+        }
+
+        // Catégorie KPI (en_cours | succes | echec) : même règle que les compteurs
+        $acte->categorie_kpi = $acte->categorieKpi();
+
+        // Pièces jointes : lien de téléchargement protégé (contrôle d'accès dans SacrementController::piece)
+        if ($acte->relationLoaded('piecesJointes')) {
+            $acte->piecesJointes->each(function (ActeLiturgiquePieceJointe $piece) {
+                $piece->setAttribute('url', route('sacrements.piece', $piece->id));
+            });
+        }
+
+        return $acte;
     }
 
     public function certificat(Request $request, int $id)
@@ -339,17 +410,10 @@ class LiturgieController extends Controller
                     'type_acte' => $typeActe,
                     'view' => $view,
                     'error' => $e->getMessage(),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
                 ]);
 
                 return response()->json([
                     'error' => 'Erreur generation fiche',
-                    'message' => $e->getMessage(),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
-                    'view' => $view,
-                    'acte_id' => $acte->id,
                 ], 500);
             }
         }
@@ -372,15 +436,6 @@ class LiturgieController extends Controller
             ? url('/certificat/verification/' . $acte->reference)
             : url('/certificat/verification/' . $acte->id);
         $qrDataUri = $this->buildQrDataUri($qrUrl);
-        if (empty($qrDataUri)) {
-            $remote = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($qrUrl);
-            $img = @file_get_contents($remote);
-            if ($img !== false) {
-                $qrDataUri = 'data:image/png;base64,' . base64_encode($img);
-            } else {
-                $qrDataUri = null;
-            }
-        }
         $logoDataUri = $this->buildImageDataUri(public_path('images/logo.png'));
         $scanDataUri = $this->buildImageDataUri(public_path('images/scan.png'))
             ?? $this->buildImageDataUri(public_path('images/image.png'));
@@ -407,17 +462,10 @@ class LiturgieController extends Controller
                 'type_acte' => $typeActe,
                 'view' => 'pdf.acte-liturgique-certificat',
                 'error' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
             ]);
 
             return response()->json([
                 'error' => 'Erreur generation certificat',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'view' => 'pdf.acte-liturgique-certificat',
-                'acte_id' => $acte->id,
             ], 500);
         }
     }
