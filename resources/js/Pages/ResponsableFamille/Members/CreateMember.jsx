@@ -1232,7 +1232,7 @@ export default function CreateMember({ family, errors, sacrementRetour = null, f
                 </form>
             </div>
 
-            <style jsx="true" global="true">{`
+            <style>{`
                 .animate-fadeIn {
                     animation: fadeIn 0.3s ease-out forwards;
                 }

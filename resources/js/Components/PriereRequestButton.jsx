@@ -201,7 +201,7 @@ export default function PriereRequestButton({
                                 <div className="sel-modal-title">
                                     {step === 1 && "Type de demande de prière"}
                                     {step === 2 &&
-                                        `${selectedType?.emoji || "🙏"} ${selectedType?.label || "Demande de prière"}`}
+                                        `${selectedType?.label || "Demande de prière"}`}
                                     {step === 3 && "Confirmation"}
                                 </div>
                                 <div className="sel-modal-sub">
@@ -237,7 +237,9 @@ export default function PriereRequestButton({
                                                 setForm((f) => ({ ...f, type_annonce: t.value, motif: "" }))
                                             }
                                         >
-                                            <span style={{ fontSize: 24, flexShrink: 0 }}>{t.emoji}</span>
+                                            <span style={{ fontSize: 24, flexShrink: 0, display: "inline-flex" }}>
+                                                {t.icon ? <t.icon size={22} /> : null}
+                                            </span>
                                             <span style={{ fontSize: 12.5, fontWeight: 700, flex: 1, textAlign: "left", lineHeight: 1.3 }}>
                                                 {t.label}
                                             </span>
@@ -365,7 +367,11 @@ export default function PriereRequestButton({
                             {step === 3 && (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 14, padding: 16, borderRadius: 10, background: "#F5F4F0", border: "1px solid #E8E4DC" }}>
-                                        <span style={{ fontSize: 30 }}>{selectedType?.emoji}</span>
+                                        {selectedType?.icon && (
+                                            <span style={{ display: "inline-flex", color: "#5B3FAF" }}>
+                                                <selectedType.icon size={30} />
+                                            </span>
+                                        )}
                                         <div>
                                             <div style={{ fontSize: 16, fontWeight: 800 }}>{selectedType?.label}</div>
                                             {selectedMotifLabel && (

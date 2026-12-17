@@ -115,7 +115,7 @@ const money = (value) => new Intl.NumberFormat('fr-FR').format(value || 0);
 
 // Regex de validation stricte côté client (Unicode)
 // Nom/Personne/Témoin/Parrain/Marraine/Parents/Conjoint/Célébrant : au moins 2 lettres, lettres/espaces/tirets/apostrophes/points/virgules/esperluette uniquement
-const STRICT_NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'\-.,&]+$/u;
+const STRICT_NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'’\-.,&]+$/u;
 // Lieu : au moins 2 lettres
 const STRICT_LIEU_REGEX = /^(?=(?:.*\p{L}){2,}).+$/u;
 

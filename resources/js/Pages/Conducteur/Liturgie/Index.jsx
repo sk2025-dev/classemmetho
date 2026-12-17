@@ -113,9 +113,10 @@ function FichesMariageModal({ open, onClose, acte, ids, selectedActes = [], onEd
         }
 
         // Compute the state updates based on current props
-        let shouldSetLoading = true;
+        // Déclarés sans valeur initiale : chaque branche ci-dessous les assigne.
+        let shouldSetLoading;
         let shouldSetSelectedDate = false;
-        let shouldSetPdfUrl = "";
+        let shouldSetPdfUrl;
         let shouldFetchDates = false;
 
         if (nativeFiche) {

@@ -18,7 +18,7 @@ class UpdateActeLiturgiqueAdminRequest extends FormRequest
      */
     protected function nameRegex(): string
     {
-        return '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+        return '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\x{2019}\-\.,&]+$/u';
     }
 
     public function rules(): array
@@ -68,7 +68,7 @@ class UpdateActeLiturgiqueAdminRequest extends FormRequest
                     if (isset($details[$field]) && $details[$field] !== null && $details[$field] !== '') {
                         $value = trim((string) $details[$field]);
                         if ($value !== '') {
-                            if (!preg_match('/^(?=.*\p{L})[\p{L}\s\'\-\.,\/]+$/u', $value)) {
+                            if (!preg_match($this->nameRegex(), $value)) {
                                 $validator->errors()->add(
                                     "details.{$field}",
                                     "Le champ {$field} doit contenir un nom valide (lettres, espaces, tirets, apostrophes, points, virgules, « et » ou « & » ; sans chiffres)."

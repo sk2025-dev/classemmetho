@@ -197,6 +197,13 @@ export default function Welcome() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  // Déclarée avant le useEffect ci-dessous qui l'appelle
+  // (accès à une variable avant sa déclaration interdit par react-hooks/immutability).
+  const showToast = (message, type = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const donStatus = params.get("don");
@@ -219,11 +226,6 @@ export default function Welcome() {
       showToast("Erreur lors du traitement du don.", "error");
     }
   }, []);
-
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3500);
-  };
 
   const csrf = () => {
     const token = document.querySelector('meta[name="csrf-token"]');

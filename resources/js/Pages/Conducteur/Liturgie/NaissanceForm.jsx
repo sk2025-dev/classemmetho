@@ -205,9 +205,11 @@ export default function NaissanceForm({
 
         payload.append("details[nom_pere]", effectiveNomPere || "");
         payload.append("details[nom_mere]", effectiveNomMere || "");
+        // Séparateur « et » : le slash n'est pas autorisé par la regex des noms
+        // (voir StoreActeLiturgiqueRequest::nameRegex), il faisait rejeter le champ.
         payload.append(
             "details[parents]",
-            [effectiveNomPere, effectiveNomMere].filter(Boolean).join(" / "),
+            [effectiveNomPere, effectiveNomMere].filter(Boolean).join(" et "),
         );
         payload.append(
             "details[lieu_naissance]",

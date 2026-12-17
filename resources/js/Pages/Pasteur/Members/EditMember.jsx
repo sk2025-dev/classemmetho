@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Link, usePage, router } from "@inertiajs/react";
+import { useState, useEffect, useRef } from "react";
+import { Link, router } from "@inertiajs/react";
 import axios from "axios";
 
 import Select2Fonction from "../../../Components/Select2Fonction";
@@ -7,6 +7,8 @@ import Select2Single from "../../../Components/Select2Single";
 import FormField from "@/Components/FormField";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
 import useToast from "../../../Hooks/useToast";
+// Import manqué : clearFormPersistedData est appelée plus bas (nettoyage localStorage).
+import { clearFormPersistedData } from "../../../Hooks/usePersistentState";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
@@ -22,7 +24,6 @@ import {
     MapPin,
     Award,
     Gift,
-    BookOpen,
     ChevronDown,
     ChevronUp,
     Check,
@@ -42,7 +43,7 @@ const formatDateForInput = (dateString) => {
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
-    } catch (error) {
+    } catch {
         return "";
     }
 };
@@ -121,7 +122,7 @@ const SacrementSection = ({
     );
 };
 
-export default function EditMember({ member, family }) {
+export default function EditMember({ member }) {
     const [fonctions, setFonctions] = useState([]);
     const [fonctionsState, setFonctionsState] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -942,7 +943,7 @@ export default function EditMember({ member, family }) {
                 </form>
             </div>
 
-            <style jsx="true" global="true">{`
+            <style>{`
                 .animate-fadeIn {
                     animation: fadeIn 0.3s ease-out forwards;
                 }

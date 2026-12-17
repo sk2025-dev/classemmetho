@@ -49,6 +49,15 @@ function prettyDate(val) {
     return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/* Règle transverse : dates affichées avec l'heure, format jj/mm/aaaa HH:mm. */
+function formatDateHeure(val) {
+    if (!val) return "—";
+    const d = new Date(val);
+    if (isNaN(d)) return "—";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function formatPerson(p) {
     if (!p) return "—";
     if (typeof p === "string") return p;
@@ -364,13 +373,16 @@ export default function TabHistoriqueActes() {
                                                 <span className="font-medium text-gray-900 ml-1">{formatPerson(acte.conducteur)}</span>
                                             </div>
                                         )}
-                                        <div>
-                                            <span className="text-gray-400">Motif refus:</span>
-                                            <span className="font-medium text-red-600 ml-1 whitespace-pre-wrap">{acte.motif_refus || "—"}</span>
-                                        </div>
+                                        {/* Masquée tant qu'il n'y a pas de motif de refus réel (null, vide ou « — »). */}
+                                        {acte.motif_refus && acte.motif_refus.trim() && acte.motif_refus.trim() !== "—" && (
+                                            <div>
+                                                <span className="text-gray-400">Motif refus:</span>
+                                                <span className="font-medium text-red-600 ml-1 whitespace-pre-wrap">{acte.motif_refus.trim()}</span>
+                                            </div>
+                                        )}
                                         <div>
                                             <span className="text-gray-400">Dates:</span>
-                                            <span className="font-medium text-gray-900 ml-1">{acte.created_at ? new Date(acte.created_at).toLocaleDateString('fr-FR') : "—"}</span>
+                                            <span className="font-medium text-gray-900 ml-1">{formatDateHeure(acte.created_at)}</span>
                                         </div>
                                     </div>
 

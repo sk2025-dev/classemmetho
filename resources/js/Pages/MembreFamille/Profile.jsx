@@ -179,11 +179,11 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
             // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg|max:5120
             const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
             if (!allowedTypes.includes(file.type)) {
-                alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
+                window.alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
                 return;
             }
             if (file.size > 5 * 1024 * 1024) {
-                alert("Le fichier est trop volumineux (max 5MB).");
+                window.alert("Le fichier est trop volumineux (max 5MB).");
                 return;
             }
             const preview = URL.createObjectURL(file);
@@ -201,17 +201,17 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
 
         // Valider que les champs requis ne sont pas vides
         if (!data.nom || !data.nom.trim()) {
-            alert("Le nom est obligatoire");
+            window.alert("Le nom est obligatoire");
             setLoading(false);
             return;
         }
         if (!data.prenom || !data.prenom.trim()) {
-            alert("Le prénom est obligatoire");
+            window.alert("Le prénom est obligatoire");
             setLoading(false);
             return;
         }
         if (!data.genre) {
-            alert("Le genre est obligatoire");
+            window.alert("Le genre est obligatoire");
             setLoading(false);
             return;
         }
@@ -219,7 +219,7 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
         // Validation métier centralisée (cohérence genre/relation, ordre sacrements, dates)
         const businessErrors = validateBusinessRules(data);
         if (Object.keys(businessErrors).length > 0) {
-            alert(Object.values(businessErrors).join("\n"));
+            window.alert(Object.values(businessErrors).join("\n"));
             setLoading(false);
             return;
         }
@@ -869,7 +869,7 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
                 </form>
             </div>
 
-            <style jsx="true" global="true">{`
+            <style>{`
                 .animate-fadeIn {
                     animation: fadeIn 0.3s ease-out forwards;
                 }

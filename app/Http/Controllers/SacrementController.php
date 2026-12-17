@@ -210,7 +210,7 @@ class SacrementController extends Controller
     private function dossierRules(): array
     {
         // Regex Unicode stricte : au moins 2 lettres, uniquement lettres, espaces, tirets, apostrophes, points, virgules, esperluette
-        $strictNameRegex = '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+        $strictNameRegex = '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\x{2019}\-\.,&]+$/u';
         // Regex pour lieux : au moins 2 lettres
         $strictLieuRegex = '/^(?=(?:.*\p{L}){2,}).+$/u';
 
@@ -267,7 +267,7 @@ class SacrementController extends Controller
         if (in_array($data['action'], ['celebrer', 'rectifier', 'planifier'], true)) {
             $perCandidate = $data['action'] !== 'planifier' && $request->has('sacrements');
             // Regex Unicode stricte pour lieu et célébrant : au moins 2 lettres
-            $strictNameRegex = '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+            $strictNameRegex = '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\x{2019}\-\.,&]+$/u';
             $strictLieuRegex = '/^(?=(?:.*\p{L}){2,}).+$/u';
             $data += $request->validate(['sacrement' => [$data['action'] === 'planifier' || $perCandidate ? 'nullable' : 'required', Rule::in(['bapteme', 'premiere_communion'])],
                 'date' => array_filter(['required', 'date_format:Y-m-d', $data['action'] === 'planifier' ? null : 'before_or_equal:today']),

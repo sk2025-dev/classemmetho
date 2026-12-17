@@ -113,8 +113,10 @@ function InfoRow({ label, children }) {
  * @param {object|null} annonce L'annonce sélectionnée (props Inertia complètes).
  * @param {Function}    onClose Fermeture de la modale.
  * @param {string|null} ficheUrl URL de la fiche PDF (affichée si fournie).
+ * @param {React.ReactNode|null} extraFooter Actions supplémentaires dans le pied
+ *        de modale (ex. boutons Refuser/Valider côté Pasteur), rendues après « Fermer ».
  */
-export default function AnnonceDetailsModal({ annonce, onClose, ficheUrl = null }) {
+export default function AnnonceDetailsModal({ annonce, onClose, ficheUrl = null, extraFooter = null }) {
     if (!annonce) return null;
 
     const details = annonce.details || {};
@@ -248,6 +250,7 @@ export default function AnnonceDetailsModal({ annonce, onClose, ficheUrl = null 
                     <button type="button" className="btn-mghost" onClick={onClose}>
                         Fermer
                     </button>
+                    {extraFooter}
                 </div>
             </div>
         </div>

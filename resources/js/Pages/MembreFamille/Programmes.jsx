@@ -1,6 +1,6 @@
 // pages/Membre/Programmes.jsx
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Head, usePage, router } from '@inertiajs/react';
 import axios from 'axios';
 import { withBasePath } from '../../Utils/urlHelper';
@@ -1935,7 +1935,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
 
   const getYouTubeEmbedUrl = (url) => {
     if (!url) return null;
-    const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+    const regex = /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/;
     const match = url.match(regex);
     if (match) return `https://www.youtube.com/embed/${match[1]}`;
     return null;
@@ -1943,7 +1943,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
 
   const getVimeoEmbedUrl = (url) => {
     if (!url) return null;
-    const regex = /vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/(?:[^\/]*)\/videos\/|album\/(?:\d+)\/video\/|)(\d+)(?:$|\/|\?)/;
+    const regex = /vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/(?:[^/]*)\/videos\/|album\/(?:\d+)\/video\/|)(\d+)(?:$|\/|\?)/;
     const match = url.match(regex);
     if (match) return `https://player.vimeo.com/video/${match[1]}`;
     return null;
@@ -2388,11 +2388,13 @@ export default function Programmes() {
   };
 
   const renderContent = () => {
+    // Déclarés avant le switch : une déclaration lexicale dans un case
+    // violait la règle no-case-declarations.
+    const currentMonthName = new Date().toLocaleString('fr-FR', { month: 'long' });
+    const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
+
     switch (activeTab) {
       case 'programmes':
-        const currentMonthName = new Date().toLocaleString('fr-FR', { month: 'long' });
-        const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
-        
         return (
           <>
             <HeroCarousel mediaImages={mediaData} pastEvents={pastEvents} />

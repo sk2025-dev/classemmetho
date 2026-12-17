@@ -9,6 +9,8 @@ import {
     MessageSquare,
     Calendar,
     Clock,
+    HandHeart,
+    Heart,
 } from "lucide-react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -42,13 +44,13 @@ const ANNONCE_TYPES = [
     {
         value: "grace",
         label: "Prière d'action de grâce / remerciement",
-        emoji: "🙌",
+        icon: HandHeart,
         color: "amber",
     },
     {
         value: "priere",
         label: "Prière d'intercession",
-        emoji: "🙏",
+        icon: Heart,
         color: "violet",
     },
 ];
@@ -395,7 +397,7 @@ export default function Selection({
                                     {annonceStep === 1 &&
                                         "Type de demande de prière"}
                                     {annonceStep === 2 &&
-                                        `${selectedType?.emoji || "🙏"} ${selectedType?.label || "Demande de prière"}`}
+                                        selectedType?.label || "Demande de prière"}
                                     {annonceStep === 3 && "Confirmation"}
                                 </div>
                                 <div className="sel-modal-sub">
@@ -444,8 +446,8 @@ export default function Selection({
                                                 }))
                                             }
                                         >
-                                            <span style={{ fontSize: 24, flexShrink: 0 }}>
-                                                {t.emoji}
+                                            <span style={{ display: "inline-flex", flexShrink: 0 }}>
+                                                {t.icon ? <t.icon size={24} /> : null}
                                             </span>
                                             <span style={{ fontSize: 12.5, fontWeight: 700, flex: 1, textAlign: "left", lineHeight: 1.3 }}>
                                                 {t.label}
@@ -672,8 +674,8 @@ export default function Selection({
                             {annonceStep === 3 && (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 14, padding: 16, borderRadius: 10, background: "#F5F4F0", border: "1px solid #E8E4DC" }}>
-                                        <span style={{ fontSize: 30 }}>
-                                            {selectedType?.emoji}
+                                        <span style={{ display: "inline-flex", color: "#5B3FAF" }}>
+                                            {selectedType?.icon ? <selectedType.icon size={30} /> : null}
                                         </span>
                                         <div>
                                             <div style={{ fontSize: 16, fontWeight: 800 }}>

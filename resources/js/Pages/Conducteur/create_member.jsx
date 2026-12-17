@@ -3171,7 +3171,8 @@ export default function RegisterFamille({
                 // (l'étape sera sautée dans la navigation)
                 return null;
 
-            case 4:
+            case 4: {
+                // Accolades requises : déclaration lexicale dans un case (no-case-declarations).
                 const villeSelected = villesDatabase.find(
                     (v) => v.id == famille.ville,
                 );
@@ -3307,6 +3308,7 @@ export default function RegisterFamille({
                         </div>
                     </div>
                 );
+            }
             default:
                 return null;
         }

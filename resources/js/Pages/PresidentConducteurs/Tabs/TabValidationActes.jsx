@@ -75,7 +75,9 @@ function prettyDate(val) {
     if (!val) return "—";
     const d = new Date(val);
     if (isNaN(d)) return val;
-    return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+    // Règle transverse : date ET heure (jj/mm/aaaa HH:mm).
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function Pagination({ paginator, onPage }) {

@@ -18,7 +18,7 @@ export class ValidationService {
     static isValidPhone(phone) {
         // Format: 10 chiffres ou +225XXXXXXXXX
         const phoneRegex = /^(?:\+225)?[0-9]{10}$/
-        return phoneRegex.test(phone.replace(/[\s\-]/g, ''))
+        return phoneRegex.test(phone.replace(/[\s-]/g, ''))
     }
 
     /**

@@ -21,7 +21,7 @@ class StoreActeLiturgiqueRequest extends FormRequest
      */
     protected function nameRegex(): string
     {
-        return '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\-\.,&]+$/u';
+        return '/^(?=(?:.*\p{L}){2,})[\p{L}\s\'\x{2019}\-\.,&]+$/u';
     }
 
     /**

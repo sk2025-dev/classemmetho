@@ -27,6 +27,25 @@ function safeText(val, fallback = "—") {
   return fallback;
 }
 
+/**
+ * Calcule la destination d'un transfert (membre, famille, sortie externe).
+ * Helper de module : pur et partagé entre la carte et les onglets d'historique
+ * (il était auparavant exposé via window pendant le rendu, ce que
+ * react-hooks/immutability interdit).
+ */
+function computeTransferTarget(t) {
+  // Valeur brute d'abord — safeText renverrait le fallback pour null/undefined
+  if (t.external_destination) return safeText(t.external_destination);
+  if (t.type === "member_emancipation") {
+    return t.new_family_name || (t.member?.nom ? `Famille ${t.member.nom.toUpperCase()}` : "Nouvelle famille");
+  }
+  if (t.type === "member_attach") {
+    return safeText(t.famille_cible?.nom || t.target_family?.nom, "Famille cible");
+  }
+  // Transferts famille/internes : famille_cible → classe_cible → famille_source.classe → "Non spécifié"
+  return safeText(t.classe_cible?.nom || t.famille_cible?.nom, "Non spécifié");
+}
+
 import {
     AlertCircle,
     ArrowLeft,
@@ -325,23 +344,8 @@ function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggl
           "Non spécifié"
         );
 
-    // Compute proper destination based on transfer type
-    const computeTarget = (t) => {
-      // Check raw value first - safeText would return fallback for null/undefined
-      if (t.external_destination) return safeText(t.external_destination);
-      if (t.type === "member_emancipation") {
-        return t.new_family_name || (t.member?.nom ? `Famille ${t.member.nom.toUpperCase()}` : "Nouvelle famille");
-      }
-      if (t.type === "member_attach") {
-        return safeText(t.famille_cible?.nom || t.target_family?.nom, "Famille cible");
-      }
-      // For family/internal transfers: famille_cible → classe_cible → famille_source.classe → "Non spécifié"
-      return safeText(t.classe_cible?.nom || t.famille_cible?.nom, "Non spécifié");
-    };
-    const target = computeTarget(transfer);
-
-    // Exposer computeTarget pour les onglets d'historique
-    window.computeTarget = computeTarget;
+    // Destination calculée par le helper de module computeTransferTarget
+    const target = computeTransferTarget(transfer);
     const canSelect = transfer.requires_action && onToggle;
 
     // Type label display
@@ -859,7 +863,7 @@ export default function TransfersWorkflow() {
                                                                         : (t.classe_source?.nom || "Non spécifié")}
                                                                 </span>
                                                                 <ArrowRight size={13} style={{ color: "#94a3b8", flexShrink: 0 }} />
-                                                                <strong style={{ color: "#7c3aed" }}>{window.computeTarget ? window.computeTarget(t) : (t.external_destination || "Non spécifié")}</strong>
+                                                                <strong style={{ color: "#7c3aed" }}>{computeTransferTarget(t)}</strong>
                                                             </div>
                                                             {t.reason && <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 3 }}>{t.reason}</div>}
                                                         </td>
@@ -920,7 +924,7 @@ export default function TransfersWorkflow() {
                                                                             : (t.classe_source?.nom || "Non spécifié")}
                                                                     </span>
                                                                     <ArrowRight size={14} style={{ color: "#94a3b8" }} />
-                                                                    <strong style={{ color: "#0f172a" }}>{window.computeTarget ? window.computeTarget(t) : (t.external_destination || t.classe_cible?.nom || "Non spécifié")}</strong>
+                                                                    <strong style={{ color: "#0f172a" }}>{computeTransferTarget(t)}</strong>
                                                                 </div>
                                                             </td>
                                                             <td style={cell}>{t.created_at || "Non spécifié"}</td>

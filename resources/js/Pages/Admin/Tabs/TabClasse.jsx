@@ -2316,9 +2316,9 @@ const ClasseFormModal = ({ isOpen, onClose, classeData, onSuccess, toast }) => {
             });
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setLogoPreview(classeData?.logo_url || null);
-            // eslint-disable-next-line react-hooks/set-state-in-effect
+             
             setCachetPreview(classeData?.cachet_url || null);
-            // eslint-disable-next-line react-hooks/set-state-in-effect
+             
             clearErrors();
         }
     }, [isOpen, classeData, setData, clearErrors]);
@@ -2804,7 +2804,7 @@ const TabClasses = ({
     }, [search]);
 
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+         
         if (totalPages > 0 && currentPage > totalPages) {
             setCurrentPage(totalPages);
         }

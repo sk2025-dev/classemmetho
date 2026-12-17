@@ -15,7 +15,7 @@ const ACTE_TYPES = [
 // Au moins une lettre, pas de chiffres, pas de caractères spéciaux interdits
 // Même regex que le backend (StoreActeLiturgiqueRequest::nameRegex) :
 // lettres (accents compris), espaces, tirets, apostrophes, points, virgules, esperluette.
-const NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'\-.,&]+$/u;
+const NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'’\-.,&]+$/u;
 
 const NAME_FIELDS_BY_TYPE = {
     bapteme: ['nom_enfant', 'parents', 'parrain', 'marraine'],

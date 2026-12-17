@@ -563,7 +563,9 @@ export default function Inscriptions({
         return mapped;
     });
 
-    const membersOnly = (members || []).map((member) => ({
+    // Mémoïsé : un tableau recréé à chaque rendu rendait la dépendance
+    // instable pour les useMemo descendants (react-hooks/preserve-manual-memoization).
+    const membersOnly = React.useMemo(() => (members || []).map((member) => ({
         id: member.id,
         kind: "member",
         inscriptionType: null,
@@ -620,7 +622,7 @@ export default function Inscriptions({
         created_at: member.created_at || null,
         updated_at: member.updated_at || member.created_at || null,
         raw: member,
-    }));
+    })), [members]);
 
     // Utiliser les familles envoyées par le backend
     const familiesList = (families || []).map((family) => ({

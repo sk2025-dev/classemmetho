@@ -118,8 +118,6 @@ export default function ClassesView({ classes = [], pendingCount = 0 }) {
         paginationMeta = classes.meta || null;
     } else if (Array.isArray(classes)) {
         rawClasses = classes.length > 0 ? classes : mockClasses;
-    } else if (classes && Array.isArray(classes)) {
-        rawClasses = classes;
     } else {
         rawClasses = mockClasses;
     }
@@ -520,9 +518,12 @@ const ClassCard = ({ data, onClick }) => {
 const ClassDetailModal = (props) => {
     const { data, onClose, onSelectClass } = props;
     const [validating, setValidating] = useState(false);
+    // Les toasts sont propres à cette modale : on les récupère localement
+    // (sinon success/info were undefined -> ReferenceError au clic).
+    const { success, info } = useToast();
 
     const handleValidate = (transferId) => {
-        if (!confirm("Confirmer le transfert ?")) return;
+        if (!window.confirm("Confirmer le transfert ?")) return;
         setValidating(true);
         // Simulation API Call
         setTimeout(() => {

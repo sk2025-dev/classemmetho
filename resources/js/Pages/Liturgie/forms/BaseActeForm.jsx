@@ -9,7 +9,7 @@ const INPUT =
 // Regex Unicode pour valider un nom/prénom : lettres (accents compris), espaces,
 // tirets, apostrophes, points, virgules, esperluette — au moins deux lettres,
 // alignée sur StoreActeLiturgiqueRequest::nameRegex().
-const NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'\-.,&]+$/u;
+const NAME_REGEX = /^(?=(?:.*\p{L}){2,})[\p{L}\s'’\-.,&]+$/u;
 
 // Champs nom/prénom à valider selon le type d'acte
 const NAME_FIELDS_BY_TYPE = {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import axios from "axios";
 import { ArrowLeft, Wallet, Waves, Smartphone, Coins } from "lucide-react";
@@ -21,7 +21,7 @@ const METHODS = [
         key: "espece",
         label: "Espèce",
         icon: Coins,
-        description: "Déclaration d\'un paiement en espèce",
+        description: "Déclaration d'un paiement en espèce",
     },
 ];
 

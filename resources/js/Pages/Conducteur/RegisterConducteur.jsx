@@ -2919,7 +2919,8 @@ export default function RegisterConducteur({
           </div>
         );
 
-      case 4:
+      case 4: {
+        // Accolades requises : déclarations lexicales dans un case (no-case-declarations).
         const villeSelected = villesDatabase.find((v) => v.id == famille.ville);
         const classeSelected = classesDatabase.find(
           (c) => c.id == famille.classe_id,
@@ -3045,6 +3046,7 @@ export default function RegisterConducteur({
             </div>
           </div>
         );
+      }
       default:
         return null;
     }

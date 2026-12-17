@@ -3191,14 +3191,14 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
   if (!isOpen) return null;
 
   const getYouTubeThumbnail = (url) => {
-    const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+    const regex = /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/;
     const match = url.match(regex);
     if (match) return `https://img.youtube.com/vi/${match[1]}/mqdefault.jpg`;
     return null;
   };
 
   const getVimeoThumbnail = (url) => {
-    const regex = /vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/(?:[^\/]*)\/videos\/|album\/(?:\d+)\/video\/|)(\d+)(?:$|\/|\?)/;
+    const regex = /vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/(?:[^/]*)\/videos\/|album\/(?:\d+)\/video\/|)(\d+)(?:$|\/|\?)/;
     const match = url.match(regex);
     if (match) return `https://vumbnail.com/${match[1]}.jpg`;
     return null;
@@ -3420,7 +3420,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
 
   const getYouTubeEmbedUrl = (url) => {
     if (!url) return null;
-    const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+    const regex = /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/;
     const match = url.match(regex);
     if (match) return `https://www.youtube.com/embed/${match[1]}`;
     return null;
@@ -3428,7 +3428,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
 
   const getVimeoEmbedUrl = (url) => {
     if (!url) return null;
-    const regex = /vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/(?:[^\/]*)\/videos\/|album\/(?:\d+)\/video\/|)(\d+)(?:$|\/|\?)/;
+    const regex = /vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/(?:[^/]*)\/videos\/|album\/(?:\d+)\/video\/|)(\d+)(?:$|\/|\?)/;
     const match = url.match(regex);
     if (match) return `https://player.vimeo.com/video/${match[1]}`;
     return null;
@@ -3440,7 +3440,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
     const watchRegex = /facebook\.com\/watch\/?\?v=(\d+)/;
     const watchMatch = url.match(watchRegex);
     if (watchMatch) videoId = watchMatch[1];
-    const videosRegex = /facebook\.com\/(?:[^\/]+\/)?videos\/(?:[^\/]+\/)?(\d+)/;
+    const videosRegex = /facebook\.com\/(?:[^/]+\/)?videos\/(?:[^/]+\/)?(\d+)/;
     const videosMatch = url.match(videosRegex);
     if (videosMatch) videoId = videosMatch[1];
     const fbWatchRegex = /fb\.watch\/([a-zA-Z0-9?=&]+)/;
@@ -4307,10 +4307,12 @@ export default function Programmes() {
 
   // Rendu du contenu selon l'onglet actif
   const renderContent = () => {
+    // Déclarés avant le switch : une déclaration lexicale dans un case
+    // violait la règle no-case-declarations.
+    const currentMonthName = calendarMonth.toLocaleString('fr-FR', { month: 'long' });
+    const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
     switch (activeTab) {
       case 'programmes':
-        const currentMonthName = calendarMonth.toLocaleString('fr-FR', { month: 'long' });
-        const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
         return (
           <>
             <HeroCarousel mediaImages={mediaData} pastEvents={pastEvents} />

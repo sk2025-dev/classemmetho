@@ -420,7 +420,7 @@ export default function Inscriptions({ family, members, familyStats, auth }) {
                                                         <button
                                                             onClick={() => {
                                                                 if (
-                                                                    confirm(
+                                                                    window.confirm(
                                                                         "Êtes-vous sûr de vouloir supprimer ce membre?",
                                                                     )
                                                                 ) {

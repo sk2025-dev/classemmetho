@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import Select2Single from "../../../Components/Select2Single";
@@ -16,12 +16,13 @@ import {
     CreditCard,
     Send,
     FileText,
-    BarChart3,
     X,
     Check,
-    Clock,
     Award,
     Pencil,
+    BarChart2,
+    Gift,
+    Pin,
 } from "lucide-react";
 
 const C = {
@@ -828,7 +829,9 @@ export default function ConducteurTresorerie({
                 } else {
                     d = b.message ? ` (${b.message})` : "";
                 }
-            } catch {}
+            } catch {
+                // Réponse illisible : on conserve le message d'erreur par défaut.
+            }
             throw new Error(`Action impossible${d}`);
         }
         return r.json();
@@ -1512,12 +1515,13 @@ export default function ConducteurTresorerie({
         };
     }, [famillesSuivi, rapportCotisations]);
 
+    // Icônes lucide partagées : aucune emoji en dur dans l'interface.
     const tabs = [
-        { id: "dashboard", emoji: "📊", label: "Vue d'ensemble" },
-        { id: "rapports", emoji: "🧾", label: "Rapports" },
-        { id: "cotisations", emoji: "💰", label: "Cotisations" },
-        { id: "dons", emoji: "🎁", label: "Dons" },
-        { id: "fimeco", emoji: "📌", label: "FIMECO" },
+        { id: "dashboard", icon: BarChart2, label: "Vue d'ensemble" },
+        { id: "rapports", icon: FileText, label: "Rapports" },
+        { id: "cotisations", icon: Wallet, label: "Cotisations" },
+        { id: "dons", icon: Gift, label: "Dons" },
+        { id: "fimeco", icon: Pin, label: "FIMECO" },
     ];
 
     return (
@@ -1764,7 +1768,7 @@ export default function ConducteurTresorerie({
                                 fontFamily: "inherit",
                             }}
                         >
-                            <span style={{ fontSize: 15 }}>{t.emoji}</span>
+                            <span style={{ display: "inline-flex" }}>{t.icon ? <t.icon size={15} /> : null}</span>
                             {t.label}
                             {t.badge > 0 && (
                                 <span

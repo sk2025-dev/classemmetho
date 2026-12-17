@@ -802,22 +802,22 @@ function SondageDetail({ data, onBack }) {
         [filteredCategoryStats],
     );
 
-    const trendChartData = useMemo(() => {
-        let cumulative = 0;
-
-        return submissionTrend.map((item) => {
-            cumulative += item.count;
-
-            return {
+    const trendChartData = useMemo(
+        () =>
+            // Somme cumulative calculée de façon pure (reduce) : la réassignation
+            // d'un accumulateur dans le callback était refusée par react-hooks/immutability.
+            submissionTrend.map((item, index) => ({
                 day:
                     item.mode === "week"
                         ? formatWeekLabel(item.day)
                         : formatDayLabel(item.day),
                 soumissions: item.count,
-                cumul: cumulative,
-            };
-        });
-    }, [submissionTrend]);
+                cumul: submissionTrend
+                    .slice(0, index + 1)
+                    .reduce((sum, prev) => sum + prev.count, 0),
+            })),
+        [submissionTrend],
+    );
 
     const profileDistributionCards = useMemo(
         () =>

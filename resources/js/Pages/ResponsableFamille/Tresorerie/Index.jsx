@@ -1078,7 +1078,7 @@ function TabPaiement({
                 );
                 if (!res.ok) {
                     const error = await res.json();
-                    alert(error.message || "Erreur initiation paiement");
+                    window.alert(error.message || "Erreur initiation paiement");
                     setIsSubmitting(false);
                     return;
                 }
@@ -1133,7 +1133,7 @@ function TabPaiement({
             }
         } catch (err) {
             console.error(err);
-            alert("Échec de l'enregistrement du paiement.");
+            window.alert("Échec de l'enregistrement du paiement.");
         } finally {
             setIsSubmitting(false);
         }

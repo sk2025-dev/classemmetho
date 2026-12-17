@@ -44,8 +44,11 @@ function normalizeFieldCandidates(fieldName) {
 }
 
 function escapeSelector(value) {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-        return CSS.escape(value);
+    // On passe par globalThis pour éviter la référence directe à CSS
+    // (non déclaré côté ESLint, disponible dans les navigateurs récents).
+    const cssGlobal = globalThis.CSS;
+    if (cssGlobal && typeof cssGlobal.escape === "function") {
+        return cssGlobal.escape(value);
     }
 
     return String(value).replace(/([^\w-])/g, "\\$1");

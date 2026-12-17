@@ -5,6 +5,9 @@
  * Source unique de vérité pour l'affichage des workflows liturgiques
  */
 
+// Icônes lucide partagées : aucune emoji en dur dans l'interface.
+import { Bird, HandHeart, Heart, Megaphone, Star } from "lucide-react";
+
 // ──────────────────────────────────────────────
 // LIBELLÉS DES STATUTS (clé technique → libellé UI)
 // ──────────────────────────────────────────────
@@ -167,28 +170,28 @@ export const ANNONCE_TYPES = [
     {
         value: "grace",
         label: "Prière d'action de grâce / remerciement",
-        icon: "🙌",
+        icon: HandHeart,
         color: "gold",
         category: "priere"
     },
     {
         value: "priere",
         label: "Prière d'intercession",
-        icon: "🙏",
+        icon: Heart,
         color: "violet",
         category: "priere"
     },
     {
         value: "generale",
         label: "Annonce libre / générale",
-        icon: "📢",
+        icon: Megaphone,
         color: "blue",
         category: "annonce"
     },
     {
         value: "felicitations",
         label: "Félicitations",
-        icon: "⭐",
+        icon: Star,
         color: "pink",
         category: "annonce"
     },
@@ -196,14 +199,14 @@ export const ANNONCE_TYPES = [
     {
         value: "annonce",
         label: "Flash annonce",
-        icon: "📢",
+        icon: Megaphone,
         color: "blue",
         category: "annonce"
     },
     {
         value: "annonce_liturgique",
         label: "Annonce liturgique",
-        icon: "📜",
+        icon: Bird,
         color: "indigo",
         category: "annonce"
     },

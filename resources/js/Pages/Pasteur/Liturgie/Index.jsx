@@ -5,9 +5,11 @@ import { Link, usePage, router } from "@inertiajs/react";
 import MiniCalendar from "@/Components/MiniCalendar";
 import Select2Single from "@/Components/Select2Single";
 import { withBasePath } from "../../../Utils/urlHelper";
-import { formatProgrammeRow } from "../../Liturgie/forms/programmeObseques";
 import { getRefusalInfo } from "../../Liturgie/helpers/acteTypes";
-import { isValidatedStatus, isRejectedStatus, countActesParCategorie, ANNONCE_TYPES } from "../../Liturgie/constants/workflowLabels";
+import { isValidatedStatus, isRejectedStatus, countActesParCategorie, ANNONCE_TYPES, getStatusLabel } from "../../Liturgie/constants/workflowLabels";
+import ActeDetailsModal from "../../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
+import { unifiedStyles } from "../../ResponsableFamille/Liturgie/partials/unifiedStyles";
+import AnnonceDetailsModal from "../../Liturgie/components/AnnonceDetailsModal";
 import {
     CheckCircle2,
     Clock,
@@ -23,8 +25,6 @@ import {
     HandHeart,
     Megaphone,
     Calendar,
-    Phone,
-    Mail,
     FileText,
     Check,
     X,
@@ -38,6 +38,17 @@ import ToastContainer from "../../../Components/ToastContainer";
 
 const SACRAMENT_TYPES = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
 const isSacramentActe = (item) => SACRAMENT_TYPES.includes(String(item?.type_acte || "").toLowerCase());
+
+/* ── Styles de support des modales partagées (Responsable Famille / Liturgie).
+   La page Pasteur possède sa propre famille .modal (coque sombre, 520 px) ;
+   unifiedStyles (injecté avec chaque modale partagée) fournit .uf-modal, .uf-*
+   et les badges. Ce bloc complète uniquement ce qui manque ici : les boutons
+   du pied de modale (btn-mghost / btn-msubmit) et la rangée d'actions Pasteur. */
+const SHARED_MODAL_CSS = `
+.btn-mghost{padding:9px 18px;border-radius:8px;background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.btn-msubmit{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;border-radius:8px;background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(124,58,237,.3);transition:all .2s}
+.pasteur-modal-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+`;
 
 function ActeIcon({ type, className = "w-6 h-6" }) {
     const icons = {
@@ -240,23 +251,20 @@ export default function Index({
         Array.isArray(actes) ? actes : (actes?.data ?? []),
     );
 
-    const [annoncesParoissialesPaginator, setAnnoncesParoissialesPaginator] = useState(
-        Array.isArray(annoncesParoissiales) || !annoncesParoissiales?.data ? null : annoncesParoissiales,
-    );
-
     const [localAnnoncesParoissiales, setLocalAnnoncesParoissiales] = useState(
         Array.isArray(annoncesParoissiales) ? annoncesParoissiales : (annoncesParoissiales?.data ?? []),
-    );
-
-    const [demandesPrierePaginator, setDemandesPrierePaginator] = useState(
-        Array.isArray(demandesPriere) || !demandesPriere?.data ? null : demandesPriere,
     );
 
     const [localDemandesPriere, setLocalDemandesPriere] = useState(
         Array.isArray(demandesPriere) ? demandesPriere : (demandesPriere?.data ?? []),
     );
 
-    useEffect(() => {
+    /* Synchronisation prop → état local (pattern officiel React « ajuster un
+       état quand une prop change ») : setState pendant le rendu, avec garde
+       sur l'ancienne référence pour éviter toute boucle. */
+    const [prevActesProp, setPrevActesProp] = useState(actes);
+    if (actes !== prevActesProp) {
+        setPrevActesProp(actes);
         if (Array.isArray(actes)) {
             setLocalActes(actes);
             setActesPaginator(null);
@@ -264,27 +272,27 @@ export default function Index({
             setLocalActes(actes.data);
             setActesPaginator(actes);
         }
-    }, [actes]);
+    }
 
-    useEffect(() => {
+    const [prevAnnoncesProp, setPrevAnnoncesProp] = useState(annoncesParoissiales);
+    if (annoncesParoissiales !== prevAnnoncesProp) {
+        setPrevAnnoncesProp(annoncesParoissiales);
         if (Array.isArray(annoncesParoissiales)) {
             setLocalAnnoncesParoissiales(annoncesParoissiales);
-            setAnnoncesParoissialesPaginator(null);
         } else if (annoncesParoissiales?.data) {
             setLocalAnnoncesParoissiales(annoncesParoissiales.data);
-            setAnnoncesParoissialesPaginator(annoncesParoissiales);
         }
-    }, [annoncesParoissiales]);
+    }
 
-    useEffect(() => {
+    const [prevDemandesProp, setPrevDemandesProp] = useState(demandesPriere);
+    if (demandesPriere !== prevDemandesProp) {
+        setPrevDemandesProp(demandesPriere);
         if (Array.isArray(demandesPriere)) {
             setLocalDemandesPriere(demandesPriere);
-            setDemandesPrierePaginator(null);
         } else if (demandesPriere?.data) {
             setLocalDemandesPriere(demandesPriere.data);
-            setDemandesPrierePaginator(demandesPriere);
         }
-    }, [demandesPriere]);
+    }
 
     /* ── Couche de compatibilité « annonces » (liste combinée en attente) ──
        Le serveur envoie désormais deux listes séparées (annoncesParoissiales et
@@ -328,16 +336,12 @@ export default function Index({
     const lastPage = actesPaginator?.last_page || 1;
     const totalActes = actesPaginator?.total || localActes.length;
 
-    const annoncesParoissialesPage = annoncesParoissialesPaginator?.current_page || 1;
-    const annoncesParoissialesLastPage = annoncesParoissialesPaginator?.last_page || 1;
-    const totalAnnoncesParoissiales = annoncesParoissialesPaginator?.total || localAnnoncesParoissiales.length;
-
-    const demandesPrierePage = demandesPrierePaginator?.current_page || 1;
-    const demandesPriereLastPage = demandesPrierePaginator?.last_page || 1;
-    const totalDemandesPriere = demandesPrierePaginator?.total || localDemandesPriere.length;
-
-    const [historiqueList, setHistoriqueList] = useState(historique);
-    useEffect(() => setHistoriqueList(historique), [historique]);
+    const [historiqueList, setHistoriqueList] = useState(historique || []);
+    const [prevHistoriqueProp, setPrevHistoriqueProp] = useState(historique);
+    if (historique !== prevHistoriqueProp) {
+        setPrevHistoriqueProp(historique);
+        setHistoriqueList(historique || []);
+    }
     const [activeActe, setActiveActe] = useState(null);
     const [modal, setModal] = useState(null);
     const [isHistoryDetail, setIsHistoryDetail] = useState(false);
@@ -407,19 +411,17 @@ export default function Index({
     /* ── ANNONCES STATE ── */
     const [activeTab, setActiveTab] = useState(() => totalActes === 0 && listesSacrements.length > 0 ? "sacrements" : "actes");
 
-    // Annonces paroissiales (flash info)
-    const annoncesParoissialesPerPage = 5;
-    const [annoncesParoissialesSearch, setAnnoncesParoissialesSearch] = useState("");
-    const [annoncesParoissialesClasseFilter, setAnnoncesParoissialesClasseFilter] = useState("");
-    const [annoncesParoissialesFamilleFilter, setAnnoncesParoissialesFamilleFilter] = useState("");
-    const [annoncesParoissialesStatusFilter, setAnnoncesParoissialesStatusFilter] = useState("all");
+    // Filtres des listes d'annonces : constants (les setters associés étaient
+    // inutilisés — les valeurs ne changent jamais côté page).
+    const annoncesParoissialesSearch = "";
+    const annoncesParoissialesClasseFilter = "";
+    const annoncesParoissialesFamilleFilter = "";
+    const annoncesParoissialesStatusFilter = "all";
 
-    // Demandes de prière familiales
-    const demandesPrierePerPage = 5;
-    const [demandesPriereSearch, setDemandesPriereSearch] = useState("");
-    const [demandesPriereClasseFilter, setDemandesPriereClasseFilter] = useState("");
-    const [demandesPriereFamilleFilter, setDemandesPriereFamilleFilter] = useState("");
-    const [demandesPriereStatusFilter, setDemandesPriereStatusFilter] = useState("all");
+    const demandesPriereSearch = "";
+    const demandesPriereClasseFilter = "";
+    const demandesPriereFamilleFilter = "";
+    const demandesPriereStatusFilter = "all";
 
     const [annoncesHistorique, setAnnoncesHistorique] = useState(
         rawAnnoncesHistorique,
@@ -464,9 +466,6 @@ export default function Index({
         ? MOTIFS_INTERCESSION.find((m) => m.value === annonceForm.motif)?.label
         : null;
 
-    useEffect(() => {
-        setHistoriqueList(historique || []);
-    }, [historique]);
     const annHistKey = useMemo(
         () =>
             (rawAnnoncesHistorique || [])
@@ -475,9 +474,13 @@ export default function Index({
                 .join("-"),
         [rawAnnoncesHistorique],
     );
-    useEffect(() => {
+    // Resynchronisation uniquement quand l'ensemble des ids change (et non à
+    // chaque nouvelle référence) — même logique qu'avant, sans effet.
+    const [prevAnnHistKey, setPrevAnnHistKey] = useState(annHistKey);
+    if (annHistKey !== prevAnnHistKey) {
+        setPrevAnnHistKey(annHistKey);
         setAnnoncesHistorique(rawAnnoncesHistorique || []);
-    }, [annHistKey]);
+    }
 
     const getFamilyItem = (item) =>
         item?.family ||
@@ -768,9 +771,6 @@ export default function Index({
                 const type = String(acte?.type_acte || "")
                     .trim()
                     .toLowerCase();
-                const statut = String(acte?.statut || "")
-                    .trim()
-                    .toUpperCase();
                 const details = acte?.details || {};
                 const ceremonyStatut = String(details?.ceremonie_statut || "")
                     .trim()
@@ -797,21 +797,6 @@ export default function Index({
                 return dateA - dateB;
             });
     }, [localActes, historiqueList]);
-
-    const unsentClassNames = useMemo(() => {
-        const classes = new Set();
-        unsentCeremonyActes.forEach((acte) => {
-            const label =
-                acte.classe?.nom ||
-                acte.classe_id ||
-                acte.details?.classe ||
-                acte.family?.nom;
-            if (label) {
-                classes.add(label);
-            }
-        });
-        return Array.from(classes);
-    }, [unsentCeremonyActes]);
 
     const toBatchDateKey = (value) => {
         if (!value) return null;
@@ -844,44 +829,23 @@ export default function Index({
         );
     }, [unsentCeremonyBatchMap]);
 
-    useEffect(() => {
-        if (!ficheModalOpen) return;
-        if (!unsentBatchDates.length) {
-            setSelectedFicheBatchDate("");
-            return;
-        }
-        if (
-            !selectedFicheBatchDate ||
-            !unsentCeremonyBatchMap.has(selectedFicheBatchDate)
-        ) {
-            setSelectedFicheBatchDate(unsentBatchDates[0]);
-        }
-    }, [
-        ficheModalOpen,
-        unsentBatchDates,
-        selectedFicheBatchDate,
-        unsentCeremonyBatchMap,
-    ]);
+    /* Ajustement pendant le rendu (pattern React « ajuster un état ») : la date
+       de lot sélectionnée doit rester valide tant que la modale fiche est ouverte. */
+    if (!ficheModalOpen) {
+        if (selectedFicheBatchDate) setSelectedFicheBatchDate("");
+    } else if (unsentBatchDates.length === 0) {
+        if (selectedFicheBatchDate) setSelectedFicheBatchDate("");
+    } else if (
+        !selectedFicheBatchDate ||
+        !unsentCeremonyBatchMap.has(selectedFicheBatchDate)
+    ) {
+        setSelectedFicheBatchDate(unsentBatchDates[0]);
+    }
 
     const selectedUnsentCeremonyActes = useMemo(() => {
         if (!selectedFicheBatchDate) return [];
         return unsentCeremonyBatchMap.get(selectedFicheBatchDate) || [];
     }, [selectedFicheBatchDate, unsentCeremonyBatchMap]);
-
-    const selectedUnsentClassNames = useMemo(() => {
-        const classes = new Set();
-        selectedUnsentCeremonyActes.forEach((acte) => {
-            const label =
-                acte.classe?.nom ||
-                acte.classe_id ||
-                acte.details?.classe ||
-                acte.family?.nom;
-            if (label) {
-                classes.add(label);
-            }
-        });
-        return Array.from(classes);
-    }, [selectedUnsentCeremonyActes]);
 
     const ficheMariageFinaleLink = useMemo(() => {
         if (!selectedUnsentCeremonyActes.length) {
@@ -1010,11 +974,15 @@ export default function Index({
         }
     };
 
-    useEffect(() => {
+    // Purge des sélections devenues invisibles quand la liste change —
+    // ajustement pendant le rendu plutôt qu'un effet.
+    const [prevCeremonyActs, setPrevCeremonyActs] = useState(ceremonyActs);
+    if (ceremonyActs !== prevCeremonyActs) {
+        setPrevCeremonyActs(ceremonyActs);
         setSelectedCeremonyIds((prev) =>
             prev.filter((id) => ceremonyActs.some((acte) => acte.id === id)),
         );
-    }, [ceremonyActs]);
+    }
 
     const ceremonyValidatedActs = useMemo(() => {
         return historiqueList
@@ -1180,20 +1148,17 @@ export default function Index({
         );
     }, [filteredCeremonyHistoryRows, dateHistoryPage]);
 
-    useEffect(() => {
+    /* Réinitialisation de la page quand un filtre change + clamp sur la
+       dernière page : ajustements pendant le rendu (pattern React documenté). */
+    const dateHistFilterKey = `${dateHistoryNeedle}|${dateHistoryClasseNeedle}|${dateHistoryStatutNeedle}|${ceremonyHistoryRows.length}`;
+    const [prevDateHistKey, setPrevDateHistKey] = useState(dateHistFilterKey);
+    if (dateHistFilterKey !== prevDateHistKey) {
+        setPrevDateHistKey(dateHistFilterKey);
         setDateHistoryPage(1);
-    }, [
-        dateHistoryNeedle,
-        dateHistoryClasseNeedle,
-        dateHistoryStatutNeedle,
-        ceremonyHistoryRows.length,
-    ]);
-
-    useEffect(() => {
-        if (dateHistoryPage > dateHistoryTotalPages) {
-            setDateHistoryPage(dateHistoryTotalPages);
-        }
-    }, [dateHistoryPage, dateHistoryTotalPages]);
+    }
+    if (dateHistoryPage > dateHistoryTotalPages) {
+        setDateHistoryPage(dateHistoryTotalPages);
+    }
 
     const filteredHistorique = useMemo(() => {
         let result = historiqueList.filter(
@@ -1327,9 +1292,8 @@ export default function Index({
         (historyPage - 1) * historyPerPage,
         historyPage * historyPerPage,
     );
-    useEffect(() => {
-        if (historyPage > historyTotalPages) setHistoryPage(historyTotalPages);
-    }, [historyPage, historyTotalPages]);
+    // Clamp de la page d'historique (ajustement pendant le rendu).
+    if (historyPage > historyTotalPages) setHistoryPage(historyTotalPages);
 
     const combinedHistorique = useMemo(() => {
         const actes = filteredHistorique.map(a => ({ ...a, _histSource: 'acte' }));
@@ -1369,26 +1333,29 @@ export default function Index({
         annHistPage * annHistPerPage,
     );
 
-    useEffect(() => {
-        if (annPage > annTotalPages) setAnnPage(annTotalPages);
-    }, [annPage, annTotalPages]);
+    // Clamps de pagination + remise à zéro des filtres : ajustements pendant
+    // le rendu (pattern React documenté), sans effets.
+    if (annPage > annTotalPages) setAnnPage(annTotalPages);
+    if (annHistPage > annHistTotalPages) setAnnHistPage(annHistTotalPages);
 
-    useEffect(() => {
-        if (annHistPage > annHistTotalPages) setAnnHistPage(annHistTotalPages);
-    }, [annHistPage, annHistTotalPages]);
     // Quand un filtre change, on vide les sélections : une action groupée ne doit
     // jamais porter sur des éléments devenus invisibles.
-    useEffect(() => {
+    const filterResetKey = `${quickFilter}|${statusFilter}|${selectedFamily}|${selectedClasse}|${searchTerm}`;
+    const [prevFilterResetKey, setPrevFilterResetKey] = useState(filterResetKey);
+    if (filterResetKey !== prevFilterResetKey) {
+        setPrevFilterResetKey(filterResetKey);
         setSelectedIds([]);
         setSelectedAnnIds([]);
         setSelectedHistoryIds([]);
         setAnnPage(1);
         setHistoryPage(1);
-    }, [quickFilter, statusFilter, selectedFamily, selectedClasse, searchTerm]);
+    }
 
-    useEffect(() => {
+    const [prevAnnFilter, setPrevAnnFilter] = useState(annFilter);
+    if (annFilter !== prevAnnFilter) {
+        setPrevAnnFilter(annFilter);
         setAnnHistPage(1);
-    }, [annFilter]);
+    }
 
     const annStats = useMemo(
         () => ({
@@ -2319,7 +2286,8 @@ export default function Index({
             );
             const newA = res.data?.annonce || {
                 ...annonceForm,
-                id: `temp_${Date.now()}_${++idCounter.current}`,
+                // Identifiant temporaire stable (compteur incrémental uniquement).
+                id: `temp_${++idCounter.current}`,
                 statut: "SOUMISE",
                 created_at: new Date().toISOString(),
             };
@@ -2914,7 +2882,7 @@ export default function Index({
                                 onChange={(e) => setQuickFilter(e.target.value)}
                             >
                                 <option value="all">
-                                    🔍 Tous les contenus
+                                    Tous les contenus
                                 </option>
                                 <optgroup label="Types d'actes">
                                     <option value="bapteme">Baptême</option>
@@ -3079,7 +3047,7 @@ export default function Index({
                                     )}
                                     {combinedPending.map((item) => {
                                         const typeKey = item.type_acte || item.type_annonce || '';
-                                        const badge = TYPE_BADGE_CONFIG[typeKey] || { label: typeKey, emoji: '📋', bg: '#f3f4f6', color: '#374151' };
+                                        const badge = TYPE_BADGE_CONFIG[typeKey] || { label: typeKey || '—', icon: FileText, bg: '#f3f4f6', color: '#374151' };
                                         const isActe = item._source === 'acte';
                                         return (
                                         <div
@@ -3090,7 +3058,7 @@ export default function Index({
                                             {/* ── TYPE BADGE ── */}
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 20, background: badge.bg, color: badge.color, fontSize: 11.5, fontWeight: 700, letterSpacing: '0.02em' }}>
-                                                    {badge.emoji} {badge.label}
+                                                    {badge.icon ? <badge.icon className="w-3.5 h-3.5" /> : null} {badge.label}
                                                 </span>
                                             </div>
                                             <div className="acte-card-top">
@@ -4115,319 +4083,59 @@ export default function Index({
                 MODALS ACTES
             ══════════════════════════════════════════════════ */}
             {modal === "detail" && activeActe && (
-                <div className="modal-overlay open" onClick={closeModal}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-head">
-                            <div className="modal-head-left">
-                                <div className="modal-head-icon blue">
-                                    <svg
-                                        width="16"
-                                        height="16"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                        />
-                                    </svg>
-                                </div>
-                                <div className="modal-title">
-                                    Dossier complet
-                                </div>
-                            </div>
-                            <button
-                                className="modal-close"
-                                onClick={closeModal}
-                            >
-                                <svg
-                                    width="13"
-                                    height="13"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            {(() => {
-                                const isMariage =
-                                    String(
-                                        activeActe?.type_acte || "",
-                                    ).toLowerCase() === "mariage";
-                                return (
-                                    <>
-                                        {true && (
-                                            <>
-                                                <DetailRow
-                                                    label="Référence"
-                                                    value={activeActe.reference}
-                                                    mono
-                                                />
-                                                <DetailRow
-                                                    label="Type d'acte"
-                                                    value={prettyType(
-                                                        activeActe.type_acte,
-                                                    )}
-                                                />
-                                                <DetailRow
-                                                    label="Membre concerné"
-                                                    value={`${activeActe.membre?.prenom || ""} ${activeActe.membre?.nom || ""}`.trim() || "—"}
-                                                />
-                                                <DetailRow
-                                                    label="Classe"
-                                                    value={activeActe.classe?.nom || activeActe.classe_id || "—"}
-                                                />
-                                                {activeActe.createur && (
-                                                    <DetailRow
-                                                        label="Soumis par"
-                                                        value={
-                                                            <span style={{ display:'flex', alignItems:'center', gap:8 }}>
-                                                                {activeActe.createur.prenom} {activeActe.createur.nom}
-                                                                {activeActe.createur.role && (
-                                                                    <span style={{ fontSize:11, fontWeight:600, padding:'2px 8px', borderRadius:20, background:'rgba(99,102,241,0.12)', color:'#4f46e5' }}>
-                                                                        {{responsable_famille:'Responsable de famille',conducteur:'Conducteur',pasteur:'Pasteur',membre:'Membre'}[activeActe.createur.role] || activeActe.createur.role}
-                                                                    </span>
-                                                                )}
-                                                            </span>
-                                                        }
-                                                    />
-                                                )}
-                                                <DetailRow
-                                                    label="Soumis le"
-                                                    value={formatDateTime(activeActe.created_at)}
-                                                />
-                                                {(() => {
-                                                    const hist = Array.isArray(activeActe.historiques)
-                                                        ? activeActe.historiques.find(h => h.statut_nouveau === 'TRANSMISE_AU_PASTEUR')
-                                                        : null;
-                                                    const conducteurActeur = hist?.acteur || activeActe.conducteur;
-                                                    const validatedAt = hist?.created_at || activeActe.updated_at;
-                                                    return (<>
-                                                        {conducteurActeur && (
-                                                            <DetailRow
-                                                                label="Validé par (conducteur)"
-                                                                value={`${conducteurActeur.prenom} ${conducteurActeur.nom}`}
-                                                            />
-                                                        )}
-                                                        {conducteurActeur?.telephone && (
-                                                            <DetailRow
-                                                                label="Tél. conducteur"
-                                                                value={
-                                                                    <a href={`tel:${conducteurActeur.telephone}`} style={{ color:'#2563eb', fontWeight:600, textDecoration:'none' }}>
-                                                                        <Phone className="w-4 h-4 inline mr-1" /> {conducteurActeur.telephone}
-                                                                    </a>
-                                                                }
-                                                            />
-                                                        )}
-                                                        {conducteurActeur?.email && (
-                                                            <DetailRow
-                                                                label="Email conducteur"
-                                                                value={
-                                                                    <a href={`mailto:${conducteurActeur.email}`} style={{ color:'#2563eb', fontWeight:600, textDecoration:'none' }}>
-                                                                        <Mail className="w-4 h-4 inline mr-1" /> {conducteurActeur.email}
-                                                                    </a>
-                                                                }
-                                                            />
-                                                        )}
-                                                        {validatedAt && (
-                                                            <DetailRow
-                                                                label="Transmis au pasteur le"
-                                                                value={formatDateTime(validatedAt)}
-                                                            />
-                                                        )}
-                                                    </>);
-                                                })()}
-                                                <DetailRow
-                                                    label="Date souhaitée"
-                                                    value={formatDateWithDay(
-                                                        activeActe.date_souhaitee ||
-                                                        activeActe.details?.date_souhaitee ||
-                                                        activeActe.details?.date_presentation ||
-                                                        activeActe.details?.date_deces ||
-                                                        activeActe.details?.date_naissance ||
-                                                        activeActe.date_annonce,
-                                                    )}
-                                                />
-                                                {activeActe.details?.heure_culte && (
-                                                    <DetailRow
-                                                        label="Heure du culte"
-                                                        value={activeActe.details.heure_culte}
-                                                    />
-                                                )}
-                                                {Array.isArray(
-                                                    activeActe.details?.programme_evenements,
-                                                ) &&
-                                                    activeActe.details.programme_evenements.length > 0 && (
-                                                        <>
-                                                            <div className="modal-sep">
-                                                                Programme d'obsèques —{" "}
-                                                                {String(
-                                                                    activeActe.details?.programme_statut ||
-                                                                        "OUVERT",
-                                                                ).toUpperCase() === "CLOS"
-                                                                    ? "Clôturé"
-                                                                    : "Ouvert"}
-                                                            </div>
-                                                            <div className="modal-detail-box">
-                                                                {activeActe.details.programme_evenements.map((ev, i) => (
-                                                                    <div key={i} className="modal-detail-row">
-                                                                        <span className="modal-key">Étape {i + 1}</span>
-                                                                        <span className="modal-val">
-                                                                            {formatProgrammeRow(ev)}
-                                                                        </span>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        </>
-                                                    )}
-                                                <div className="modal-sep">
-                                                    Détails soumis
-                                                </div>
-                                                <div className="modal-detail-box">
-                                                    {Object.keys(
-                                                        activeActe.details ||
-                                                            {},
-                                                    ).length === 0 && (
-                                                        <span className="modal-empty">
-                                                            Aucun détail.
-                                                        </span>
-                                                    )}
-                                                    {Object.entries(
-                                                        activeActe.details || {},
-                                                    ).filter(([k, v]) => {
-                                                        // Exclure les champs techniques, booléens internes et valeurs vides
-                                                        const SKIP = ['decl1','decl2','decl3','contenu','titre','message','heure_culte','temoignage_public','motif','ceremonie_statut','ceremonie_transmise_pasteur_at','fiche_conducteur_envoye','fiche_pasteur_envoyee','fiche_bapteme_envoyee','programme_evenements','programme_clos_par_id'];
-                                                        if (SKIP.includes(k)) return false;
-                                                        if (v === null || v === undefined || v === '' || v === false) return false;
-                                                        return true;
-                                                    }).map(([k, v]) => (
-                                                        <div
-                                                            key={k}
-                                                            className="modal-detail-row"
-                                                        >
-                                                            <span className="modal-key">
-                                                                {prettyKey(k)}
-                                                            </span>
-                                                            <span className="modal-val">
-                                                                {k === "programme_statut"
-                                                                    ? (String(v).toUpperCase() === "CLOS" ? "Clôturé" : "Ouvert")
-                                                                    : String(v)}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </>
-                                        )}
-                                    </>
-                                );
-                            })()}
-                        </div>
-                        <div className="modal-foot">
-                            {activeActe?.can_download_fiche && (
-                                <button
-                                    className="btn-modal btn-ghost"
-                                    onClick={() => {
-                                        const type = String(
-                                            activeActe.type_acte || "",
-                                        ).toLowerCase();
-                                        const url =
-                                            type === "naissance" ||
-                                            type === "deces"
-                                                ? `/pasteur/liturgie/${activeActe.id}/fiche?preview=1`
-                                                : `/pasteur/liturgie/${activeActe.id}/fiche-conducteur?preview=1`;
-                                        window.open(url, "_blank");
-                                    }}
-                                >
-                                    Voir la fiche du conducteur
-                                </button>
-                            )}
-                            {activeActe?.can_download_certificate && (
-                                <button
-                                    className="btn-modal btn-ghost"
-                                    onClick={() => {
-                                        window.open(
-                                            withBasePath("", `/pasteur/liturgie/${activeActe.id}/certificat?preview=1`),
-                                            "_blank"
-                                        );
-                                    }}
-                                >
-                                    Voir le certificat
-                                </button>
-                            )}
-                            {!activeActe?.can_download_fiche && !activeActe?.can_download_certificate && activeActe?.download_blocked_reason && (
-                                <span className="modal-blocked-reason" style={{fontSize: 12, color: '#dc2626', marginRight: 8}}>
-                                    {activeActe.download_blocked_reason}
-                                </span>
-                            )}
-                            <button
-                                className="btn-modal btn-ghost"
-                                onClick={closeModal}
-                            >
-                                Fermer
-                            </button>
-                            {/* Sacrements : la décision se prend dans l'espace Sacrements */}
-                            {activeActe?.statut === 'TRANSMISE_AU_PASTEUR' && isSacramentActe(activeActe) && (
-                                <SacrementManageLink item={activeActe} />
-                            )}
-                            {/* Masquer Valider/Refuser si le statut n'est pas TRANSMISE_AU_PASTEUR ou si on est dans l'historique */}
-                            {activeActe?.statut === 'TRANSMISE_AU_PASTEUR' && !isSacramentActe(activeActe) && !isHistoryDetail && (
-                                <>
-                                    <button
-                                        className="btn-modal btn-refuse-modal"
-                                        onClick={() => setModal("refuse")}
-                                    >
-                                        <svg
-                                            width="12"
-                                            height="12"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            stroke="currentColor"
-                                            strokeWidth="2.5"
+                <>
+                    <style>{SHARED_MODAL_CSS}{unifiedStyles}</style>
+                    <ActeDetailsModal
+                        acte={activeActe}
+                        onClose={closeModal}
+                        onPreview={(a) => {
+                            const type = String(a?.type_acte || "").toLowerCase();
+                            window.open(
+                                withBasePath(
+                                    "",
+                                    type === "naissance" || type === "deces"
+                                        ? `/pasteur/liturgie/${a.id}/fiche?preview=1`
+                                        : `/pasteur/liturgie/${a.id}/fiche-conducteur?preview=1`,
+                                ),
+                                "_blank",
+                                "noopener",
+                            );
+                        }}
+                        fichePriereUrl={
+                            ["grace", "priere"].includes(
+                                String(activeActe.type_acte || "").toLowerCase(),
+                            )
+                                ? withBasePath("", `/pasteur/liturgie/${activeActe.id}/fiche-priere?preview=1`)
+                                : null
+                        }
+                        sectionExtra={
+                            activeActe?.statut === "TRANSMISE_AU_PASTEUR" ? (
+                                isSacramentActe(activeActe) ? (
+                                    <div className="pasteur-modal-actions">
+                                        <SacrementManageLink item={activeActe} />
+                                    </div>
+                                ) : !isHistoryDetail ? (
+                                    <div className="pasteur-modal-actions">
+                                        <button
+                                            type="button"
+                                            className="btn-modal btn-refuse-modal"
+                                            onClick={() => setModal("refuse")}
                                         >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M6 18L18 6M6 6l12 12"
-                                            />
-                                        </svg>
-                                        Refuser
-                                    </button>
-                                    <button
-                                        className="btn-modal btn-gold"
-                                        onClick={() => setModal("validate")}
-                                    >
-                                        <svg
-                                            width="12"
-                                            height="12"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            stroke="currentColor"
-                                            strokeWidth="2.5"
+                                            <X size={12} /> Refuser
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn-modal btn-gold"
+                                            onClick={() => setModal("validate")}
                                         >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M5 13l4 4L19 7"
-                                            />
-                                        </svg>
-                                        Valider
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                                            <Check size={12} /> Valider
+                                        </button>
+                                    </div>
+                                ) : null
+                            ) : null
+                        }
+                    />
+                </>
             )}
 
             {modal === "ceremony" && activeActe && (
@@ -5489,11 +5197,11 @@ export default function Index({
                                                         <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1e2070" }}>{typeLabels[d.type_acte] || d.type_acte}</td>
                                                         <td style={{ padding: "10px 14px" }}>{d.membre ? `${d.membre.prenom} ${d.membre.nom}` : "-"}</td>
                                                         <td style={{ padding: "10px 14px", color: "#666" }}>{d.classe?.nom || "-"}</td>
-                                                        <td style={{ padding: "10px 14px", color: "#666" }}>{d.date_souhaitee || "-"}</td>
-                                                        <td style={{ padding: "10px 14px", color: "#999", fontSize: 12 }}>{d.created_at}</td>
+                                                        <td style={{ padding: "10px 14px", color: "#666" }}>{formatDate(d.date_souhaitee)}</td>
+                                                        <td style={{ padding: "10px 14px", color: "#999", fontSize: 12 }}>{formatDateTime(d.created_at)}</td>
                                                         <td style={{ padding: "10px 14px" }}>
                                                             <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, background: bg, color }}>
-                                                                {d.statut?.replace(/_/g, " ")}
+                                                                {getStatusLabel(d.statut)}
                                                             </span>
                                                         </td>
                                                         <td style={{ padding: "10px 14px" }}>
@@ -5527,314 +5235,34 @@ export default function Index({
                 MODALS ANNONCES — VALIDATION
             ══════════════════════════════════════════════════ */}
             {annModal === "detail" && activeAnnonce && (
-                <div className="modal-overlay open" onClick={closeAnnModal}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-head">
-                            <div className="modal-head-left">
-                                <div className="modal-head-icon blue">
-                                    <svg
-                                        width="16"
-                                        height="16"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                        />
-                                    </svg>
-                                </div>
-                                <div className="modal-title">
-                                    Détail de l'annonce
-                                </div>
-                            </div>
-                            <button
-                                className="modal-close"
-                                onClick={closeAnnModal}
-                            >
-                                <svg
-                                    width="13"
-                                    height="13"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
+                <AnnonceDetailsModal
+                    annonce={activeAnnonce}
+                    onClose={closeAnnModal}
+                    extraFooter={
+                        !isAnnHistoryDetail ? (
+                            <>
+                                <button
+                                    type="button"
+                                    className="btn-modal btn-refuse-modal"
+                                    onClick={() => setAnnModal("refuse")}
                                 >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            {(() => {
-                                const t = ANNONCE_TYPES.find(
-                                    (x) =>
-                                        x.value ===
-                                        (activeAnnonce.type_annonce ||
-                                            activeAnnonce.type_acte),
-                                );
-                                return (
-                                    <div className="modal-acte-recap">
-                                        <span
-                                            className="modal-acte-emoji"
-                                            style={{ fontSize: 26 }}
-                                        >
-                                            {t?.icon ? <t.icon className="w-6 h-6" /> : <Megaphone className="w-6 h-6" />}
-                                        </span>
-                                        <div>
-                                            <div className="modal-acte-name">
-                                                {t?.label ||
-                                                    activeAnnonce.type_annonce}
-                                            </div>
-                                            <div className="modal-acte-ref">
-                                                {activeAnnonce.membre
-                                                    ? `${activeAnnonce.membre.prenom} ${activeAnnonce.membre.nom}`
-                                                    : "—"}
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-                            {activeAnnonce.createur && (
-                                <DetailRow
-                                    label="Soumis par"
-                                    value={
-                                        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                                            <span style={{ fontWeight: 700 }}>
-                                                {activeAnnonce.createur.prenom} {activeAnnonce.createur.nom}
-                                            </span>
-                                            {activeAnnonce.createur.role && (
-                                                <span style={{
-                                                    fontSize: 11,
-                                                    fontWeight: 600,
-                                                    padding: "2px 8px",
-                                                    borderRadius: 20,
-                                                    background: "rgba(99,102,241,0.12)",
-                                                    color: "#4f46e5",
-                                                    border: "1px solid rgba(99,102,241,0.25)",
-                                                }}>
-                                                    {{
-                                                        responsable_famille: "Responsable de famille",
-                                                        conducteur: "Conducteur",
-                                                        pasteur: "Pasteur",
-                                                        admin: "Administrateur",
-                                                        membre: "Membre",
-                                                    }[activeAnnonce.createur.role] || activeAnnonce.createur.role}
-                                                </span>
-                                            )}
-                                        </span>
-                                    }
-                                />
-                            )}
-                            <DetailRow
-                                label="Soumise le"
-                                value={formatDateTime(activeAnnonce.created_at)}
-                            />
-                            <DetailRow
-                                label="Statut"
-                                value={activeAnnonce.statut}
-                            />
-                            <DetailRow
-                                label="Classe"
-                                value={activeAnnonce.classe?.nom || "—"}
-                            />
-                            <DetailRow
-                                label="Transmis au pasteur le"
-                                value={formatDateTime(activeAnnonce.updated_at || activeAnnonce.validated_at)}
-                            />
-                            <DetailRow
-                                label="Validé par (conducteur)"
-                                value={
-                                    activeAnnonce.conducteur
-                                        ? `${activeAnnonce.conducteur.prenom} ${activeAnnonce.conducteur.nom}`
-                                        : "—"
-                                }
-                            />
-                            {activeAnnonce.conducteur?.telephone && (
-                                <DetailRow
-                                    label="Tél. conducteur"
-                                    value={
-                                        <a
-                                            href={`tel:${activeAnnonce.conducteur.telephone}`}
-                                            style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
-                                        >
-                                            <Phone className="w-4 h-4 inline mr-1" /> {activeAnnonce.conducteur.telephone}
-                                        </a>
-                                    }
-                                />
-                            )}
-                            {activeAnnonce.conducteur?.email && (
-                                <DetailRow
-                                    label="Email conducteur"
-                                    value={
-                                        <a
-                                            href={`mailto:${activeAnnonce.conducteur.email}`}
-                                            style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
-                                        >
-                                            <Mail className="w-4 h-4 inline mr-1" /> {activeAnnonce.conducteur.email}
-                                        </a>
-                                    }
-                                />
-                            )}
-                            {(() => {
-                                const conducteurNote = (activeAnnonce.historiques || [])
-                                    .filter((h) => h.statut_nouveau === "TRANSMISE_AU_BUREAU_CONDUCTEUR")
-                                    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0]
-                                    ?.commentaire;
-                                return conducteurNote ? (
-                                    <DetailRow
-                                        label="Note du conducteur"
-                                        value={<span style={{ fontStyle: "italic" }}>{conducteurNote}</span>}
-                                    />
-                                ) : null;
-                            })()}
-                            <DetailRow
-                                label="Validé par (Bureau des conducteurs)"
-                                value={
-                                    activeAnnonce.bureauConducteur
-                                        ? `${activeAnnonce.bureauConducteur.prenom} ${activeAnnonce.bureauConducteur.nom}`
-                                        : "—"
-                                }
-                            />
-                            {activeAnnonce.bureauConducteur?.telephone && (
-                                <DetailRow
-                                    label="Tél. Bureau des conducteurs"
-                                    value={
-                                        <a
-                                            href={`tel:${activeAnnonce.bureauConducteur.telephone}`}
-                                            style={{ color: "#2563eb", fontWeight: 600, textDecoration: "none" }}
-                                        >
-                                            <Phone className="w-4 h-4 inline mr-1" /> {activeAnnonce.bureauConducteur.telephone}
-                                        </a>
-                                    }
-                                />
-                            )}
-                            {(() => {
-                                const bureauNote = (activeAnnonce.historiques || [])
-                                    .filter((h) => h.statut_nouveau === "TRANSMISE_AU_PASTEUR")
-                                    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0]
-                                    ?.commentaire;
-                                return bureauNote ? (
-                                    <DetailRow
-                                        label="Note du Bureau des conducteurs"
-                                        value={<span style={{ fontStyle: "italic" }}>{bureauNote}</span>}
-                                    />
-                                ) : null;
-                            })()}
-                            {activeAnnonce.date_annonce && (
-                                <DetailRow
-                                    label="Date événement"
-                                    value={formatDate(
-                                        activeAnnonce.date_annonce,
-                                    )}
-                                />
-                            )}
-                            {(() => {
-                                const motifVal = activeAnnonce.details?.motif;
-                                const motifLabel = motifVal
-                                    ? ([...MOTIFS_GRACE, ...MOTIFS_INTERCESSION].find(m => m.value === motifVal)?.label || motifVal)
-                                    : null;
-                                return motifLabel ? (
-                                    <DetailRow
-                                        label="Motif"
-                                        value={
-                                            <span style={{ fontWeight: 700, color: '#7c3aed' }}>
-                                                {motifLabel}
-                                            </span>
-                                        }
-                                    />
-                                ) : null;
-                            })()}
-                            {activeAnnonce.details?.heure_culte && (
-                                <DetailRow
-                                    label="Heure du culte"
-                                    value={activeAnnonce.details.heure_culte}
-                                />
-                            )}
-                            {activeAnnonce.details?.temoignage_public !== undefined && activeAnnonce.details?.temoignage_public !== null && (
-                                <DetailRow
-                                    label="Témoignage public"
-                                    value={activeAnnonce.details.temoignage_public ? '✅ Oui' : '❌ Non'}
-                                />
-                            )}
-                            <div className="modal-sep">Message</div>
-                            <div
-                                className="modal-detail-box"
-                                style={{
-                                    fontStyle: "normal",
-                                    fontSize: 13.5,
-                                    lineHeight: 1.7,
-                                }}
-                            >
-                                {activeAnnonce.details?.contenu ||
-                                    activeAnnonce.message ||
-                                    "(Sans message)"}
-                            </div>
-                        </div>
-                        <div className="modal-foot">
-                            <button
-                                className="btn-modal btn-ghost"
-                                onClick={closeAnnModal}
-                            >
-                                Fermer
-                            </button>
-                            {!isAnnHistoryDetail && (
-                                <>
-                                    <button
-                                        className="btn-modal btn-refuse-modal"
-                                        onClick={() => setAnnModal("refuse")}
-                                    >
-                                <svg
-                                    width="12"
-                                    height="12"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
+                                    <X size={12} /> Refuser
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn-modal btn-gold"
+                                    onClick={() => setAnnModal("validate")}
                                 >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                                Refuser
-                            </button>
-                            <button
-                                className="btn-modal btn-gold"
-                                onClick={() => setAnnModal("validate")}
-                            >
-                                <svg
-                                    width="12"
-                                    height="12"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                    strokeWidth="2.5"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M5 13l4 4L19 7"
-                                    />
-                                </svg>
-                                Valider
-                            </button>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                                    <Check size={12} /> Valider
+                                </button>
+                            </>
+                        ) : null
+                    }
+                />
             )}
 
             {/* ════════════════════════════════════════════
-                ★★★ MODAL NOUVELLE ANNONCE PASTEUR — 3 ÉTAPES ★★★
+                MODAL NOUVELLE ANNONCE PASTEUR — 3 ÉTAPES ★★★
             ════════════════════════════════════════════ */}
             {annModal === "create" && (
                 <div className="modal-overlay open" onClick={closeAnnModal}>
@@ -5923,7 +5351,7 @@ export default function Index({
                                                 }
                                             >
                                                 <span className="atb-emoji">
-                                                    {t.emoji}
+                                                    {t.icon ? <t.icon className="w-5 h-5" /> : null}
                                                 </span>
                                                 <span className="atb-label">
                                                     {t.label}
@@ -6111,7 +5539,7 @@ export default function Index({
                                         className={`ann-recap-type atype-${selectedType?.color}`}
                                     >
                                         <span style={{ fontSize: 30 }}>
-                                            {selectedType?.emoji}
+                                            {selectedType?.icon ? <selectedType.icon className="w-8 h-8" /> : null}
                                         </span>
                                         <div>
                                             <div className="art-label">
@@ -6838,17 +6266,6 @@ function DetailRow({ label, value, mono }) {
         </div>
     );
 }
-function ceremonyDecisionLabel(v) {
-    const labels = {
-        CEREMONIE_SOUMISE_AU_CONDUCTEUR:  "Date soumise au conducteur",
-        CEREMONIE_TRANSMISE_AU_PASTEUR:   "Date transmise au pasteur",
-        CEREMONIE_VALIDEE_PAR_PASTEUR:    "Date validée par le pasteur",
-        CEREMONIE_REFUSEE_PAR_CONDUCTEUR: "Date refusée par le conducteur",
-        CEREMONIE_REFUSEE_PAR_PASTEUR:    "Date refusée par le pasteur",
-    };
-    return labels[v] || v || "—";
-}
-
 function prettyType(type) {
     const m = {
         bapteme: "Baptême",
@@ -6865,10 +6282,6 @@ function finalStatusForType(type) {
 }
 function finalLabelForType(type) {
     return type === "mariage" || type === "bapteme" ? "célébré" : "terminé";
-}
-function isFicheType(type) {
-    const t = String(type || "").toLowerCase();
-    return t === "naissance" || t === "deces";
 }
 function historyStatusLabel(status) {
     if (status === "VALIDEE") return "VALIDÉE";
@@ -6887,14 +6300,18 @@ function ceremonyStatusLabel(status) {
     if (status === "CEREMONIE_REFUSEE_PAR_PASTEUR") return "DATE REFUSÉE";
     return historyStatusLabel(status);
 }
-function prettyKey(key) {
-    return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+/* Règle transverse : toutes les dates affichées incluent l'heure au format
+   jj/mm/aaaa HH:mm. Si la source n'a pas de composante heure (minuit), le
+   créneau reste affiché pour la cohérence de la règle. */
+function formatHeure(d) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+
 function formatDate(value) {
     if (!value) return "—";
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleDateString("fr-FR");
+    return `${d.toLocaleDateString("fr-FR")} ${formatHeure(d)}`;
 }
 
 function formatDateWithDay(value) {
@@ -6902,15 +6319,14 @@ function formatDateWithDay(value) {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
     const jour = d.toLocaleDateString("fr-FR", { weekday: "long" });
-    return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} ${d.toLocaleDateString("fr-FR")}
-`;
+    return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} ${d.toLocaleDateString("fr-FR")} ${formatHeure(d)}`;
 }
 
 function formatDateTime(value) {
     if (!value) return "—";
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleString("fr-FR");
+    return `${d.toLocaleDateString("fr-FR")} ${formatHeure(d)}`;
 }
 
 /* ── STYLES ── */

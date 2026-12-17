@@ -95,7 +95,9 @@ const exportToPDF = (membres, filters = {}) => {
     // Logo à droite
     try {
         doc.addImage(logoPath, "PNG", pageWidth - margin - 30, 10, 25, 25);
-    } catch (e) {}
+    } catch {
+        // Logo optionnel : si absent ou illisible, le PDF est émis sans filigrane.
+    }
 
     // Titres à gauche
     doc.setFont("helvetica", "bold");
@@ -2161,17 +2163,17 @@ const TabUtilisateurs = ({
         if (availableClasses && availableClasses.length > 0) {
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setClassesList(availableClasses);
-            // eslint-disable-next-line no-console
+             
             console.warn("ClassesList chargées:", availableClasses);
         }
         if (availableFonctions && availableFonctions.length > 0) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
+             
             setFonctionsList(availableFonctions);
         }
         if (availableVilles && availableVilles.length > 0) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
+             
             setVillesList(availableVilles);
-            // eslint-disable-next-line no-console
+             
             console.warn("VillesList chargées:", availableVilles);
         }
     }, [availableClasses, availableFonctions, availableVilles]);
@@ -2179,7 +2181,7 @@ const TabUtilisateurs = ({
     // ✅ Recharger les données si elles sont vides
     useEffect(() => {
         if (!membres || membres.length === 0) {
-            // eslint-disable-next-line no-console
+             
             console.warn("Membres vides - rechargement des données...");
             router.reload({ only: ["membres", "dataByType"] });
         }

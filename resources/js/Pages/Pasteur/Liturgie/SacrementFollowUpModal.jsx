@@ -8,7 +8,7 @@ const titles = { planifier: 'Préparation et cérémonie', celebrer: 'Confirmer 
 const messages = { planifier: 'Préparation et cérémonie enregistrées.', celebrer: 'Sacrement confirmé. La fiche du membre et son certificat sont actualisés.', reporter: 'Report enregistré avec son motif.', rectifier: 'Certificat rectifié. La version précédente reste disponible.' };
 
 // Regex Unicode strictes pour la validation des noms et lieux
-const STRICT_NAME_REGEX = /^[\p{L}\p{M}'-]+(?:\s[\p{L}\p{M}'-]+)*$/u;
+const STRICT_NAME_REGEX = /^[\p{L}\p{M}'’-]+(?:\s[\p{L}\p{M}'’-]+)*$/u;
 const STRICT_LIEU_REGEX = /^[\p{L}\p{M}0-9\s'.,\-()°/]+$/u;
 
 export default function SacrementFollowUpModal({ rows, action, sacrement, onClose, onSuccess }) {

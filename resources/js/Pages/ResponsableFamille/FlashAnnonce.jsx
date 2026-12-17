@@ -13,19 +13,26 @@ import {
     X,
     ArrowLeft,
     User,
+    HandHeart,
+    Heart,
+    Globe,
+    Car,
+    Users,
+    Church,
 } from "lucide-react";
 
+// Icônes lucide partagées : aucune emoji en dur dans l'interface.
 const TYPE_OPTIONS = [
-    { value: "intercession", label: "Prière d'intercession", emoji: "🙏" },
-    { value: "grace",        label: "Action de grâce",       emoji: "🙌" },
-    { value: "autre",        label: "Autre",                  emoji: "📢" },
+    { value: "intercession", label: "Prière d'intercession", icon: Heart },
+    { value: "grace",        label: "Action de grâce",       icon: HandHeart },
+    { value: "autre",        label: "Autre",                  icon: Megaphone },
 ];
 
 const CIBLE_OPTIONS = [
-    { value: "all", label: "Tous (Tous les rôles)", icon: "🌍" },
-    { value: "conducteur", label: "Conducteurs", icon: "🚗" },
-    { value: "responsable_famille", label: "Responsables de famille", icon: "👨‍👩‍👧‍👦" },
-    { value: "pasteur", label: "Pasteurs", icon: "⛪" },
+    { value: "all", label: "Tous (Tous les rôles)", icon: Globe },
+    { value: "conducteur", label: "Conducteurs", icon: Car },
+    { value: "responsable_famille", label: "Responsables de famille", icon: Users },
+    { value: "pasteur", label: "Pasteurs", icon: Church },
 ];
 
 const ROLE_LABELS = {
@@ -37,7 +44,7 @@ const ROLE_LABELS = {
 };
 
 function typeLabel(val) {
-    return TYPE_OPTIONS.find((t) => t.value === val) || { label: val || "Non précisé", emoji: "📢" };
+    return TYPE_OPTIONS.find((t) => t.value === val) || { label: val || "Non précisé", icon: Megaphone };
 }
 function roleLabel(role) {
     return ROLE_LABELS[role] || role || "Membre";
@@ -48,7 +55,7 @@ function cibleLabel(val) {
 }
 function cibleIcon(val) {
     const found = CIBLE_OPTIONS.find((c) => c.value === val);
-    return found ? found.icon : "🌍";
+    return found ? found.icon : Globe;
 }
 function formatDateTime(val) {
     if (!val) return "—";
@@ -93,11 +100,13 @@ function DetailModal({ annonce: a, currentUser, onClose }) {
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center text-xl">📢</div>
+                        <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                            <Megaphone className="w-5 h-5 text-blue-600" />
+                        </div>
                         <div>
                             <h2 className="text-lg font-bold text-gray-900">Détail de l'annonce</h2>
                             <p className="text-xs text-gray-500 flex items-center gap-1">
-                                {type.emoji} {type.label}
+                                {type.icon ? <type.icon className="w-3.5 h-3.5" /> : null} {type.label}
                             </p>
                         </div>
                     </div>
@@ -109,7 +118,7 @@ function DetailModal({ annonce: a, currentUser, onClose }) {
                 <div className="px-6 py-5 space-y-4">
                     {/* Statut */}
                     <span className={`inline-flex text-xs font-bold px-3 py-1.5 rounded-full border ${isPublished ? "bg-green-50 text-green-700 border-green-200" : isRefused ? "bg-red-50 text-red-700 border-red-200" : isArchived ? "bg-gray-50 text-gray-500 border-gray-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
-                        {isPublished ? "✅ Publiée" : isRefused ? "❌ Refusée" : isArchived ? "Archivée" : "⏳ En attente de validation"}
+                        {isPublished ? "Publiée" : isRefused ? "Refusée" : isArchived ? "Archivée" : "En attente de validation"}
                     </span>
 
                     {/* Qui a soumis */}
@@ -180,7 +189,7 @@ function DetailModal({ annonce: a, currentUser, onClose }) {
                                 <div className="bg-blue-50 rounded-lg p-3">
                                     <p className="text-xs text-blue-600 mb-0.5">Destinataires</p>
                                     <p className="text-sm font-semibold text-blue-800 flex items-center gap-1">
-                                        {cibleIcon(a.details.cible)} {cibleLabel(a.details.cible)}
+                                        {(() => { const CibleIcon = cibleIcon(a.details.cible); return <CibleIcon className="w-4 h-4" />; })()} {cibleLabel(a.details.cible)}
                                     </p>
                                 </div>
                             )}
@@ -251,9 +260,10 @@ export default function FlashAnnonce({ annonces = [] }) {
             resetForm();
             setErrors({});
             setShowModal(false);
-            addToast("✅ Annonce soumise ! Elle sera publiée après validation par l'administrateur.", "success");
+            // Le composant Toast affiche déjà CheckCircle/AlertCircle : pas d'emoji dans le texte.
+            addToast("Annonce soumise ! Elle sera publiée après validation par l'administrateur.", "success");
         } catch (err) {
-            addToast("❌ " + (err.response?.data?.message || "Une erreur est survenue."), "error");
+            addToast(err.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {
             setSubmitting(false);
         }
@@ -342,7 +352,7 @@ export default function FlashAnnonce({ annonces = [] }) {
                                             )}
                                         </div>
                                         <span className={`flex-shrink-0 text-xs font-bold px-3 py-1 rounded-full border ${isPublished ? "bg-green-50 text-green-700 border-green-200" : isRefused ? "bg-red-50 text-red-700 border-red-200" : isArchived ? "bg-gray-50 text-gray-500 border-gray-200" : "bg-yellow-50 text-yellow-700 border-yellow-200"}`}>
-                                            {isPublished ? "✅ Publiée" : isRefused ? "❌ Refusée" : isArchived ? "Archivée" : "⏳ En attente"}
+                                            {isPublished ? "Publiée" : isRefused ? "Refusée" : isArchived ? "Archivée" : "En attente"}
                                         </span>
                                     </div>
                                     <p className="text-sm text-gray-600 line-clamp-2">{contenu}</p>
@@ -403,7 +413,7 @@ export default function FlashAnnonce({ annonces = [] }) {
                                                 onClick={() => setForm((p) => ({ ...p, type_demande: t.value }))}
                                                 className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 text-xs font-semibold transition-all ${form.type_demande === t.value ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300"}`}
                                             >
-                                                <span className="text-xl">{t.emoji}</span>
+                                                <span className="inline-flex">{t.icon ? <t.icon className="w-5 h-5" /> : null}</span>
                                                 {t.label}
                                             </button>
                                         ))}

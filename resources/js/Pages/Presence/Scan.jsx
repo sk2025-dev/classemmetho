@@ -17,6 +17,9 @@ export default function PresenceScan() {
             return null;
         }
 
+        // Lecture impure assumée : affichage statique du temps restant avant
+        // l'ouverture, recalculé à chaque rendu sans besoin de réactivité.
+        // eslint-disable-next-line react-hooks/purity
         const diffMs = new Date(targetDate).getTime() - Date.now();
         if (diffMs <= 0) {
             return "quelques instants";

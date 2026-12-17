@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "@inertiajs/react";
 import {
     usePersistentState,
@@ -13,7 +13,6 @@ import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
-    RELATION_OPTIONS,
     getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
 import {
@@ -160,20 +159,7 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
         fetchData();
     }, []);
 
-    const formatName = (text) => text.toUpperCase().replace(/\s+/g, " ").trim();
     const formatPrenom = (text) => sanitizeUppercasePrenom(text);
-
-    /**
-     * Valider le format téléphone
-     * UNIQUEMENT 10 chiffres exactement
-     * Pas de caractères spéciaux
-     */
-    const isValidPhoneFormat = (phone) => {
-        if (!phone) return false;
-        const cleaned = phone.replace(/\D/g, "");
-        // UNIQUEMENT 10 chiffres exactement
-        return cleaned.length === 10;
-    };
 
     /**
      * Formatter le numéro de téléphone
@@ -309,7 +295,7 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
         }
 
         if (Object.keys(newErrors).length > 0) {
-            alert(`Erreurs:\n${Object.values(newErrors).join("\n")}`);
+            window.alert(`Erreurs:\n${Object.values(newErrors).join("\n")}`);
             return;
         }
 
@@ -418,9 +404,9 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
                 const errorMessages = Object.values(apiErrors)
                     .flat()
                     .join("\n");
-                alert(`Erreur:\n${errorMessages}`);
+                window.alert(`Erreur:\n${errorMessages}`);
             } else {
-                alert("Une erreur est survenue.");
+                window.alert("Une erreur est survenue.");
             }
         } finally {
             setLoading(false);
@@ -433,11 +419,11 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
             // Validation MIME types - Alignée sur backend CM-020 : mimes:jpeg,png,jpg|max:5120
             const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
             if (!allowedTypes.includes(file.type)) {
-                alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
+                window.alert("Format non autorisé. Formats acceptés : JPEG, PNG, JPG");
                 return;
             }
             if (file.size > 5 * 1024 * 1024) {
-                alert("Le fichier est trop volumineux (max 5MB).");
+                window.alert("Le fichier est trop volumineux (max 5MB).");
                 return;
             }
             const preview = URL.createObjectURL(file);
@@ -1193,7 +1179,7 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
                 </form>
             </div>
 
-            <style jsx="true" global="true">{`
+            <style>{`
                 .animate-fadeIn {
                     animation: fadeIn 0.3s ease-out forwards;
                 }

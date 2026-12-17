@@ -1,19 +1,23 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import axios from "axios";
-import { ArrowLeft, Archive, Printer, Inbox, CheckCircle2, Search, X } from "lucide-react";
+import {
+    ArrowLeft, Archive, Printer, Inbox, CheckCircle2, Search, X,
+    HandHeart, Heart, Cross, Baby, Church, Droplets, PartyPopper, Megaphone,
+} from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
 
+// Icônes lucide partagées : aucune emoji en dur dans l'interface.
 const ANNONCE_LABELS = {
-    grace: { label: "Action de grâce", emoji: "🙌" },
-    priere: { label: "Prière d'intercession", emoji: "🙏" },
-    deces: { label: "Décès", emoji: "⚰️" },
-    naissance: { label: "Naissance", emoji: "👶" },
-    mariage: { label: "Mariage", emoji: "💒" },
-    bapteme: { label: "Baptême", emoji: "💧" },
-    felicitations: { label: "Félicitations", emoji: "🎉" },
-    autre: { label: "Autre", emoji: "📢" },
+    grace: { label: "Action de grâce", icon: HandHeart },
+    priere: { label: "Prière d'intercession", icon: Heart },
+    deces: { label: "Décès", icon: Cross },
+    naissance: { label: "Naissance", icon: Baby },
+    mariage: { label: "Mariage", icon: Church },
+    bapteme: { label: "Baptême", icon: Droplets },
+    felicitations: { label: "Félicitations", icon: PartyPopper },
+    autre: { label: "Autre", icon: Megaphone },
 };
 
 function formatDateTime(value) {
@@ -24,14 +28,16 @@ function formatDateTime(value) {
 }
 
 function AnnonceCard({ item, onArchive, archiving }) {
-    const type = ANNONCE_LABELS[item.type_acte] || { label: item.type_acte, emoji: "📢" };
+    const type = ANNONCE_LABELS[item.type_acte] || { label: item.type_acte, icon: Megaphone };
     const membre = item.membre ? `${item.membre.prenom} ${item.membre.nom}` : "—";
     const isArchivee = item.statut === "ARCHIVEE";
 
     return (
         <div className="sec-card">
             <div className="sec-card-top">
-                <span className="sec-badge">{type.emoji} {type.label}</span>
+                <span className="sec-badge" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    {type.icon ? <type.icon size={12} /> : null} {type.label}
+                </span>
                 <span className={`sec-statut sec-statut-${isArchivee ? "archived" : "pending"}`}>
                     {isArchivee ? "Archivée" : "Prête à archiver"}
                 </span>
@@ -113,7 +119,7 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
             if (archived) {
                 setLocalArchivees((prev) => [{ ...archived, statut: "ARCHIVEE" }, ...prev]);
             }
-            notify("✅ Demande archivée avec succès.");
+            notify("Demande archivée avec succès.");
         } catch (e) {
             notify(e?.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {

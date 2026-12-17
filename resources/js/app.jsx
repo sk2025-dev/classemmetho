@@ -313,17 +313,6 @@ createInertiaApp({
                         {content}
                     </>
                 );
-                // Vérifier que l'utilisateur est authentifié (auth.user existe)
-                if (pageContent.props.auth?.user) {
-                    return (
-                        <MainLayout auth={pageContent.props.auth}>
-                            {pageContent}
-                        </MainLayout>
-                    );
-                }
-                // Si pas authentifié, retourner la page sans layout
-                // (Laravel middleware 'auth' redirigera vers login de toute façon)
-                return pageContent;
             };
         }
 
