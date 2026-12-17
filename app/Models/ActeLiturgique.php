@@ -239,6 +239,13 @@ class ActeLiturgique extends Model
      */
     public function isAnnonceParoissiale(): bool
     {
+        // Les demandes de prière portent aussi est_annonce=true (elles sont
+        // créées via les modules « annonces ») : le type fait foi, une prière
+        // n'est jamais une annonce paroissiale.
+        if (in_array($this->type_acte, self::PRIERE_TYPES, true)) {
+            return false;
+        }
+
         return $this->est_annonce || in_array($this->type_acte, self::ANNOUNCE_PAROISSIALE_TYPES, true);
     }
 
@@ -342,7 +349,13 @@ class ActeLiturgique extends Model
         return $query->where(function ($q) use ($table) {
             $q->whereIn('type_acte', self::ANNOUNCE_PAROISSIALE_TYPES);
             if (Schema::hasColumn($table, 'est_annonce')) {
-                $q->orWhere('est_annonce', true);
+                // Les demandes de prière portent aussi est_annonce=true (créées
+                // via les modules « annonces ») : elles sont exclues ici pour
+                // ne pas doublonner avec le scope prieresFamiliales().
+                $q->orWhere(function ($q2) {
+                    $q2->where('est_annonce', true)
+                        ->whereNotIn('type_acte', self::PRIERE_TYPES);
+                });
             }
         });
     }

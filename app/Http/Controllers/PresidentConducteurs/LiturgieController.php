@@ -7,6 +7,7 @@ use App\Http\Requests\ActesLiturgiques\TransitionActeLiturgiqueRequest;
 use App\Models\ActeLiturgique;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
+use App\Services\DocumentAuditService;
 use App\Services\ProgrammeObsequesService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -392,6 +393,8 @@ class LiturgieController extends Controller
                 'statut' => ActeLiturgique::getStatutOptions()[$acte->statut] ?? $acte->statut,
                 'date' => $acte->date_souhaitee?->format('d/m/Y') ?? '—',
             ]);
+            DocumentAuditService::recordForMany($allActes->pluck('id'), 'Fiches regroupees bapteme / premiere communion', null, 'export', Auth::user());
+
             return Pdf::loadView('pdf.fiches-conducteurs-regroupees', ['rows' => $allRows, 'title' => $allTitle, 'logoDataUri' => $this->buildImageDataUri(public_path('images/logo.png')), 'methoDataUri' => $this->buildImageDataUri(public_path('images/metho.jpg'))])->setPaper('a4', 'landscape')->download('fiche-bapteme-premiere-communion-toutes-classes.pdf');
         }
 
@@ -471,6 +474,11 @@ class LiturgieController extends Controller
         }
 
         $filename = 'fiche-conducteur-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
+
+        if (! $request->query('preview')) {
+            DocumentAuditService::record($acte->id, 'Fiche recue du conducteur', null, 'telechargement', $user);
+        }
+
         return $request->query('preview') ? $pdf->stream($filename) : $pdf->download($filename);
     }
 
@@ -503,6 +511,11 @@ class LiturgieController extends Controller
 
         $ref = $acte->reference ?? $acte->id;
         $filename = "Fiche-Priere_{$ref}.pdf";
+
+        if (! $request->query('preview')) {
+            DocumentAuditService::record($acte->id, 'Fiche de priere', null, 'telechargement', $user);
+        }
+
         return $request->query('preview') ? $pdf->stream($filename) : $pdf->download($filename);
     }
 

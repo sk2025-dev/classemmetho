@@ -56,6 +56,11 @@ final class SacrementAccess
         if (in_array($user->role, ['admin', 'pasteur'], true)) {
             return true;
         }
+        // Le secretariat (booléen is_secretariat) est autorise a consulter
+        // les dossiers et leurs pieces jointes, hors brouillons (garde au-dessus).
+        if ((bool) $user->is_secretariat) {
+            return true;
+        }
         if (self::owns($user, $acte)) {
             return true;
         }

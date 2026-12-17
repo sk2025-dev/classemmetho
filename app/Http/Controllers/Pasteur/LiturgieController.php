@@ -11,6 +11,7 @@ use App\Models\ActeLiturgiqueHistorique;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
 use App\Services\CampagneSacrementService;
+use App\Services\DocumentAuditService;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Illuminate\Support\Facades\Auth;
@@ -52,6 +53,7 @@ class LiturgieController extends Controller
             'conducteur',
             'bureauConducteur',
             'historiques.acteur',
+            'piecesJointes',
         ])
             ->latest()
             ->paginate(5, ['*'], 'actes_page')
@@ -63,6 +65,7 @@ class LiturgieController extends Controller
             'acte.membre.family',
             'acte.classe',
             'acte.family',
+            'acte.piecesJointes',
         ])
             // Mêmes exclusions que $actes : les sacrements sont gérés dans l'onglet
             // « Baptême / communion », les annonces dans leur propre flux.
@@ -99,6 +102,20 @@ class LiturgieController extends Controller
                     'statut' => $item->statut_nouveau,
                     'note_pastorale' => $item->commentaire,
                     'validated_at' => optional($item->created_at)->toISOString(),
+                    // Pièces jointes : la modale partagée peut être ouverte depuis
+                    // l'historique ; on expose le même mapping snake_case (contrôle
+                    // d'accès et audit côté serveur au téléchargement).
+                    'pieces_jointes' => $acte?->piecesJointes
+                        ? $acte->piecesJointes->map(fn ($p) => [
+                            'id' => $p->id,
+                            'nom' => $p->original_name,
+                            'original_name' => $p->original_name,
+                            'url' => route('sacrements.piece', $p),
+                            'previewUrl' => route('sacrements.piece', ['piece' => $p, 'inline' => 1]),
+                            'size' => $p->size,
+                            'created_at' => optional($p->created_at)->toISOString(),
+                        ])->values()
+                        : [],
                 ];
             })
             // Une ligne d'historique existe par transition (VALIDEE → CELEBRE → TERMINE).
@@ -332,26 +349,47 @@ class LiturgieController extends Controller
             ->filter()
             ->values();
 
-        $mesDemandes = ActeLiturgique::with(['membre:id,prenom,nom', 'classe:id,nom'])
+        // « Mes demandes » : actes liturgiques, demandes de prières et annonces
+        // initiés par le pasteur connecté (created_by). Chaque entrée porte une
+        // catégorie (acte | priere | annonce) pour le routage des modales.
+        $mesDemandes = ActeLiturgique::with([
+                'membre:id,prenom,nom',
+                'membre.family:id,nom',
+                'classe:id,nom',
+                'family:id,nom',
+                'conducteur:id,prenom,nom',
+                'pasteur:id,prenom,nom',
+                'createur:id,prenom,nom,role',
+                'createur.family:id,nom',
+                'historiques.acteur:id,prenom,nom,role',
+                'piecesJointes',
+            ])
             ->where('created_by', $user->id)
-            ->where(function ($q) {
-                $q->where('est_annonce', false)
-                  ->orWhereNull('est_annonce');
-            })
-            ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
             ->latest()
             ->get()
-            ->map(fn($a) => [
-                'id'            => $a->id,
-                'reference'     => $a->reference,
-                'type_acte'     => $a->type_acte,
-                'statut'        => $a->statut,
-                'date_souhaitee'=> optional($a->date_souhaitee)->format('d/m/Y'),
-                'created_at'    => optional($a->created_at)->format('d/m/Y'),
-                'membre'        => $a->membre ? ['prenom' => $a->membre->prenom, 'nom' => $a->membre->nom] : null,
-                'classe'        => $a->classe ? ['nom' => $a->classe->nom] : null,
-                'can_download'  => in_array($a->statut, ['VALIDEE', 'CELEBRE', 'TERMINE']),
-            ])
+            ->map(function (ActeLiturgique $a) use ($user) {
+                $categorie = $a->isAnnonceParoissiale()
+                    ? 'annonce'
+                    : (in_array($a->type_acte, ActeLiturgique::PRIERE_TYPES, true) ? 'priere' : 'acte');
+
+                return [
+                    'id'            => $a->id,
+                    'reference'     => $a->reference,
+                    'type_acte'     => $a->type_acte,
+                    'categorie'     => $categorie,
+                    'statut'        => $a->statut,
+                    'date_souhaitee'=> optional($a->date_souhaitee)->format('d/m/Y'),
+                    'created_at'    => optional($a->created_at)->format('d/m/Y'),
+                    'created_at_iso'=> optional($a->created_at)->format('Y-m-d'),
+                    'membre'        => $a->membre ? ['prenom' => $a->membre->prenom, 'nom' => $a->membre->nom] : null,
+                    'classe'        => $a->classe ? ['nom' => $a->classe->nom] : null,
+                    'can_download'  => $categorie !== 'annonce' && in_array($a->statut, ['VALIDEE', 'CELEBRE', 'TERMINE']),
+                    // Payload complet pour les modales de détail (ActeDetailsModal
+                    // partagée ou AnnonceDetailsModal) : toutes les relations,
+                    // l'historique du circuit et les pièces jointes protégées.
+                    'detail'        => $this->enrichActeWithPermissions($a, $user),
+                ];
+            })
             ->values();
 
         // Listes de sacrements au statut 'pasteur' avec tous les détails
@@ -376,7 +414,15 @@ class LiturgieController extends Controller
                         'classe' => $acte->classe?->only(['id', 'nom']),
                         'conducteur' => $acte->conducteur?->only(['id', 'nom', 'prenom']),
                         'details' => $acte->details,
-                        'pieces_jointes' => $acte->piecesJointes->map(fn ($p) => ['id' => $p->id, 'nom' => $p->original_name, 'url' => route('sacrements.piece', $p)]),
+                        'pieces_jointes' => $acte->piecesJointes->map(fn ($p) => [
+                            'id' => $p->id,
+                            'nom' => $p->original_name,
+                            'original_name' => $p->original_name,
+                            'url' => route('sacrements.piece', $p),
+                            'previewUrl' => route('sacrements.piece', ['piece' => $p, 'inline' => 1]),
+                            'size' => $p->size,
+                            'created_at' => optional($p->created_at)->toISOString(),
+                        ]),
                         'revision' => $acte->suivi_sacrement['revision'] ?? 1,
                         'liste_id' => $liste->id,
                         'campagne_id' => $liste->campagne_id,
@@ -710,6 +756,8 @@ class LiturgieController extends Controller
 
             $filename = 'fiche-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
+            DocumentAuditService::record($acte->id, 'Fiche liturgique (pasteur)', null, 'telechargement', Auth::user());
+
             return $pdf->download($filename);
         }
 
@@ -784,6 +832,8 @@ class LiturgieController extends Controller
 
         $filename = 'certificat-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
+        DocumentAuditService::record($acte->id, 'Certificat liturgique', null, 'telechargement', Auth::user());
+
         return $pdf->download($filename);
     }
 
@@ -852,6 +902,8 @@ class LiturgieController extends Controller
             if ($request->query('preview')) {
                 return $pdf->stream($filename);
             }
+
+            DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche conducteur (regroupee)', null, 'telechargement', $request->user());
 
             return $pdf->download($filename);
         }
@@ -931,6 +983,8 @@ class LiturgieController extends Controller
             return $pdf->stream($filename);
         }
 
+        DocumentAuditService::record($acte->id, 'Fiche recue du conducteur', null, 'telechargement', $request->user());
+
         return $pdf->download($filename);
     }
 
@@ -1007,6 +1061,8 @@ class LiturgieController extends Controller
                 return $pdf->stream($filename);
             }
 
+            DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des mariages', null, 'telechargement', $request->user());
+
             return $pdf->download($filename);
         }
 
@@ -1070,6 +1126,8 @@ class LiturgieController extends Controller
         if ($request->query('preview')) {
             return $pdf->stream($filename);
         }
+
+        DocumentAuditService::record($acte->id, 'Fiche du pasteur', null, 'telechargement', $request->user());
 
         return $pdf->download($filename);
     }
@@ -1187,6 +1245,8 @@ class LiturgieController extends Controller
                 'message' => 'Impossible d\'envoyer l\'email pour le moment.',
             ], 500);
         }
+
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des mariages', 'envoyee par email a '.$payload['destinataire'], 'export', $user);
 
         $actes->each(function (ActeLiturgique $acte) use ($payload, $user) {
             $details = (array) ($acte->details ?? []);
@@ -1319,6 +1379,8 @@ class LiturgieController extends Controller
             ], 500);
         }
 
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des baptemes', 'envoyee par email a '.$payload['destinataire'], 'export', $user);
+
         $actes->each(function (ActeLiturgique $acte) use ($payload, $user) {
             $details = (array) ($acte->details ?? []);
             $details['fiche_bapteme_envoyee']       = true;
@@ -1389,6 +1451,9 @@ class LiturgieController extends Controller
         ])->setPaper('a4', 'portrait');
 
         $ref = $acte->reference ?? $acte->id;
+
+        DocumentAuditService::record($acte->id, 'Fiche de priere', null, 'telechargement', Auth::user());
+
         return $pdf->download("Fiche-Priere_{$ref}.pdf");
     }
 
@@ -1434,6 +1499,27 @@ class LiturgieController extends Controller
         $acte->can_download_certificate = $certPerm['allowed'];
         $acte->can_download_fiche = $fichePerm['allowed'];
         $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        // Pièces jointes : mapping snake_case attendu par la modale partagée
+        // ActeDetailsModal, exposé uniquement aux personnes autorisées à lire
+        // le dossier (SacrementAccess::reads ; le pasteur y a toujours droit).
+        // Le téléchargement et l'aperçu restent contrôlés côté serveur par
+        // SacrementController::piece (accès + audit).
+        $acte->pieces_jointes = ! $acte->piecesJointes || ! \App\Support\SacrementAccess::reads($user, $acte)
+            ? collect()
+            : $acte->piecesJointes->map(fn ($piece) => [
+                'id' => $piece->id,
+                'nom' => $piece->original_name,
+                'original_name' => $piece->original_name,
+                'url' => route('sacrements.piece', $piece->id),
+                'previewUrl' => route('sacrements.piece', ['piece' => $piece->id, 'inline' => 1]),
+                'size' => $piece->size,
+                'created_at' => optional($piece->created_at)->toISOString(),
+            ])->values();
+
+        // La relation brute n'est jamais sérialisée : seul le mapping
+        // snake_case (déjà filtré par SacrementAccess::reads) part au client.
+        $acte->unsetRelation('piecesJointes');
 
         return $acte;
     }

@@ -9,6 +9,7 @@ use App\Models\Classe;
 use App\Models\ListeSacrement;
 use App\Models\User;
 use App\Services\CampagneSacrementService;
+use App\Services\DocumentAuditService;
 use App\Services\SacrementWorkflowService;
 use App\Support\SacrementAccess as Access;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 class SacrementController extends Controller
 {
@@ -125,6 +128,9 @@ class SacrementController extends Controller
 
         $actes->through(function ($acte) use ($user, $campaign) {
             $row = $acte->toArray();
+            // La relation brute (chemins de stockage inclus) ne part jamais au
+            // client : seul le mapping snake_case filtré ci-dessous est exposé.
+            unset($row['piecesJointes']);
             $row['bapteme_a_verifier'] = $acte->type_acte === 'premiere_communion' && ! (bool) \App\Models\UserSacrement::where('user_id', $acte->membre_id)->value('baptise');
             $row['peut_corriger'] = Access::owns($user, $acte);
             // FIX 2: utiliser les classes gérées pour peut_controler
@@ -142,7 +148,11 @@ class SacrementController extends Controller
             if ($row['peut_controler']) {
                 $row['indicateurs'] = $this->workflow->indicators($acte, $campaign);
             }
-            $row['pieces_jointes'] = $acte->piecesJointes->map(fn ($p) => ['id' => $p->id, 'nom' => $p->original_name, 'url' => route('sacrements.piece', $p)]);
+            // Les pieces jointes ne sont envoyees qu'aux personnes autorisees
+            // a consulter le dossier (le reste ne voit aucune section documents).
+            $row['pieces_jointes'] = Access::reads($user, $acte)
+                ? $acte->piecesJointes->map(fn ($p) => ['id' => $p->id, 'nom' => $p->original_name, 'url' => route('sacrements.piece', $p), 'previewUrl' => route('sacrements.piece', ['piece' => $p, 'inline' => 1]), 'taille' => $p->size])
+                : [];
 
             return $row;
         });
@@ -402,7 +412,91 @@ class SacrementController extends Controller
     {
         abort_unless($piece->acte && Access::reads($request->user(), $piece->acte), 403);
 
-        return Storage::disk(str_starts_with($piece->path, 'sacrements/') ? 'local' : 'public')->download($piece->path, $piece->original_name);
+        $disk = str_starts_with($piece->path, 'sacrements/') ? 'local' : 'public';
+        $diskObj = Storage::disk($disk);
+        abort_unless($diskObj->exists($piece->path), 404);
+
+        $nomOriginal = (string) ($piece->original_name ?: basename((string) $piece->path));
+        $mime = $diskObj->mimeType($piece->path);
+
+        // Content-Disposition (RFC 6266) : le nom original peut contenir des
+        // accents. Symfony leve une InvalidArgumentException si le « fallback »
+        // n'est pas du pur ASCII — on fournit donc explicitement un fallback
+        // ASCII calcule, en plus du filename* UTF-8 (nom original intact).
+        $fallbackAscii = $this->asciiFilenameFallback($nomOriginal);
+
+        $response = new BinaryFileResponse(new \Symfony\Component\HttpFoundation\File\File($diskObj->path($piece->path)));
+        if ($mime) {
+            $response->headers->set('Content-Type', $mime);
+        }
+        $response->setContentDisposition(
+            ResponseHeaderBag::DISPOSITION_ATTACHMENT,
+            $nomOriginal,
+            $fallbackAscii,
+        );
+
+        // Aperçu en ligne (?inline=1) : comme le telechargement, l'apercu
+        // effectif laisse une trace dans l'historique (action « apercu »).
+        if ($request->boolean('inline')) {
+            // Securite : un SVG ou HTML televerse par un utilisateur et servi
+            // en ligne sur notre origine serait du XSS stocke. On ne rend en
+            // ligne que les formats de confiance (PDF, PNG, JPEG) ; tout le
+            // reste reste en telechargement (attachment).
+            $formatsDeConfiance = ['application/pdf', 'image/png', 'image/jpeg'];
+            $apercuEffectue = false;
+
+            if ($mime && in_array($mime, $formatsDeConfiance, true)) {
+                $response->setContentDisposition(
+                    ResponseHeaderBag::DISPOSITION_INLINE,
+                    $nomOriginal,
+                    $fallbackAscii,
+                );
+                $apercuEffectue = true;
+            }
+
+            // Defense en profondeur : meme un format accepte ne doit jamais
+            // s'executer ni etre interprete comme une page.
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
+            $response->headers->set('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self' data:;");
+
+            // Trace d'audit : apercu si rendu en ligne, telechargement sinon
+            // (format non de confiance force en attachment).
+            DocumentAuditService::record(
+                $piece->acte->id,
+                'Piece jointe',
+                $piece->original_name,
+                $apercuEffectue ? 'apercu' : 'telechargement',
+                $request->user(),
+            );
+
+            return $response;
+        }
+
+        DocumentAuditService::record(
+            $piece->acte->id,
+            'Piece jointe',
+            $piece->original_name,
+            'telechargement',
+            $request->user(),
+        );
+
+        return $response;
+    }
+
+    /**
+     * Fallback ASCII d'un nom de fichier pour l'en-tete Content-Disposition
+     * (RFC 6266). Symfony exige un fallback purge de tout caractere non-ASCII
+     * (accents, %, slashes). Iconv n'est pas toujours disponible (Windows),
+     * on retombe donc sur un simple filtrage, puis sur un nom neutre.
+     */
+    private function asciiFilenameFallback(string $name): string
+    {
+        $translit = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name);
+        $ascii = is_string($translit) && $translit !== '' ? $translit : preg_replace('/[^\x20-\x7E]/', '', $name);
+        $ascii = str_replace(['/', '\\', '%', '"'], ['-', '-', '-', ''], (string) $ascii);
+        $ascii = trim((string) preg_replace('/\s+/', ' ', $ascii));
+
+        return $ascii !== '' ? $ascii : 'document';
     }
 
     public function certificate(Request $request, ActeLiturgique $acte, string $type)
@@ -416,6 +510,14 @@ class SacrementController extends Controller
         }
         abort_unless($celebration, 422, 'Le sacrement doit avoir été confirmé par le pasteur.');
 
+        DocumentAuditService::record(
+            $acte->id,
+            'Certificat de '.str_replace('_', ' ', $type),
+            $celebration['reference'].'-v'.($celebration['version'] ?? 1),
+            'export',
+            $request->user(),
+        );
+
         return Pdf::loadView('sacrements.certificat', compact('acte', 'celebration', 'type', 'ancienneVersion'))->download($celebration['reference'].'-v'.($celebration['version'] ?? 1).'.pdf');
     }
 
@@ -424,7 +526,15 @@ class SacrementController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role, ['admin', 'pasteur'], true) || Access::bureau($user)
             || (in_array($user->role, ['conducteur', 'bureau_conducteur'], true) && (int) $user->classe_id === (int) $liste->classe_id), 403);
-        $liste->load('classe', 'campagne');
+        $liste->load('classe', 'campagne', 'dossiers:id,liste_sacrement_id');
+
+        DocumentAuditService::recordForMany(
+            $liste->dossiers->pluck('id'),
+            'Liste des sacrements',
+            'liste #'.$liste->id.' (classe '.($liste->classe?->nom ?? '?').')',
+            'export',
+            $user,
+        );
 
         return Pdf::loadView('sacrements.liste', compact('liste'))->download('liste-'.$liste->id.'-v'.$liste->version.'.pdf');
     }

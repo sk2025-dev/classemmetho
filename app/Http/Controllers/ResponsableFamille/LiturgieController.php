@@ -12,6 +12,7 @@ use App\Models\Classe;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
 use App\Services\CampagneSacrementService;
+use App\Services\DocumentAuditService;
 use App\Services\ProgrammeObsequesService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -305,6 +306,11 @@ class LiturgieController extends Controller
                 ])->setPaper('a4', 'portrait');
 
                 $filename = 'fiche-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
+
+                if (! $preview) {
+                    DocumentAuditService::record($acte->id, 'Fiche liturgique', null, 'telechargement', $user);
+                }
+
                 return $this->respondWithPdf($pdf, $filename, $preview);
             } catch (\Throwable $e) {
                 Log::error('Echec generation fiche responsable-famille', [
@@ -381,6 +387,11 @@ class LiturgieController extends Controller
             ])->setPaper('a4', 'landscape');
 
             $filename = 'certificat-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
+
+            if (! $preview) {
+                DocumentAuditService::record($acte->id, 'Certificat liturgique', null, 'telechargement', $user);
+            }
+
             return $this->respondWithPdf($pdf, $filename, $preview);
         } catch (\Throwable $e) {
             Log::error('Echec generation certificat responsable-famille', [
@@ -646,6 +657,9 @@ class LiturgieController extends Controller
                 ->setPaper('a4', 'portrait');
 
             $prefix = $acte->type_acte === 'priere' ? 'Priere' : 'Acte';
+
+            DocumentAuditService::record($acte->id, $prefix === 'Priere' ? 'Fiche de priere' : 'Fiche de demande', null, 'telechargement', $user);
+
             return $pdf->download("{$prefix}_{$acte->reference}.pdf");
         } catch (\Throwable $e) {
             Log::error('Echec generation fiche responsable-famille (simple)', [
@@ -1036,12 +1050,25 @@ class LiturgieController extends Controller
         // Catégorie KPI (en_cours | succes | echec) : même règle que les compteurs
         $acte->categorie_kpi = $acte->categorieKpi();
 
-        // Pièces jointes : lien de téléchargement protégé (contrôle d'accès dans SacrementController::piece)
-        if ($acte->relationLoaded('piecesJointes')) {
-            $acte->piecesJointes->each(function (ActeLiturgiquePieceJointe $piece) {
-                $piece->setAttribute('url', route('sacrements.piece', $piece->id));
-            });
-        }
+        // Pièces jointes : mapping explicite en snake_case attendu par la modale
+        // partagée ActeDetailsModal, avec lien de téléchargement et aperçu en
+        // ligne protégés (contrôle d'accès dans SacrementController::piece).
+        // Aucune pièce n'est exposée aux personnes sans droit de lecture.
+        $acte->pieces_jointes = ! $acte->piecesJointes || ! \App\Support\SacrementAccess::reads($user, $acte)
+            ? collect()
+            : $acte->piecesJointes->map(fn (ActeLiturgiquePieceJointe $piece) => [
+                'id' => $piece->id,
+                'nom' => $piece->original_name,
+                'original_name' => $piece->original_name,
+                'url' => route('sacrements.piece', $piece->id),
+                'previewUrl' => route('sacrements.piece', ['piece' => $piece->id, 'inline' => 1]),
+                'size' => $piece->size,
+                'created_at' => optional($piece->created_at)->toISOString(),
+            ])->values();
+
+        // La relation brute n'est jamais sérialisée : seul le mapping
+        // snake_case (déjà filtré par SacrementAccess::reads) part au client.
+        $acte->unsetRelation('piecesJointes');
 
         // Pour les obsèques : canEditProgramme
         $isDeces = $type === 'deces';

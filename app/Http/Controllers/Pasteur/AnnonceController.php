@@ -76,6 +76,8 @@ class AnnonceController extends Controller
             ])],
             'cible'             => ['nullable', 'in:all,conducteur,responsable_famille,pasteur'],
             'motif'              => 'nullable|string|max:100',
+            'motif_autre'        => ['nullable', 'string', 'max:255'],
+            'motif_autre.required' => 'Veuillez préciser le motif sélectionné (« Autre »).',
             'temoignage_public'  => 'nullable|boolean',
             'membre_id'        => 'nullable|exists:users,id',
             'details.titre'    => 'nullable|string|max:255',
@@ -102,6 +104,9 @@ class AnnonceController extends Controller
             'titre'             => $titre,
             'contenu'           => $contenu,
             'motif'             => $validated['motif'] ?? null,
+            // Précision saisie quand le motif est « Autre(s) bienfait(s) » ou
+            // « Autre(s) problème(s) » (même convention que les autres rôles).
+            'motif_autre'       => trim((string) ($validated['motif_autre'] ?? '')) ?: null,
             'temoignage_public' => $validated['temoignage_public'] ?? false,
         ];
         $datePublication = $validated['date_publication'] ?? now();

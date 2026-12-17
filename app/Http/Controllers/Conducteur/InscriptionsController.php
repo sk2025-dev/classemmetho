@@ -337,10 +337,20 @@ class InscriptionsController extends Controller
                 ->with(['sacrements', 'fonctions', 'classe', 'ville', 'family:id,nom,code_famille,contact_urgence,contact_urgence_tel'])
                 ->get();
 
+            // IDs des membres désignés responsable (responsable_id) d'une famille
+            // rattachée aux classes du conducteur — calcul groupé (évite le N+1).
+            // Utilisé par le KPI « Responsables » de la page Inscriptions.
+            $familyResponsableIds = \App\Models\Family::withTrashed()
+                ->whereIn('classe_id', $classIds)
+                ->whereNotNull('responsable_id')
+                ->pluck('responsable_id')
+                ->unique()
+                ->all();
+
             $members = $transferService
                 ->hydrateUsersTransferState($members)
                 ->values()
-                ->map(function ($member) {
+                ->map(function ($member) use ($familyResponsableIds) {
                     // Déduire un statut_marital simple à partir de UserSacrement s'il existe
                     $statutMarital = null;
                     $originFamilyCode = $this->getOriginFamilyCode($member);
@@ -385,14 +395,11 @@ class InscriptionsController extends Controller
                         'famille_nom' => $member->family?->nom,
                         'code_famille' => $member->family?->code_famille,
                         // Un membre est « responsable » s'il porte le role responsable_famille
-                        // ou s'il est le responsable attitré (responsable_id) de sa famille.
-                        // Utilisé par le KPI « Responsables » de la page Inscriptions.
+                        // dans la classe, ou s'il est le responsable attitré (responsable_id)
+                        // d'une famille rattachée à la classe.
                         'is_family_responsible' => (
                             $member->role === 'responsable_famille'
-                            || \App\Models\Family::withTrashed()
-                                ->where('id', $member->family_id)
-                                ->where('responsable_id', $member->id)
-                                ->exists()
+                            || in_array($member->id, $familyResponsableIds)
                         ),
                         'ancienne_famille_code' => $originFamilyCode,
                         'nouvelle_famille_code' => count($familyCodeHistory) > 1 ? $member->family?->code_famille : null,

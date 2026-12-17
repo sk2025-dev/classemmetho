@@ -24,7 +24,7 @@ class LiturgieController extends Controller
         $user = Auth::user();
 
         // 1. Actes liturgiques classiques (baptême, mariage, décès, naissance, communion, confirmation)
-        $actesClassiques = ActeLiturgique::with(['membre.family', 'classe', 'conducteur', 'pasteur', 'historiques.acteur', 'createur.family'])
+        $actesClassiques = ActeLiturgique::with(['membre.family', 'classe', 'conducteur', 'pasteur', 'historiques.acteur', 'createur.family', 'piecesJointes'])
             ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
             ->where(function ($query) {
                 $query->where('est_annonce', false)
@@ -74,6 +74,25 @@ class LiturgieController extends Controller
         $acte->can_download_certificate = $certPerm['allowed'];
         $acte->can_download_fiche = $fichePerm['allowed'];
         $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
+
+        // Pièces jointes : mapping snake_case attendu par la modale partagée
+        // ActeDetailsModal (téléchargement + aperçu en ligne, tous deux contrôlés
+        // côté serveur par SacrementController::piece via SacrementAccess::reads).
+        $acte->pieces_jointes = ! $acte->piecesJointes || ! \App\Support\SacrementAccess::reads($user, $acte)
+            ? collect()
+            : $acte->piecesJointes->map(fn ($piece) => [
+                'id' => $piece->id,
+                'nom' => $piece->original_name,
+                'original_name' => $piece->original_name,
+                'url' => route('sacrements.piece', $piece->id),
+                'previewUrl' => route('sacrements.piece', ['piece' => $piece->id, 'inline' => 1]),
+                'size' => $piece->size,
+                'created_at' => optional($piece->created_at)->toISOString(),
+            ])->values();
+
+        // La relation brute n'est jamais sérialisée : seul le mapping
+        // snake_case (déjà filtré par SacrementAccess::reads) part au client.
+        $acte->unsetRelation('piecesJointes');
 
         return $acte;
     }

@@ -349,6 +349,23 @@ class LiturgieController extends Controller
         // Catégorie KPI (en_cours | succes | echec) : même règle que les compteurs
         $acte->categorie_kpi = $acte->categorieKpi();
 
+        // Visibilité stricte (Lot 14, correctif 4) : les pièces jointes et les
+        // entrées d'audit documentaire ne sont transmises qu'aux personnes
+        // autorisées (SacrementAccess::reads). Le téléchargement reste de toute
+        // façon protégé côté serveur (403 dans SacrementController::piece).
+        $autorise = \App\Support\SacrementAccess::reads($user, $acte);
+
+        if (!$autorise && $acte->relationLoaded('piecesJointes')) {
+            $acte->setRelation('piecesJointes', collect());
+        }
+
+        if (!$autorise && $acte->relationLoaded('historiques')) {
+            $acte->setRelation(
+                'historiques',
+                $acte->historiques->reject(fn ($h) => strtolower((string) $h->statut_nouveau) === 'document_telecharge'),
+            );
+        }
+
         // Pièces jointes : lien de téléchargement protégé (contrôle d'accès dans SacrementController::piece)
         if ($acte->relationLoaded('piecesJointes')) {
             $acte->piecesJointes->each(function (ActeLiturgiquePieceJointe $piece) {

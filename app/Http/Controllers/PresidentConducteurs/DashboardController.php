@@ -406,13 +406,20 @@ class DashboardController extends Controller
             ? null
             : ($certPerm['reason'] ?? $fichePerm['reason']);
 
-        $acte->pieces_jointes = ($acte->piecesJointes ?? collect())->map(fn ($p) => [
+        // Pieces jointes envoyees uniquement aux personnes autorisees a lire le dossier.
+        $acte->pieces_jointes = ! $acte->piecesJointes || ! \App\Support\SacrementAccess::reads($user, $acte) ? collect() : $acte->piecesJointes->map(fn ($p) => [
             'id'            => $p->id,
+            'nom'           => $p->original_name,
             'url'           => route('sacrements.piece', $p),
+            'previewUrl'    => route('sacrements.piece', ['piece' => $p, 'inline' => 1]),
             'original_name' => $p->original_name,
             'size'          => $p->size,
             'created_at'    => optional($p->created_at)->toISOString(),
         ])->values();
+
+        // La relation brute n'est jamais sérialisée : seul le mapping
+        // snake_case (déjà filtré par SacrementAccess::reads) part au client.
+        $acte->unsetRelation('piecesJointes');
 
         return $acte;
     }

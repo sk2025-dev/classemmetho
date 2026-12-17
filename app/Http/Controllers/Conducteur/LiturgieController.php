@@ -9,6 +9,7 @@ use App\Models\ActeLiturgique;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
 use App\Services\CampagneSacrementService;
+use App\Services\DocumentAuditService;
 use App\Services\ProgrammeObsequesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -648,6 +649,25 @@ class LiturgieController extends Controller
         $acte->can_download_fiche = $fichePerm['allowed'];
         $acte->download_blocked_reason = $certPerm['allowed'] || $fichePerm['allowed'] ? null : ($certPerm['reason'] ?? $fichePerm['reason']);
 
+        // Pièces jointes : mapping snake_case attendu par la modale partagée
+        // ActeDetailsModal (téléchargement + aperçu en ligne, tous deux contrôlés
+        // côté serveur par SacrementController::piece via SacrementAccess::reads).
+        $acte->pieces_jointes = ! $acte->piecesJointes || ! \App\Support\SacrementAccess::reads($user, $acte)
+            ? collect()
+            : $acte->piecesJointes->map(fn ($piece) => [
+                'id' => $piece->id,
+                'nom' => $piece->original_name,
+                'original_name' => $piece->original_name,
+                'url' => route('sacrements.piece', $piece->id),
+                'previewUrl' => route('sacrements.piece', ['piece' => $piece->id, 'inline' => 1]),
+                'size' => $piece->size,
+                'created_at' => optional($piece->created_at)->toISOString(),
+            ])->values();
+
+        // La relation brute n'est jamais sérialisée : seul le mapping
+        // snake_case (déjà filtré par SacrementAccess::reads) part au client.
+        $acte->unsetRelation('piecesJointes');
+
         return $acte;
     }
 
@@ -943,6 +963,8 @@ class LiturgieController extends Controller
 
                 $filename = 'fiche-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
+                DocumentAuditService::record($acte->id, 'Fiche liturgique', null, 'telechargement', $user);
+
                 return $pdf->download($filename);
             } catch (\Throwable $e) {
                 Log::error('Echec generation fiche conducteur (certificat method)', [
@@ -1011,6 +1033,8 @@ class LiturgieController extends Controller
             ])->setPaper('a4', 'landscape');
 
             $filename = 'certificat-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
+
+            DocumentAuditService::record($acte->id, 'Certificat liturgique', null, 'telechargement', $user);
 
             return $pdf->download($filename);
         } catch (\Throwable $e) {
@@ -1082,6 +1106,8 @@ class LiturgieController extends Controller
                     return $pdf->stream($filename);
                 }
 
+                DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur (regroupee)', null, 'telechargement', $user);
+
                 return $pdf->download($filename);
             } catch (\Throwable $e) {
                 Log::error('Echec generation fiche-acte-conducteur (multi-actes)', [
@@ -1151,6 +1177,8 @@ class LiturgieController extends Controller
             if ($request->query('preview')) {
                 return $pdf->stream($filename);
             }
+
+            DocumentAuditService::record($acte->id, 'Fiche du conducteur', null, 'telechargement', $user);
 
             return $pdf->download($filename);
         } catch (\Throwable $e) {
@@ -1258,6 +1286,8 @@ class LiturgieController extends Controller
             ], 500);
         }
 
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur', 'envoyee par email a '.$payload['destinataire'], 'export', $user);
+
         $actes->each(function (ActeLiturgique $acte) use ($payload, $user) {
             $details = (array) ($acte->details ?? []);
             $details['fiche_conducteur_envoyee'] = true;
@@ -1339,6 +1369,8 @@ class LiturgieController extends Controller
         if ($request->query('preview')) {
             return $pdf->stream($filename);
         }
+
+        DocumentAuditService::record($acte->id, $prefix === 'Priere' ? 'Fiche de priere' : 'Fiche de demande', null, 'telechargement', $user);
 
         return $pdf->download($filename);
     }

@@ -11,6 +11,11 @@ class ActeLiturgiquePieceJointe extends Model
 
     protected $table = 'actes_liturgiques_pieces_jointes';
 
+    // Le chemin de stockage disque ne doit jamais être sérialisé vers le
+    // frontend : le téléchargement/aperçu passe obligatoirement par la route
+    // protégée sacrements.piece (contrôle d'accès SacrementAccess::reads).
+    protected $hidden = ['path'];
+
     protected $fillable = [
         'acte_id',
         'path',

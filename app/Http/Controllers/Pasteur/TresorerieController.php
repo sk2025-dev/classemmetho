@@ -215,8 +215,13 @@ class TresorerieController extends Controller
             'famillesActives' => $famillesActives,
         ];
 
+        // Historique des encouragements : les anciens enregistrements utilisaient
+        // le type « generale », les nouveaux le type « annonce » (Flash annonce).
+        // On identifie les encouragements par leur titre pour ne pas mélanger
+        // les flash annonces classiques du pasteur.
         $encouragements = ActeLiturgique::query()
-            ->where('type_acte', 'generale')
+            ->whereIn('type_acte', ['generale', 'annonce'])
+            ->where('details->titre', 'Encouragement cotisation')
             ->where('est_annonce', true)
             ->whereNull('family_id')
             ->whereNull('membre_id')
@@ -245,13 +250,16 @@ class TresorerieController extends Controller
             'message' => 'required|string|min:10|max:500',
         ]);
 
+        // Type « Flash annonce » (TYPE_ANNOUNCE) : le message pastorale est
+        // enregistré comme une annonce flash publiée, pas comme une annonce libre.
         ActeLiturgique::create([
-            'type_acte'        => 'generale',
+            'type_acte'        => ActeLiturgique::TYPE_ANNOUNCE,
             'statut'           => 'PUBLIEE',
             'est_annonce'      => true,
             'details'          => [
                 'titre'   => 'Encouragement cotisation',
                 'contenu' => $request->message,
+                'source'  => 'encouragement_tresorerie',
             ],
             'date_publication' => now(),
             'publiee_par'      => Auth::id(),
