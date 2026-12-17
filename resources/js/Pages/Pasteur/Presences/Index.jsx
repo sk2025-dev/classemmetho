@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { AlertTriangle, BarChart3, CalendarDays, CalendarRange, Check, Landmark, TrendingUp, Users, X, ArrowLeft } from "lucide-react";
 import { withBasePath } from "@/Utils/urlHelper";
+import Pagination, { useClientPagination } from "@/Components/Pagination";
 
 const CLASSES = [
     {
@@ -72,54 +74,6 @@ const ACTIVITES = [
     },
 ];
 
-const ALERTES = [
-    {
-        name: "Jean-Baptiste Koné",
-        classe: "Classe Foi",
-        absences: 5,
-        level: "high",
-    },
-    {
-        name: "Marie-Claire Assoua",
-        classe: "Classe Victoire",
-        absences: 4,
-        level: "high",
-    },
-    {
-        name: "Samuel Ouédraogo",
-        classe: "Classe Éphèse",
-        absences: 4,
-        level: "high",
-    },
-    {
-        name: "Esther Bamba",
-        classe: "Classe Foi",
-        absences: 3,
-        level: "medium",
-    },
-    {
-        name: "David Tano",
-        classe: "Classe Lumière",
-        absences: 3,
-        level: "medium",
-    },
-    {
-        name: "Rachel Kouamé",
-        classe: "Classe Espérance",
-        absences: 3,
-        level: "medium",
-    },
-];
-
-const TENDANCES = [
-    { semaine: "Sem. 10", pct: 71 },
-    { semaine: "Sem. 11", pct: 74 },
-    { semaine: "Sem. 12", pct: 69 },
-    { semaine: "Sem. 13", pct: 78 },
-    { semaine: "Sem. 14", pct: 76 },
-    { semaine: "Sem. 15", pct: 79 },
-];
-
 const PERIODES = [
     { mois: "Janvier", pct: 73 },
     { mois: "Février", pct: 76 },
@@ -128,70 +82,13 @@ const PERIODES = [
 ];
 
 const TABS = [
-    { id: "classe", label: "Par classe", icon: "📊" },
-    { id: "activite", label: "Par activité", icon: "📅" },
-    { id: "periode", label: "Par période", icon: "📆" },
-    { id: "participants", label: "Participants", icon: "👥" },
-    { id: "alertes", label: "Alertes", icon: "⚠️" },
-    { id: "tendances", label: "Tendances classe", icon: "📈" },
+    { id: "classe", label: "Par classe", icon: <BarChart3 className="w-4 h-4" /> },
+    { id: "activite", label: "Par activité", icon: <CalendarDays className="w-4 h-4" /> },
+    { id: "periode", label: "Par période", icon: <CalendarRange className="w-4 h-4" /> },
+    { id: "participants", label: "Participants", icon: <Users className="w-4 h-4" /> },
+    { id: "alertes", label: "Alertes", icon: <AlertTriangle className="w-4 h-4" /> },
+    { id: "tendances", label: "Tendances classe", icon: <TrendingUp className="w-4 h-4" /> },
 ];
-
-function BarRow({ name, pct, present, total, color }) {
-    return (
-        <div
-            style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                marginBottom: 18,
-            }}
-        >
-            <div
-                style={{
-                    width: 150,
-                    fontSize: 14,
-                    color: "#333",
-                    flexShrink: 0,
-                }}
-            >
-                {name}
-            </div>
-            <div
-                style={{
-                    flex: 1,
-                    background: "#eee",
-                    borderRadius: 20,
-                    height: 12,
-                    overflow: "hidden",
-                }}
-            >
-                <div
-                    style={{
-                        width: `${pct}%`,
-                        height: "100%",
-                        borderRadius: 20,
-                        background: color,
-                        transition: "width 0.6s",
-                    }}
-                />
-            </div>
-            <div
-                style={{
-                    fontSize: 15,
-                    fontWeight: 700,
-                    width: 44,
-                    textAlign: "right",
-                    color,
-                }}
-            >
-                {pct}%
-            </div>
-            <div style={{ fontSize: 12, color: "#aaa", width: 44 }}>
-                {present}/{total}
-            </div>
-        </div>
-    );
-}
 
 function KpiCard({ icon, value, label, badge, badgeColor, badgeBg }) {
     return (
@@ -337,9 +234,7 @@ export default function PasteurPresenceDashboard({
     participantsData = [],
     activitesParMois2026 = {},
     alertesData = [],
-    tendancesData = [],
     classInsights = {},
-    topActivitesMois = [],
 }) {
     const [activeTab, setActiveTab] = useState("classe");
     const [activePeriod, setActivePeriod] = useState("avril");
@@ -489,7 +384,6 @@ export default function PasteurPresenceDashboard({
     const activitesRows = activitesData.length > 0 ? activitesData : ACTIVITES;
     const periodesRows = periodesData.length > 0 ? periodesData : PERIODES;
     const alertesRows = alertesData;
-    const tendancesRows = tendancesData.length > 0 ? tendancesData : TENDANCES;
 
     const selectedClassKey =
         selectedClasseId === null ? null : String(selectedClasseId);
@@ -735,6 +629,17 @@ export default function PasteurPresenceDashboard({
         alertesSortBy,
     ]);
 
+    // Pagination globale : 10 alertes par page.
+    const pagAlertes = useClientPagination(alertesRowsFiltres, 10);
+
+    // Classement des activités de la classe sélectionnée, hoisté au niveau
+    // du composant pour pouvoir le paginer (10 par page).
+    const activitesSorted = useMemo(
+        () => [...activitesRowsFiltres].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0)),
+        [activitesRowsFiltres],
+    );
+    const pagActivites = useClientPagination(activitesSorted, 10);
+
     const participantsRowsFiltres = useMemo(() => {
         const needle = participantsSearch.trim().toLowerCase();
 
@@ -767,151 +672,6 @@ export default function PasteurPresenceDashboard({
             );
         });
     }, [participantsRows, participantsSearch, participantsStatusFilter]);
-
-    const tendancesRowsFiltres = useMemo(() => {
-        if (!selectedClass) return tendancesRows;
-        return selectedInsights?.tendancesData ?? [];
-    }, [tendancesRows, selectedClass, selectedInsights]);
-
-    const tendancesSeries = useMemo(() => {
-        return [...tendancesRowsFiltres]
-            .map((row, index) => {
-                const weekNumber = Number.parseInt(
-                    String(row?.semaine ?? "").replace(/\D+/g, ""),
-                    10,
-                );
-
-                return {
-                    ...row,
-                    pct: Number(row?.pct ?? 0),
-                    weekNumber: Number.isNaN(weekNumber)
-                        ? index + 1
-                        : weekNumber,
-                };
-            })
-            .sort((a, b) => a.weekNumber - b.weekNumber);
-    }, [tendancesRowsFiltres]);
-
-    const tendanceLatest =
-        tendancesSeries.length > 0
-            ? tendancesSeries[tendancesSeries.length - 1]
-            : null;
-    const tendancePrevious =
-        tendancesSeries.length > 1
-            ? tendancesSeries[tendancesSeries.length - 2]
-            : null;
-    const tendanceDelta =
-        tendanceLatest && tendancePrevious
-            ? Math.round(tendanceLatest.pct - tendancePrevious.pct)
-            : 0;
-    const tendanceDirection =
-        tendanceDelta > 0 ? "hausse" : tendanceDelta < 0 ? "baisse" : "stable";
-
-    const tendanceMoyenne =
-        tendancesSeries.length > 0
-            ? Math.round(
-                  tendancesSeries.reduce((acc, row) => acc + row.pct, 0) /
-                      tendancesSeries.length,
-              )
-            : 0;
-
-    const tendancePic =
-        tendancesSeries.length > 0
-            ? tendancesSeries.reduce((max, row) =>
-                  row.pct > max.pct ? row : max,
-              )
-            : null;
-
-    const tendancePlancher =
-        tendancesSeries.length > 0
-            ? tendancesSeries.reduce((min, row) =>
-                  row.pct < min.pct ? row : min,
-              )
-            : null;
-
-    const classesTopProgression = useMemo(
-        () =>
-            [...classesRows]
-                .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
-                .slice(0, 5),
-        [classesRows],
-    );
-
-    const activitesFragiles = useMemo(() => {
-        return [...activitesRowsFiltres]
-            .filter((row) => Number(row?.pct ?? 0) <= 60)
-            .sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0))
-            .slice(0, 5);
-    }, [activitesRowsFiltres]);
-
-    const tendancesAlertes = useMemo(() => {
-        const items = [];
-
-        if (tendanceDelta <= -10 && tendanceLatest) {
-            items.push({
-                titre: "Baisse marquée de la dynamique",
-                detail: `${Math.abs(tendanceDelta)} points perdus entre ${tendancePrevious?.semaine ?? "la période précédente"} et ${tendanceLatest.semaine}.`,
-                severite: "high",
-            });
-        }
-
-        if (activitesFragiles.length > 0) {
-            const activite = activitesFragiles[0];
-            items.push({
-                titre: "Activité irrégulière à surveiller",
-                detail: `${activite.name} est à ${activite.pct}% de présence.`,
-                severite: activite.pct <= 45 ? "high" : "medium",
-            });
-        }
-
-        if (alertesRowsFiltres.length > 0) {
-            const topAbsence = [...alertesRowsFiltres].sort(
-                (a, b) => (b.absences ?? 0) - (a.absences ?? 0),
-            )[0];
-            items.push({
-                titre: "Absences récurrentes en hausse",
-                detail: `${topAbsence.name} (${topAbsence.classe}) cumule ${topAbsence.absences} absences.`,
-                severite: (topAbsence.absences ?? 0) >= 5 ? "high" : "medium",
-            });
-        }
-
-        return items.slice(0, 4);
-    }, [
-        tendanceDelta,
-        tendanceLatest,
-        tendancePrevious,
-        activitesFragiles,
-        alertesRowsFiltres,
-    ]);
-
-    const tendanceActions = useMemo(() => {
-        return tendancesAlertes.map((alerte, index) => ({
-            priorite: alerte.severite === "high" ? "Haute" : "Moyenne",
-            axe: alerte.titre.includes("Activité")
-                ? "Activités"
-                : alerte.titre.includes("Absences")
-                  ? "Membres"
-                  : "Suivi global",
-            action:
-                alerte.severite === "high"
-                    ? "Planifier un suivi ciblé cette semaine"
-                    : "Surveiller et envoyer un rappel préventif",
-            id: `${alerte.titre}-${index}`,
-        }));
-    }, [tendancesAlertes]);
-
-    const totalPeriode = periodesRowsFiltres.reduce(
-        (acc, row) => acc + (row.total ?? 0),
-        0,
-    );
-    const presentPeriode = periodesRowsFiltres.reduce(
-        (acc, row) => acc + (row.present ?? 0),
-        0,
-    );
-    const moyennePeriode =
-        totalPeriode > 0
-            ? Math.round((presentPeriode / totalPeriode) * 100)
-            : 0;
 
     return (
         <div style={styles.dash}>
@@ -974,7 +734,7 @@ export default function PasteurPresenceDashboard({
             {/* KPI Cards */}
             <div style={styles.kpiGrid}>
                 <KpiCard
-                    icon="🏛️"
+                    icon={<Landmark className="w-5 h-5" />}
                     value={String(stats.total_classes ?? 8)}
                     label="Classes actives"
                     badge="Global"
@@ -982,7 +742,7 @@ export default function PasteurPresenceDashboard({
                     badgeColor="#2d2f8f"
                 />
                 <KpiCard
-                    icon="👥"
+                    icon={<Users className="w-5 h-5" />}
                     value={String(stats.total_membres ?? 312)}
                     label="Total membres"
                     badge="+3%"
@@ -990,7 +750,7 @@ export default function PasteurPresenceDashboard({
                     badgeColor="#1a7740"
                 />
                 <KpiCard
-                    icon="✔️"
+                    icon={<Check className="w-5 h-5" />}
                     value={String(stats.presents_dernier ?? 247)}
                     label="Présents dernière activité"
                     badge="Récent"
@@ -998,7 +758,7 @@ export default function PasteurPresenceDashboard({
                     badgeColor="#c45c00"
                 />
                 <KpiCard
-                    icon="⚠️"
+                    icon={<AlertTriangle className="w-5 h-5" />}
                     value={String(stats.absences_recurrentes ?? 18)}
                     label="Absences récurrentes"
                     badge="Alerte"
@@ -2142,7 +1902,7 @@ export default function PasteurPresenceDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {alertesRowsFiltres.map((row, index) => {
+                                    {pagAlertes.pageItems.map((row, index) => {
                                         const isHigh =
                                             String(row?.level ?? "") === "high";
                                         return (
@@ -2190,6 +1950,15 @@ export default function PasteurPresenceDashboard({
                             </table>
                         </div>
                     )}
+                    <Pagination
+                        page={pagAlertes.page}
+                        totalPages={pagAlertes.totalPages}
+                        totalItems={alertesRowsFiltres.length}
+                        from={(pagAlertes.page - 1) * pagAlertes.perPage + 1}
+                        to={Math.min(pagAlertes.page * pagAlertes.perPage, alertesRowsFiltres.length)}
+                        onChange={pagAlertes.setPage}
+                        noun="alertes"
+                    />
                 </div>
             )}
 
@@ -2198,23 +1967,18 @@ export default function PasteurPresenceDashboard({
                 <div style={styles.panel}>
                     {!selectedClass ? (
                         <div style={{ textAlign: "center", padding: "48px 0", color: "#888" }}>
-                            <div style={{ fontSize: 40, marginBottom: 12 }}>📊</div>
+                            <div style={{ marginBottom: 12, display: "flex", justifyContent: "center" }}><BarChart3 className="w-10 h-10" /></div>
                             <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucune classe sélectionnée</div>
                             <div style={{ fontSize: 13 }}>Cliquez sur une carte dans l'onglet <strong>Par classe</strong> pour afficher ses tendances.</div>
                         </div>
                     ) : (() => {
-                        const activitesSorted = [...activitesRowsFiltres].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
                         const barColor = (pct) => pct >= 75 ? "#16a34a" : pct >= 50 ? "#f59e0b" : "#ef4444";
-                        const totalPresents = activitesSorted.reduce((s, a) => s + (a.present ?? 0), 0);
-                        const totalTotal = activitesSorted.reduce((s, a) => s + (a.total ?? 0), 0);
-                        const tauxGlobal = totalTotal > 0 ? Math.min(100, Math.round((totalPresents / totalTotal) * 100)) : selectedClass.pct ?? 0;
-
                         return (
                             <div>
                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
                                     <div>
                                         <div style={{ fontSize: 20, fontWeight: 800, color: "#1e2070" }}>
-                                            📈 {selectedClass.name}
+                                            {selectedClass.name}
                                         </div>
                                         <div style={{ fontSize: 13, color: "#666", marginTop: 2 }}>
                                             Classement des activités par taux de participation
@@ -2224,7 +1988,7 @@ export default function PasteurPresenceDashboard({
                                         onClick={() => { setSelectedClasseId(null); setActiveTab("classe"); }}
                                         style={{ border: "1px solid #e0e0e0", borderRadius: 8, padding: "6px 14px", fontSize: 12, cursor: "pointer", background: "#f5f5f5", color: "#555" }}
                                     >
-                                        ← Retour aux classes
+                                        <ArrowLeft size={14} /> Retour aux classes
                                     </button>
                                 </div>
 
@@ -2235,7 +1999,7 @@ export default function PasteurPresenceDashboard({
                                         <div style={{ background: "linear-gradient(135deg, #1e2070, #2d2f8f)", borderRadius: 16, padding: "20px 24px", marginBottom: 24, color: "white", display: "flex", alignItems: "center", gap: 24 }}>
                                             <div style={{ flex: 1, minWidth: 0 }}>
                                                 <div style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>
-                                                    🏆 Activité avec le plus de participations
+                                                    Activité avec le plus de participations
                                                 </div>
                                                 <div style={{ fontSize: 18, fontWeight: 800, color: "#fff", marginBottom: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                                     {top.name ?? top.titre ?? "—"}
@@ -2267,15 +2031,16 @@ export default function PasteurPresenceDashboard({
                                     </div>
                                 ) : (
                                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                        {activitesSorted.map((a, i) => {
+                                        {pagActivites.pageItems.map((a, i) => {
                                             const pct = a.pct ?? 0;
                                             const color = barColor(pct);
-                                            const medals = ["🥇", "🥈", "🥉"];
-                                            const rank = medals[i] ?? `#${i + 1}`;
+                                            // Rang global : index réel dans le classement,
+                                            // pas dans la seule page courante.
+                                            const rank = `#${(pagActivites.page - 1) * pagActivites.perPage + i + 1}`;
                                             return (
                                                 <div key={i} style={{ background: "#fff", border: "1px solid #e8e8f0", borderRadius: 12, padding: "14px 18px", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
                                                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                                                        <span style={{ fontSize: i < 3 ? 20 : 14, fontWeight: 700, color: "#1e2070", minWidth: 28 }}>{rank}</span>
+                                                        <span style={{ fontSize: (pagActivites.page - 1) * pagActivites.perPage + i < 3 ? 20 : 14, fontWeight: 700, color: "#1e2070", minWidth: 28 }}>{rank}</span>
                                                         <div style={{ flex: 1, minWidth: 0 }}>
                                                             <div style={{ fontWeight: 700, fontSize: 14, color: "#1e2070", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                                                 {a.name ?? a.titre ?? "—"}
@@ -2286,10 +2051,10 @@ export default function PasteurPresenceDashboard({
                                                     </div>
                                                     <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
                                                         <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "rgba(67,160,71,0.1)", color: "#2e7d32", fontWeight: 600, border: "1px solid rgba(67,160,71,0.2)" }}>
-                                                            ✔ {a.present ?? 0} présents
+                                                            {a.present ?? 0} présents
                                                         </span>
                                                         <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "rgba(229,57,53,0.1)", color: "#c62828", fontWeight: 600, border: "1px solid rgba(229,57,53,0.2)" }}>
-                                                            ✗ {(a.total ?? 0) - (a.present ?? 0)} absents
+                                                            <X size={14} /> {(a.total ?? 0) - (a.present ?? 0)} absents
                                                         </span>
                                                         <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "#f5f5f5", color: "#666", fontWeight: 500, border: "1px solid #e0e0e0", marginLeft: "auto" }}>
                                                             {a.total ?? 0} membres
@@ -2303,6 +2068,15 @@ export default function PasteurPresenceDashboard({
                                         })}
                                     </div>
                                 )}
+                                <Pagination
+                                    page={pagActivites.page}
+                                    totalPages={pagActivites.totalPages}
+                                    totalItems={activitesSorted.length}
+                                    from={(pagActivites.page - 1) * pagActivites.perPage + 1}
+                                    to={Math.min(pagActivites.page * pagActivites.perPage, activitesSorted.length)}
+                                    onChange={pagActivites.setPage}
+                                    noun="activités"
+                                />
                             </div>
                         );
                     })()}
@@ -2330,7 +2104,7 @@ export default function PasteurPresenceDashboard({
                                     {modalAbsencesParticipant.classe} · {modalAbsencesParticipant.absences.length} absence{modalAbsencesParticipant.absences.length > 1 ? "s" : ""} enregistrée{modalAbsencesParticipant.absences.length > 1 ? "s" : ""}
                                 </p>
                             </div>
-                            <button onClick={() => setModalAbsencesParticipant(null)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#999", lineHeight: 1 }}>✕</button>
+                            <button onClick={() => setModalAbsencesParticipant(null)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#999", lineHeight: 1 }}><X size={16} /></button>
                         </div>
                         <div style={{ overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
                             {modalAbsencesParticipant.absences.length === 0 ? (

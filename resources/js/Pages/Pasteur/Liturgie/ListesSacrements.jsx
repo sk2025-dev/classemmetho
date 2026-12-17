@@ -3,6 +3,7 @@ import { downloadSacrements } from "./exportSacrements";
 import { useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { withBasePath } from '../../../Utils/urlHelper';
+import Pagination, { useClientPagination } from '../../../Components/Pagination';
 
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
 const stages = { admis: 'Admis', partiel: 'Célébration partielle', celebre: 'Célébré', reporte: 'Reporté', archive: 'Archivé', refuse: 'Refusé', soumis: 'À vérifier', controle: 'Contrôlé', transmis: 'Transmis', a_corriger: 'À corriger', annule: 'Annulé' };
@@ -40,7 +41,14 @@ export default function ListesSacrements({ listes = [], historique = [] }) {
     const [success, setSuccess] = useState('');
     const [exporting, setExporting] = useState('');
     const [exportError, setExportError] = useState('');
-    useEffect(() => { setSelected([]); setSelectionError(''); }, [listes, search, campagne, classe, typeActe, statut]);
+    // Ajustement d'état pendant le rendu : réinitialise la sélection quand les filtres changent.
+    const filterKey = `${listes.length}|${search}|${campagne}|${classe}|${typeActe}|${statut}`;
+    const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+    if (filterKey !== prevFilterKey) {
+        setPrevFilterKey(filterKey);
+        setSelected([]);
+        setSelectionError('');
+    }
     const normalizedLists = listes.map(toList);
     const rows = normalizedLists.flatMap(list => (list.candidats || []).map(candidate => toRow(list, candidate)));
     const campaigns = [...new Map(normalizedLists.map(list => [list.campagne_id, list.campagne])).entries()];
@@ -125,7 +133,7 @@ export default function ListesSacrements({ listes = [], historique = [] }) {
         {exportError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-red-800">{exportError}</p>}
         <div className="pastor-list-actions mb-4"><button type="button" className="btn-validate" disabled={busy || !selectedPending.length} onClick={() => choose(selectedPending, 'valider')}>Valider la sélection ({selectedPending.length})</button><button type="button" className="btn-see" disabled={busy || !pending.length} onClick={() => choose(pending, 'valider')}>Valider tous les candidats affichés ({pending.length})</button><button type="button" className="btn-refuse-sm" disabled={busy || !selectedPending.length} onClick={() => choose(selectedPending, 'refuser')}>Refuser la sélection ({selectedPending.length})</button></div>
         {selectionError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-red-800">{selectionError}</p>}
-        <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[820px] text-left text-sm"><thead className="whitespace-nowrap"><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats en attente affichés" disabled={!pending.length || busy} checked={!!pending.length && pending.every(row => selected.includes(row.id))} onChange={e => setSelected(e.target.checked ? pending.map(row => row.id) : [])}/></th><th>Candidat</th><th>Classe</th><th>Contact</th><th>Détails / Famille</th><th>Sacrement</th><th>État</th><th>Actions</th></tr></thead><tbody>{visible.map(row => <tr key={`${row.list.id}-${row.id}`}><td>{row.pending && <input type="checkbox" aria-label={`Sélectionner ${row.nom}`} disabled={busy} checked={selected.includes(row.id)} onChange={e => setSelected(e.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))}/>}</td><td><strong>{row.nom}</strong><p className="text-xs text-slate-500 mt-1">{row.reference}</p><Link className="pastor-detail-link mt-2" href={withBasePath('', `/sacrements?campagne_id=${row.list.campagne_id}&search=${encodeURIComponent(row.nom)}#listes-transmises`)}>Dossier et contrôles →</Link></td><td>{row.list.classe?.nom}<p className="text-xs text-slate-500">{row.list.campagne?.annee} · Liste v{row.list.version}</p></td><td>{row.details?.telephone || '—'}</td><td><div className="space-y-1 text-xs"><div className="flex items-center gap-2"><span className="text-slate-500">Père:</span><span className="font-medium">{row.details?.pere || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Mère:</span><span className="font-medium">{row.details?.mere || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Parrain:</span><span className="font-medium">{row.details?.parrain || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Marraine:</span><span className="font-medium">{row.details?.marraine || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">FIMECO:</span><span className={row.details?.fimeco_ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{row.details?.fimeco_ok ? '✓ À jour' : '✗ En retard'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Assiduité:</span><span className={row.details?.assiduite_ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{row.details?.assiduite_ok ? '✓ Bonne' : '✗ Faible'}</span></div></div></td><td>{types[row.type] || row.type}</td><td><span className={`pastor-history-status is-${row.dossier?.suivi_sacrement?.etape || 'soumis'}`}>{stages[row.dossier?.suivi_sacrement?.etape] || row.dossier?.suivi_sacrement?.etape}</span></td><td>{row.pending ? <div className="pastor-list-actions"><button className="btn-validate" disabled={busy} onClick={() => choose([row], 'valider')}>Valider</button><button className="btn-refuse-sm" disabled={busy} onClick={() => choose([row], 'refuser')}>Refuser</button></div> : <span className="font-semibold">{row.dossier?.suivi_sacrement?.etape === 'refuse' ? 'Refusé' : row.dossier?.suivi_sacrement?.etape === 'admis' ? 'Admis par le pasteur' : 'Déjà traité'}</span>}</td></tr>)}{!visible.length && <tr><td colSpan={8} className="pastor-empty">Aucun candidat pour ces critères.</td></tr>}</tbody></table></div>
+        <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[820px] text-left text-sm"><thead className="whitespace-nowrap"><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats en attente affichés" disabled={!pending.length || busy} checked={!!pending.length && pending.every(row => selected.includes(row.id))} onChange={e => setSelected(e.target.checked ? pending.map(row => row.id) : [])}/></th><th>Candidat</th><th>Classe</th><th>Contact</th><th>Détails / Famille</th><th>Sacrement</th><th>État</th><th>Actions</th></tr></thead><tbody>{visible.map(row => <tr key={`${row.list.id}-${row.id}`}><td>{row.pending && <input type="checkbox" aria-label={`Sélectionner ${row.nom}`} disabled={busy} checked={selected.includes(row.id)} onChange={e => setSelected(e.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))}/>}</td><td><strong>{row.nom}</strong><p className="text-xs text-slate-500 mt-1">{row.reference}</p><Link className="pastor-detail-link mt-2" href={withBasePath('', `/sacrements?campagne_id=${row.list.campagne_id}&search=${encodeURIComponent(row.nom)}#listes-transmises`)}>Dossier et contrôles →</Link></td><td>{row.list.classe?.nom}<p className="text-xs text-slate-500">{row.list.campagne?.annee} · Liste v{row.list.version}</p></td><td>{row.details?.telephone || '—'}</td><td><div className="space-y-1 text-xs"><div className="flex items-center gap-2"><span className="text-slate-500">Père:</span><span className="font-medium">{row.details?.pere || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Mère:</span><span className="font-medium">{row.details?.mere || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Parrain:</span><span className="font-medium">{row.details?.parrain || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Marraine:</span><span className="font-medium">{row.details?.marraine || '—'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">FIMECO:</span><span className={row.details?.fimeco_ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{row.details?.fimeco_ok ? 'À jour' : 'En retard'}</span></div><div className="flex items-center gap-2"><span className="text-slate-500">Assiduité:</span><span className={row.details?.assiduite_ok ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>{row.details?.assiduite_ok ? 'Bonne' : 'Faible'}</span></div></div></td><td>{types[row.type] || row.type}</td><td><span className={`pastor-history-status is-${row.dossier?.suivi_sacrement?.etape || 'soumis'}`}>{stages[row.dossier?.suivi_sacrement?.etape] || row.dossier?.suivi_sacrement?.etape}</span></td><td>{row.pending ? <div className="pastor-list-actions"><button className="btn-validate" disabled={busy} onClick={() => choose([row], 'valider')}>Valider</button><button className="btn-refuse-sm" disabled={busy} onClick={() => choose([row], 'refuser')}>Refuser</button></div> : <span className="font-semibold">{row.dossier?.suivi_sacrement?.etape === 'refuse' ? 'Refusé' : row.dossier?.suivi_sacrement?.etape === 'admis' ? 'Admis par le pasteur' : 'Déjà traité'}</span>}</td></tr>)}{!visible.length && <tr><td colSpan={8} className="pastor-empty">Aucun candidat pour ces critères.</td></tr>}</tbody></table></div>
         </>}
         {decision && <DecisionModal decision={decision} motif={motif} setMotif={setMotif} busy={busy} error={error} onClose={() => setDecision(null)} onSubmit={submit} />}
     </section>;
@@ -143,6 +151,8 @@ function DecisionModal({ decision, motif, setMotif, busy, error, onClose, onSubm
     const displayed = decision.items.map((row, index) => ({ ...row, position: index + 1 })).filter(row =>
         normalize(`${row.nom} ${row.reference} ${row.list.classe?.nom} ${types[row.type]}`).includes(normalize(search.trim()))
     );
+    // Pagination globale : 10 candidats par page dans la modale de décision.
+    const pagDisplayed = useClientPagination(displayed, 10);
 
     useEffect(() => {
         const previousFocus = document.activeElement;
@@ -197,13 +207,22 @@ function DecisionModal({ decision, motif, setMotif, busy, error, onClose, onSubm
                 <div className="pastor-decision-candidates" role="region" aria-label="Liste des candidats concernés" tabIndex={0}>
                     <table>
                         <thead><tr><th scope="col">N°</th><th scope="col">Candidat</th><th scope="col">Classe</th><th scope="col">Sacrement</th></tr></thead>
-                        <tbody>{displayed.map(row => <tr key={row.id}>
+                        <tbody>{pagDisplayed.pageItems.map(row => <tr key={row.id}>
                             <td>{row.position}</td>
                             <td><strong>{row.nom}</strong><small>{row.reference}</small></td>
                             <td><span className="pastor-decision-class">{row.list.classe?.nom || 'Non renseignée'}</span></td>
                             <td>{types[row.type] || row.type}</td>
                         </tr>)}{!displayed.length && <tr><td colSpan={4} className="pastor-decision-empty">Aucun candidat ne correspond à cette recherche.</td></tr>}</tbody>
                     </table>
+                    <Pagination
+                        page={pagDisplayed.page}
+                        totalPages={pagDisplayed.totalPages}
+                        totalItems={displayed.length}
+                        from={(pagDisplayed.page - 1) * pagDisplayed.perPage + 1}
+                        to={Math.min(pagDisplayed.page * pagDisplayed.perPage, displayed.length)}
+                        onChange={pagDisplayed.setPage}
+                        noun="candidats"
+                    />
                 </div>
                 <p className="pastor-decision-notice">{validating
                     ? "L'admission sera confirmée pour toute la sélection et la chaîne de validation sera notifiée. La célébration sera enregistrée séparément."

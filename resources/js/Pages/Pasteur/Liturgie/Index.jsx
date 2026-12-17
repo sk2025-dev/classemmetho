@@ -10,33 +10,20 @@ import { isValidatedStatus, isRejectedStatus, countActesParCategorie, ANNONCE_TY
 import ActeDetailsModal from "../../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
 import { unifiedStyles } from "../../ResponsableFamille/Liturgie/partials/unifiedStyles";
 import AnnonceDetailsModal from "../../Liturgie/components/AnnonceDetailsModal";
-import {
-    CheckCircle2,
-    Clock,
-    XCircle,
-    BookOpen,
-    Sparkles,
-    Droplets,
-    Heart,
-    Flame,
-    Baby,
-    Wheat,
-    Cross,
-    HandHeart,
-    Megaphone,
-    Calendar,
-    FileText,
-    Check,
-    X,
-    Star,
-    Bird,
-    Eye,
-    ExternalLink,
-} from "lucide-react";
+import { CheckCircle2, Clock, XCircle, BookOpen, Sparkles, Droplets, Heart, Flame, Baby, Wheat, Cross, HandHeart, Megaphone, Calendar, FileText, Check, X, Star, Bird, Eye, ExternalLink, ArrowRight } from "lucide-react";
 import useToast from "../../../Hooks/useToast";
 import ToastContainer from "../../../Components/ToastContainer";
 
 const SACRAMENT_TYPES = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
+
+/* Types proposés dans la modale « Nouvelle annonce / prière » du Pasteur :
+   prières (action de grâce, intercession) et annonces paroissiales (flash,
+   liturgique). « Annonce libre / générale » et « Félicitations » ne sont pas
+   proposées ici (la liste complète reste affichée pour les types existants
+   dans les feeds via ANNONCE_TYPES). */
+const PASTEUR_ANNONCE_TYPES = ANNONCE_TYPES.filter(
+    (t) => !["generale", "felicitations"].includes(t.value),
+);
 const isSacramentActe = (item) => SACRAMENT_TYPES.includes(String(item?.type_acte || "").toLowerCase());
 
 /* ── Styles de support des modales partagées (Responsable Famille / Liturgie).
@@ -144,6 +131,9 @@ const MOTIFS_INTERCESSION = [
     { value: "maladie", label: "Maladie" },
     { value: "autre_probleme", label: "Autre(s) problème(s)" },
 ];
+
+/** Motifs dont le choix impose une précision (`motif_autre`). */
+const MOTIFS_AVEC_PRECISION = ["autres_bienfaits", "autre_probleme"];
 
 function getPlaceholder(type) {
     const p = {
@@ -350,6 +340,21 @@ export default function Index({
     const [processing, setProcessing] = useState(false);
     // Refusal modal state
     const [refusalModal, setRefusalModal] = useState(null);
+    // Motif du refus intégré à la modale « Date choisie » (plus de pop-up
+    // secondaire) : champ obligatoire contrôlé avant l'envoi du refus.
+    // Réinitialisation à l'ouverture de la modale, en ajustant l'état pendant
+    // le rendu (pattern recommandé par react-hooks/set-state-in-effect).
+    const [motifRefusCeremonie, setMotifRefusCeremonie] = useState("");
+    const [erreurMotifRefus, setErreurMotifRefus] = useState("");
+    const ceremonyResetKey = `${modal}-${activeActe?.id || ""}`;
+    const [prevCeremonyKey, setPrevCeremonyKey] = useState(ceremonyResetKey);
+    if (prevCeremonyKey !== ceremonyResetKey) {
+        setPrevCeremonyKey(ceremonyResetKey);
+        if (modal === "ceremony") {
+            setMotifRefusCeremonie("");
+            setErreurMotifRefus("");
+        }
+    }
     const wasProcessing = useRef(false);
     const idCounter = useRef(0);
     useEffect(() => {
@@ -438,6 +443,39 @@ export default function Index({
     const [activeAnnonce, setActiveAnnonce] = useState(null);
     const [annModal, setAnnModal] = useState(null);
     const [isAnnHistoryDetail, setIsAnnHistoryDetail] = useState(false);
+
+    /* ── Filtres dédiés par onglet ──
+       Chaque onglet possède sa propre barre de filtres (état séparé) pour
+       éviter qu'un filtre hérité d'un onglet masque le contenu d'un autre. */
+    // Onglet « Calendrier »
+    const [calTabSearch, setCalTabSearch] = useState("");
+    const [calTabClasse, setCalTabClasse] = useState("all");
+    const resetCalTabFilters = () => {
+        setCalTabSearch("");
+        setCalTabClasse("all");
+    };
+    // Onglet « Dates choisies » (section « en attente pastorale »)
+    const [dateTabSearch, setDateTabSearch] = useState("");
+    const [dateTabClasse, setDateTabClasse] = useState("all");
+    const resetDateTabFilters = () => {
+        setDateTabSearch("");
+        setDateTabClasse("all");
+    };
+    // Onglet « Mes demandes »
+    const [mesTabSearch, setMesTabSearch] = useState("");
+    const [mesTabType, setMesTabType] = useState("all");
+    const [mesTabStatut, setMesTabStatut] = useState("all");
+    const [mesTabCategorie, setMesTabCategorie] = useState("all");
+    const [mesTabPeriodeDu, setMesTabPeriodeDu] = useState("");
+    const [mesTabPeriodeAu, setMesTabPeriodeAu] = useState("");
+    const resetMesTabFilters = () => {
+        setMesTabSearch("");
+        setMesTabType("all");
+        setMesTabStatut("all");
+        setMesTabCategorie("all");
+        setMesTabPeriodeDu("");
+        setMesTabPeriodeAu("");
+    };
     const [annCommentaire, setAnnCommentaire] = useState("");
     const [rescheduleForm, setRescheduleForm] = useState({ date_annonce: "", heure_culte: "", motif: "" });
     const [reschedulingProcessing, setReschedulingProcessing] = useState(false);
@@ -448,6 +486,7 @@ export default function Index({
     const [annonceForm, setAnnonceForm] = useState({
         type_annonce: "",
         motif: "",
+        motif_autre: "",
         temoignage_public: false,
         membre_id: familyMembers[0]?.id || "",
         message: "",
@@ -460,11 +499,15 @@ export default function Index({
     const selectedType = ANNONCE_TYPES.find(
         (t) => t.value === annonceForm.type_annonce,
     );
-    const selectedMotifLabel = annonceForm.type_annonce === "grace"
+    const selectedMotifLabelBase = annonceForm.type_annonce === "grace"
         ? MOTIFS_GRACE.find((m) => m.value === annonceForm.motif)?.label
         : annonceForm.type_annonce === "priere"
         ? MOTIFS_INTERCESSION.find((m) => m.value === annonceForm.motif)?.label
         : null;
+    // Quand le motif est « Autre », la précision saisie prime sur le libellé.
+    const selectedMotifLabel = annonceForm.motif_autre?.trim()
+        ? `${selectedMotifLabelBase || "Autre(s)"} — ${annonceForm.motif_autre.trim()}`
+        : selectedMotifLabelBase;
 
     const annHistKey = useMemo(
         () =>
@@ -482,19 +525,28 @@ export default function Index({
         setAnnoncesHistorique(rawAnnoncesHistorique || []);
     }
 
-    const getFamilyItem = (item) =>
-        item?.family ||
-        item?.famille ||
-        item?.membre?.family ||
-        item?.createur?.family ||
-        null;
-    const getFamilyId = (item) =>
-        String(item?.family_id || getFamilyItem(item)?.id || "");
-    const getFamilyName = (item) =>
-        getFamilyItem(item)?.nom ||
-        item?.details?.nom_famille ||
-        item?.details?.family_name ||
-        "";
+    // useCallback : références stables pour les useMemo de filtrage.
+    const getFamilyItem = useCallback(
+        (item) =>
+            item?.family ||
+            item?.famille ||
+            item?.membre?.family ||
+            item?.createur?.family ||
+            null,
+        [],
+    );
+    const getFamilyId = useCallback(
+        (item) => String(item?.family_id || getFamilyItem(item)?.id || ""),
+        [getFamilyItem],
+    );
+    const getFamilyName = useCallback(
+        (item) =>
+            getFamilyItem(item)?.nom ||
+            item?.details?.nom_famille ||
+            item?.details?.family_name ||
+            "",
+        [getFamilyItem],
+    );
 
     /* ── FAMILIES ET CLASSES POUR FILTRES ── */
     const availableFamilies = useMemo(() => {
@@ -519,7 +571,7 @@ export default function Index({
             .map((f) => JSON.parse(f))
             .filter((f) => f.id && f.nom)
             .sort((a, b) => a.nom.localeCompare(b.nom));
-    }, [historiqueList, annoncesHistorique, localActes, annonces]);
+    }, [historiqueList, annoncesHistorique, localActes, annonces, getFamilyItem]);
 
     const availableClasses = useMemo(() => {
         const classeSet = new Set();
@@ -544,33 +596,37 @@ export default function Index({
     }, [localActes, historiqueList, annonces, annoncesHistorique]);
 
     /* ── FILTRES COMMUNS (ACTES + ANNONCES) ── */
-    const VALID_STATUSES = [
-        "VALIDEE",
-        "PUBLIEE",
-        "ARCHIVEE",
-        "CELEBRE",
-        "TERMINE",
-    ];
+    // Constantes mémoïsées : identité stable entre les rendus.
+    const VALID_STATUSES = useMemo(
+        () => ["VALIDEE", "PUBLIEE", "ARCHIVEE", "CELEBRE", "TERMINE"],
+        [],
+    );
     // Vide volontairement : aucun acte valide ne doit être masqué en silence
     // (avant : "confirmation" et "generale" disparaissaient de « Tous les contenus »).
-    const HIDDEN_ALL_CONTENT_TYPES = new Set();
-    const isHiddenInAllContentsFilter = (...types) =>
-        types.some((type) =>
-            HIDDEN_ALL_CONTENT_TYPES.has(
-                String(type || "")
-                    .trim()
-                    .toLowerCase(),
+    const HIDDEN_ALL_CONTENT_TYPES = useMemo(() => new Set(), []);
+    const isHiddenInAllContentsFilter = useCallback(
+        (...types) =>
+            types.some((type) =>
+                HIDDEN_ALL_CONTENT_TYPES.has(
+                    String(type || "")
+                        .trim()
+                        .toLowerCase(),
+                ),
             ),
-        );
+        [HIDDEN_ALL_CONTENT_TYPES],
+    );
     const searchNeedle = searchTerm.trim().toLowerCase();
 
     /* Filtre « contenu » partagé par les 4 listes (actes / annonces, en attente / historique).
        source : "acte" (actes liturgiques) ou "annonce" (annonces et demandes de prière). */
-    const isMine = (item) => {
-        const creatorId = item?.created_by ?? item?.createur?.id;
-        return currentUserId !== null && creatorId != null && String(creatorId) === String(currentUserId);
-    };
-    const matchesQuickFilter = (item, source) => {
+    const isMine = useCallback(
+        (item) => {
+            const creatorId = item?.created_by ?? item?.createur?.id;
+            return currentUserId !== null && creatorId != null && String(creatorId) === String(currentUserId);
+        },
+        [currentUserId],
+    );
+    const matchesQuickFilter = useCallback((item, source) => {
         if (!quickFilter || quickFilter === "all") {
             return source !== "acte" || !isHiddenInAllContentsFilter(item.type_acte);
         }
@@ -598,18 +654,23 @@ export default function Index({
         return [item.type_acte, item.type_annonce].some(
             (type) => String(type || "").trim().toLowerCase() === wanted,
         );
-    };
-    const matchesStatusFilter = (item) =>
-        statusFilter === "all" || item.statut === statusFilter;
+    }, [quickFilter, isMine, isHiddenInAllContentsFilter]);
+    const matchesStatusFilter = useCallback(
+        (item) => statusFilter === "all" || item.statut === statusFilter,
+        [statusFilter],
+    );
     // Pastilles de l'historique (Toutes / En cours / Validées / Refusées) :
     // appliquées aux actes ET aux annonces (avant : annonces uniquement).
-    const matchesHistoryPill = (item) => {
-        const statut = String(item.statut || "");
-        if (annFilter === "en_cours") return !VALID_STATUSES.includes(statut) && !statut.startsWith("REFUSEE");
-        if (annFilter === "validees") return VALID_STATUSES.includes(statut);
-        if (annFilter === "refusees") return statut.startsWith("REFUSEE");
-        return true;
-    };
+    const matchesHistoryPill = useCallback(
+        (item) => {
+            const statut = String(item.statut || "");
+            if (annFilter === "en_cours") return !VALID_STATUSES.includes(statut) && !statut.startsWith("REFUSEE");
+            if (annFilter === "validees") return VALID_STATUSES.includes(statut);
+            if (annFilter === "refusees") return statut.startsWith("REFUSEE");
+            return true;
+        },
+        [annFilter, VALID_STATUSES],
+    );
 
     const filteredActes = useMemo(() => {
         let result = [...localActes];
@@ -646,7 +707,7 @@ export default function Index({
         }
 
         return result;
-    }, [localActes, quickFilter, statusFilter, currentUserId, selectedFamily, selectedClasse, searchNeedle]);
+    }, [localActes, selectedFamily, selectedClasse, searchNeedle, getFamilyId, matchesQuickFilter, matchesStatusFilter]);
 
     const filteredAnnoncesParoissiales = useMemo(() => {
         let result = [...localAnnoncesParoissiales];
@@ -692,7 +753,7 @@ export default function Index({
         }
 
         return result;
-    }, [localAnnoncesParoissiales, annoncesParoissialesSearch, annoncesParoissialesClasseFilter, annoncesParoissialesFamilleFilter, annoncesParoissialesStatusFilter, currentUserId, selectedFamily, selectedClasse]);
+    }, [localAnnoncesParoissiales, annoncesParoissialesSearch, annoncesParoissialesClasseFilter, annoncesParoissialesFamilleFilter, annoncesParoissialesStatusFilter, getFamilyId, getFamilyName, matchesQuickFilter, matchesStatusFilter]);
 
     const filteredDemandesPriere = useMemo(() => {
         let result = [...localDemandesPriere];
@@ -738,7 +799,7 @@ export default function Index({
         }
 
         return result;
-    }, [localDemandesPriere, demandesPriereSearch, demandesPriereClasseFilter, demandesPriereFamilleFilter, demandesPriereStatusFilter, currentUserId, selectedFamily, selectedClasse]);
+    }, [localDemandesPriere, demandesPriereSearch, demandesPriereClasseFilter, demandesPriereFamilleFilter, demandesPriereStatusFilter, getFamilyId, getFamilyName, matchesQuickFilter, matchesStatusFilter]);
 
     // Annonces en attente affichées (les deux flux filtrés combinés) :
     // sert à la pagination et au « tout sélectionner » des annonces.
@@ -746,6 +807,41 @@ export default function Index({
         () => [...filteredAnnoncesParoissiales, ...filteredDemandesPriere],
         [filteredAnnoncesParoissiales, filteredDemandesPriere],
     );
+
+    /* ── Listes filtrées des onglets dédiés ── */
+
+    // Onglet « Calendrier » : recherche + classe sur les événements.
+    const calendarFiltered = useMemo(() => {
+        const needle = calTabSearch.trim().toLowerCase();
+        return (Array.isArray(calendarEvents) ? calendarEvents : []).filter((event) => {
+            if (calTabClasse !== "all" && String(event?.classe?.id) !== calTabClasse) return false;
+            if (needle) {
+                return [event?.reference, event?.membre?.prenom, event?.membre?.nom, event?.classe?.nom].some(
+                    (field) => String(field || "").toLowerCase().includes(needle),
+                );
+            }
+            return true;
+        });
+    }, [calendarEvents, calTabSearch, calTabClasse]);
+
+    // Onglet « Mes demandes » : catégorie + type + statut + recherche + période.
+    const mesDemandesFiltered = useMemo(() => {
+        const needle = mesTabSearch.trim().toLowerCase();
+        return (Array.isArray(mesDemandes) ? mesDemandes : []).filter((d) => {
+            if (mesTabCategorie !== "all" && String(d?.categorie || "acte") !== mesTabCategorie) return false;
+            if (mesTabType !== "all" && String(d?.type_acte || "") !== mesTabType) return false;
+            if (mesTabStatut !== "all" && String(d?.statut || "") !== mesTabStatut) return false;
+            const iso = String(d?.created_at_iso || "");
+            if (mesTabPeriodeDu && (!iso || iso < mesTabPeriodeDu)) return false;
+            if (mesTabPeriodeAu && (!iso || iso > mesTabPeriodeAu)) return false;
+            if (needle) {
+                return [d?.reference, d?.membre?.prenom, d?.membre?.nom, d?.classe?.nom].some(
+                    (field) => String(field || "").toLowerCase().includes(needle),
+                );
+            }
+            return true;
+        });
+    }, [mesDemandes, mesTabSearch, mesTabType, mesTabStatut, mesTabCategorie, mesTabPeriodeDu, mesTabPeriodeAu]);
 
     const unsentCeremonyActes = useMemo(() => {
         const isFicheMarkedAsSent = (value) => {
@@ -903,9 +999,28 @@ export default function Index({
             });
     }, [historiqueList]);
 
+    // Barre de filtres dédiée de l'onglet « Dates choisies » : recherche + classe.
+    // La sélection groupée porte uniquement sur les cartes visibles.
+    const filteredCeremonyActs = useMemo(() => {
+        const needle = dateTabSearch.trim().toLowerCase();
+        return ceremonyActs.filter((acte) => {
+            if (dateTabClasse !== "all" && String(acte?.classe?.id) !== dateTabClasse) return false;
+            if (needle) {
+                return [
+                    acte?.reference,
+                    acte?.membre?.prenom,
+                    acte?.membre?.nom,
+                    acte?.classe?.nom,
+                    acte?.details?.temoins,
+                ].some((field) => String(field || "").toLowerCase().includes(needle));
+            }
+            return true;
+        });
+    }, [ceremonyActs, dateTabSearch, dateTabClasse]);
+
     const allCeremonySelected =
-        ceremonyActs.length > 0 &&
-        ceremonyActs.every((acte) => selectedCeremonyIds.includes(acte.id));
+        filteredCeremonyActs.length > 0 &&
+        filteredCeremonyActs.every((acte) => selectedCeremonyIds.includes(acte.id));
 
     const toggleCeremonySelect = (id) =>
         setSelectedCeremonyIds((prev) =>
@@ -916,7 +1031,7 @@ export default function Index({
 
     const toggleSelectAllCeremony = () => {
         setSelectedCeremonyIds(
-            allCeremonySelected ? [] : ceremonyActs.map((acte) => acte.id),
+            allCeremonySelected ? [] : filteredCeremonyActs.map((acte) => acte.id),
         );
     };
 
@@ -1215,14 +1330,15 @@ export default function Index({
         return result;
     }, [
         historiqueList,
-        quickFilter,
-        statusFilter,
-        annFilter,
-        currentUserId,
         selectedFamily,
         selectedClasse,
         searchNeedle,
         historiqueSearchTerm,
+        getFamilyId,
+        getFamilyName,
+        matchesHistoryPill,
+        matchesQuickFilter,
+        matchesStatusFilter,
     ]);
     
     const combinedPending = useMemo(() => {
@@ -1275,13 +1391,14 @@ export default function Index({
         return result;
     }, [
         annoncesHistorique,
-        annFilter,
-        quickFilter,
-        statusFilter,
-        currentUserId,
         selectedFamily,
         selectedClasse,
         searchNeedle,
+        getFamilyId,
+        getFamilyName,
+        matchesHistoryPill,
+        matchesQuickFilter,
+        matchesStatusFilter,
     ]);
 
     const historyTotalPages = Math.max(
@@ -1369,7 +1486,7 @@ export default function Index({
                 String(a.statut).startsWith("REFUSEE"),
             ).length,
         }),
-        [annonces, annoncesHistorique],
+        [annonces, annoncesHistorique, VALID_STATUSES],
     );
     /* ── ACTES HELPERS ── */
     const toggleSelect = (id) =>
@@ -1453,6 +1570,32 @@ export default function Index({
         setActiveActe(null);
         setCommentaire("");
         setIsHistoryDetail(false);
+    };
+
+    /* Clic sur un événement du calendrier : ouvre la modale de détails complète.
+       On privilégie l'acte complet déjà chargé (actes en cours + historique) ;
+       à défaut, un objet minimal dérivé de l'événement suffit à la modale
+       partagée (Réf., membre, classe, statut, détails du mariage). */
+    const openCalendarEventDetails = (event) => {
+        if (!event?.id) return;
+        const known =
+            localActes.find((a) => a?.id === event.id) ||
+            historiqueList.find((a) => a?.id === event.id);
+        openModal(
+            "detail",
+            known || {
+                id: event.id,
+                type_acte: "mariage",
+                statut: event.statut,
+                reference: event.reference,
+                date_souhaitee: event.date,
+                membre: event.membre,
+                classe: event.classe,
+                details: event.details || {},
+                pieces_jointes: [],
+            },
+            !known,
+        );
     };
     const notify = useCallback((message, type = "info") => {
         switch (type) {
@@ -1668,6 +1811,21 @@ export default function Index({
             return;
         }
         executeCeremonyDecision(acteId, statut, "");
+    };
+
+    // Décision prise directement dans la modale « Date choisie » : le motif du
+    // refus est saisi sur place (champ intégré) et validé avant l'envoi — aucun
+    // refus n'est transmis sans motif.
+    const submitCeremonyDecisionInline = (statut) => {
+        const motif = motifRefusCeremonie.trim();
+        if (statut === "CEREMONIE_REFUSEE_PAR_PASTEUR" && !motif) {
+            setErreurMotifRefus(
+                "Le motif du refus est obligatoire. Merci de l'indiquer avant de confirmer.",
+            );
+            return;
+        }
+        setErreurMotifRefus("");
+        executeCeremonyDecision(activeActe.id, statut, motif);
     };
 
     const executeCeremonyDecision = async (acteId, statut, commentaire) => {
@@ -2070,6 +2228,7 @@ export default function Index({
             setAnnonceForm({
                 type_annonce: "",
                 motif: "",
+                motif_autre: "",
                 temoignage_public: false,
                 membre_id: familyMembers[0]?.id || "",
                 message: "",
@@ -2270,6 +2429,14 @@ export default function Index({
             notify("Veuillez sélectionner un motif.", "error");
             return;
         }
+        if (
+            (annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") &&
+            MOTIFS_AVEC_PRECISION.includes(annonceForm.motif) &&
+            !annonceForm.motif_autre.trim()
+        ) {
+            notify("Veuillez préciser le motif « Autre » sélectionné.", "error");
+            return;
+        }
         if (!annonceForm.membre_id) {
             notify("Veuillez sélectionner un membre concerné.", "error");
             return;
@@ -2293,7 +2460,7 @@ export default function Index({
             };
             setAnnonces((prev) => [newA, ...prev]);
             closeAnnModal();
-            setActiveTab("annonces");
+            setActiveTab("actes");
             setQuickFilter("all");
             setSelectedFamily("all");
             setSelectedClasse("all");
@@ -2552,7 +2719,7 @@ export default function Index({
                                 <button
                                     className="btn-hero-annonce"
                                     onClick={() => {
-                                        setActiveTab("annonces");
+                                        setActiveTab("actes");
                                         setQuickFilter("all");
                                         setSelectedFamily("all");
                                         setSelectedClasse("all");
@@ -2692,7 +2859,7 @@ export default function Index({
                         <div
                             className="kpi kpi-ann"
                             style={{ cursor: "pointer" }}
-                            onClick={() => setActiveTab("annonces")}
+                            onClick={() => setActiveTab("actes")}
                         >
                             <div className="kpi-top">
                                 <div className="kpi-icon-wrap kpi-icon-ann">
@@ -2875,7 +3042,10 @@ export default function Index({
                                 )}
                             </button>
                         </div>
-                        <div className="quick-tools" hidden={activeTab === "sacrements"}>
+                        {/* Barre de filtres propre à l'onglet « Actes liturgiques »
+                            (ainsi qu'à son panneau « Historique pastoral »). Les
+                            autres onglets disposent de leur propre barre dédiée. */}
+                        <div className="quick-tools" hidden={activeTab !== "actes"}>
                             <select
                                 className="quick-dropdown"
                                 value={quickFilter}
@@ -2970,7 +3140,36 @@ export default function Index({
                         </div>
                     </div>
 
-                    {activeTab === 'sacrements' && <ListesSacrements listes={listesSacrements} historique={historiqueSacrements}/>}
+                    {activeTab === 'sacrements' && (
+                        <>
+                            {/* Raccourci très visible vers le module complet des sacrements
+                                (même dégradé violet/indigo que le bouton du Conducteur). */}
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+                                <Link
+                                    href={withBasePath("", "/sacrements")}
+                                    className="btn-sacrements"
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 8,
+                                        padding: "10px 18px",
+                                        background: "linear-gradient(90deg, #7C3AED, #4F46E5)",
+                                        color: "#fff",
+                                        border: "none",
+                                        borderRadius: 10,
+                                        fontWeight: 700,
+                                        fontSize: 13,
+                                        textDecoration: "none",
+                                        boxShadow: "0 4px 14px rgba(124, 58, 237, 0.3)",
+                                    }}
+                                    title="Accéder au module Baptême & Première communion"
+                                >
+                                    <BookOpen size={16} /> <Sparkles size={16} /> Ouvrir le module Baptême &amp; Communion
+                                </Link>
+                            </div>
+                            <ListesSacrements listes={listesSacrements} historique={historiqueSacrements}/>
+                        </>
+                    )}
                     {/* ════════════════ TAB ACTES ════════════════ */}
                     {activeTab === "actes" && (
                         <>
@@ -3022,7 +3221,7 @@ export default function Index({
                                                 onClick={bulkApproveAll}
                                                 disabled={(selectedIds.length === 0 && selectedAnnIds.length === 0) || processing}
                                             >
-                                                ✓ Valider ({selectedIds.length + selectedAnnIds.length})
+                                                Valider ({selectedIds.length + selectedAnnIds.length})
                                             </button>
                                             <button
                                                 type="button"
@@ -3049,11 +3248,17 @@ export default function Index({
                                         const typeKey = item.type_acte || item.type_annonce || '';
                                         const badge = TYPE_BADGE_CONFIG[typeKey] || { label: typeKey || '—', icon: FileText, bg: '#f3f4f6', color: '#374151' };
                                         const isActe = item._source === 'acte';
+                                        // Les demandes de prière sont des actes liturgiques
+                                        // (types priere/grace/generale/felicitations) : leur
+                                        // détail passe par la modale partagée ActeDetailsModal,
+                                        // jamais par la modale des annonces.
+                                        const isPriereDemande = item._source === 'demande_priere';
+                                        const usesActeModal = isActe || isPriereDemande;
                                         return (
                                         <div
                                             key={`${item._source}-${item.id}`}
                                             className="acte-card"
-                                            onClick={() => isActe ? openModal("detail", item) : openAnnModal("detail", item)}
+                                            onClick={() => usesActeModal ? openModal("detail", item, isPriereDemande) : openAnnModal("detail", item)}
                                         >
                                             {/* ── TYPE BADGE ── */}
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -3088,9 +3293,13 @@ export default function Index({
                                                     </div>
                                                     {!isActe && (() => {
                                                         const motifVal = item.details?.motif;
-                                                        const motifLabel = motifVal
+                                                        let motifLabel = motifVal
                                                             ? ([...MOTIFS_GRACE, ...MOTIFS_INTERCESSION].find(m => m.value === motifVal)?.label || motifVal)
                                                             : null;
+                                                        // Motif « Autre » : afficher la précision saisie.
+                                                        if (motifLabel && item.details?.motif_autre) {
+                                                            motifLabel = `${motifLabel} — ${item.details.motif_autre}`;
+                                                        }
                                                         return motifLabel ? (
                                                             <div style={{ fontSize: 11.5, fontWeight: 600, color: '#7c3aed', marginTop: 2, marginBottom: 2 }}>
                                                                 {motifLabel}
@@ -3151,7 +3360,7 @@ export default function Index({
                                                         {isActe ? 'Valider l’acte' : 'Valider'}
                                                     </button>
                                                 )}
-                                                <button className="btn-see" onClick={() => isActe ? openModal('detail', item) : openAnnModal('detail', item)}>
+                                                <button className="btn-see" onClick={() => usesActeModal ? openModal('detail', item, isPriereDemande) : openAnnModal('detail', item)}>
                                                     <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                                                     Voir détail
                                                 </button>
@@ -3210,7 +3419,7 @@ export default function Index({
                                                 disabled={currentPage === lastPage}
                                                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                             >
-                                                Suivant →
+                                                Suivant <ArrowRight size={14} />
                                             </button>
                                         </div>
                                     )}
@@ -3514,11 +3723,39 @@ export default function Index({
                         </>
                     )}
 
+                    {/* ════════════════ TAB CALENDRIER ════════════════ */}
                     {activeTab === "calendar" && (
                         <div className="calendar-tab-root">
+                            {/* Barre de filtres dédiée, toujours visible */}
+                            <div className="quick-tools" style={{ marginBottom: 16 }}>
+                                <div className="quick-select2" title="Filtrer par classe">
+                                    <Select2Single
+                                        name="cal_filtre_classe"
+                                        value={calTabClasse === "all" ? "" : calTabClasse}
+                                        onChange={(e) => setCalTabClasse(e.target.value ? String(e.target.value) : "all")}
+                                        options={availableClasses.map((classe) => ({ value: String(classe.id), label: classe.nom }))}
+                                        placeholder="Toutes les classes"
+                                        noOptionsMessage="Aucune classe"
+                                        allowClearOption={false}
+                                    />
+                                </div>
+                                <input
+                                    type="search"
+                                    className="quick-search"
+                                    aria-label="Rechercher un événement"
+                                    placeholder="Rechercher un événement (membre, référence)…"
+                                    value={calTabSearch}
+                                    onChange={(e) => setCalTabSearch(e.target.value)}
+                                />
+                                <span style={{ fontSize: 12, color: "#6b7280", alignSelf: "center" }}>
+                                    {calendarFiltered.length} événement{calendarFiltered.length > 1 ? "s" : ""}
+                                </span>
+                                <button className="btn-see" type="button" onClick={resetCalTabFilters} style={{ marginLeft: "auto" }}>Réinitialiser</button>
+                            </div>
                             <MiniCalendar
-                                events={calendarEvents}
+                                events={calendarFiltered}
                                 title="Calendrier des dates choisies"
+                                onEventClick={openCalendarEventDetails}
                             />
                         </div>
                     )}
@@ -3579,12 +3816,49 @@ export default function Index({
                                                 Valider la sélection
                                             </button>
                                             <div className="date-shell-count">
-                                                {ceremonyActs.length} dossier
-                                                {ceremonyActs.length > 1
+                                                {filteredCeremonyActs.length}{" "}
+                                                dossier
+                                                {filteredCeremonyActs.length > 1
                                                     ? "s"
                                                     : ""}
+                                                {filteredCeremonyActs.length !==
+                                                    ceremonyActs.length && (
+                                                    <span style={{ color: "#9ca3af" }}>
+                                                        {" "}
+                                                        / {ceremonyActs.length}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
+                                    </div>
+                                    {/* Barre de filtres dédiée, toujours visible */}
+                                    <div
+                                        className="quick-tools"
+                                        style={{
+                                            padding: "10px 18px",
+                                            borderBottom: "1px solid #f0f0f8",
+                                        }}
+                                    >
+                                        <div className="quick-select2" title="Filtrer par classe">
+                                            <Select2Single
+                                                name="date_filtre_classe"
+                                                value={dateTabClasse === "all" ? "" : dateTabClasse}
+                                                onChange={(e) => setDateTabClasse(e.target.value ? String(e.target.value) : "all")}
+                                                options={availableClasses.map((classe) => ({ value: String(classe.id), label: classe.nom }))}
+                                                placeholder="Toutes les classes"
+                                                noOptionsMessage="Aucune classe"
+                                                allowClearOption={false}
+                                            />
+                                        </div>
+                                        <input
+                                            type="search"
+                                            className="quick-search"
+                                            aria-label="Rechercher un dossier de date"
+                                            placeholder="Rechercher membre, référence, témoin…"
+                                            value={dateTabSearch}
+                                            onChange={(e) => setDateTabSearch(e.target.value)}
+                                        />
+                                        <button className="btn-see" type="button" onClick={resetDateTabFilters} style={{ marginLeft: "auto" }}>Réinitialiser</button>
                                     </div>
                                     {ceremonyActs.length === 0 ? (
                                         <div className="empty-state">
@@ -3618,7 +3892,13 @@ export default function Index({
                                         </div>
                                     ) : (
                                         <div className="date-grid">
-                                            {ceremonyActs.map((acte) => {
+                                            {filteredCeremonyActs.length === 0 && (
+                                                <div className="empty-state">
+                                                    <span>Aucun résultat pour ces filtres.</span>
+                                                    <button type="button" className="btn-see" onClick={resetDateTabFilters} style={{ marginTop: 12 }}>Réinitialiser les filtres</button>
+                                                </div>
+                                            )}
+                                            {filteredCeremonyActs.map((acte) => {
                                                 const statut = String(
                                                     acte.details
                                                         ?.ceremonie_statut ||
@@ -4182,58 +4462,198 @@ export default function Index({
                             </button>
                         </div>
                         <div className="modal-body">
-                            <DetailRow
-                                label="Référence"
-                                value={activeActe.reference}
-                                mono
-                            />
-                            <DetailRow
-                                label="Type d'acte"
-                                value={prettyType(activeActe.type_acte)}
-                            />
-                            <DetailRow
-                                label="Membre"
-                                value={`${activeActe.membre?.prenom || ""} ${activeActe.membre?.nom || ""}`}
-                            />
-                            <DetailRow
-                                label="Date choisie"
-                                value={formatDate(
-                                    activeActe.details?.date_souhaitee ||
-                                        activeActe.date_souhaitee,
-                                )}
-                            />
-                            <DetailRow
-                                label="Créneau"
-                                value={
-                                    activeActe.details?.ceremonie_creneau ===
-                                    "matin"
-                                        ? "Matin"
-                                        : activeActe.details
-                                                ?.ceremonie_creneau ===
-                                            "apres_midi"
-                                          ? "Après-midi"
-                                          : "—"
-                                }
-                            />
-                            <DetailRow
-                                label="Lieu"
-                                value={
-                                    activeActe.details?.lieu_ceremonie || "—"
-                                }
-                            />
-                            <DetailRow
-                                label="Témoins"
-                                value={activeActe.details?.temoins || "—"}
-                            />
-                            {activeActe.details
-                                ?.ceremonie_commentaire_conducteur && (
+                            {/* Carte 1 — La demande : qui, quoi, référence */}
+                            <div className="ceremony-card">
+                                <div className="ceremony-card-title">
+                                    La demande
+                                </div>
                                 <DetailRow
-                                    label="Commentaire conducteur"
+                                    label="Référence"
+                                    value={activeActe.reference}
+                                    mono
+                                />
+                                <DetailRow
+                                    label="Type d'acte"
+                                    value={prettyType(activeActe.type_acte)}
+                                />
+                                <DetailRow
+                                    label="Membre"
+                                    value={`${activeActe.membre?.prenom || ""} ${activeActe.membre?.nom || ""}`}
+                                />
+                                {activeActe.classe?.nom && (
+                                    <DetailRow
+                                        label="Classe"
+                                        value={activeActe.classe.nom}
+                                    />
+                                )}
+                            </div>
+
+                            {/* Carte 2 — Cérémonie proposée */}
+                            <div className="ceremony-card">
+                                <div className="ceremony-card-title">
+                                    Cérémonie proposée
+                                </div>
+                                <DetailRow
+                                    label="Date choisie"
+                                    value={formatDateWithDay(
+                                        activeActe.details?.date_souhaitee ||
+                                            activeActe.date_souhaitee,
+                                    )}
+                                />
+                                <DetailRow
+                                    label="Créneau"
                                     value={
                                         activeActe.details
-                                            ?.ceremonie_commentaire_conducteur
+                                            ?.ceremonie_creneau === "matin"
+                                            ? "Matin (09h00 – 10h00)"
+                                            : activeActe.details
+                                                    ?.ceremonie_creneau ===
+                                                "apres_midi"
+                                              ? "Après-midi (15h00 – 16h00)"
+                                              : "—"
                                     }
                                 />
+                                <DetailRow
+                                    label="Lieu"
+                                    value={
+                                        activeActe.details?.lieu_ceremonie ||
+                                        "—"
+                                    }
+                                />
+                                <DetailRow
+                                    label="Témoins"
+                                    value={activeActe.details?.temoins || "—"}
+                                />
+                            </div>
+
+                            {/* Carte 3 — Suivi : statut, jalons, commentaires */}
+                            <div className="ceremony-card">
+                                <div className="ceremony-card-title">
+                                    Suivi
+                                </div>
+                                <DetailRow
+                                    label="Statut"
+                                    value={ceremonyStatusLabel(
+                                        activeActe.details
+                                            ?.ceremonie_statut ||
+                                            activeActe.statut,
+                                    )}
+                                />
+                                {activeActe.details?.ceremonie_soumise_at && (
+                                    <DetailRow
+                                        label="Date soumise"
+                                        value={formatDateTime(
+                                            activeActe.details
+                                                ?.ceremonie_soumise_at,
+                                        )}
+                                    />
+                                )}
+                                {activeActe.details
+                                    ?.ceremonie_transmise_pasteur_at && (
+                                    <DetailRow
+                                        label="Transmise au pasteur"
+                                        value={formatDateTime(
+                                            activeActe.details
+                                                ?.ceremonie_transmise_pasteur_at,
+                                        )}
+                                    />
+                                )}
+                                {activeActe.details
+                                    ?.ceremonie_validee_pasteur_at && (
+                                    <DetailRow
+                                        label="Date acceptée le"
+                                        value={formatDateTime(
+                                            activeActe.details
+                                                ?.ceremonie_validee_pasteur_at,
+                                        )}
+                                    />
+                                )}
+                                {activeActe.details
+                                    ?.ceremonie_commentaire_conducteur && (
+                                    <DetailRow
+                                        label="Commentaire du conducteur"
+                                        value={
+                                            activeActe.details
+                                                ?.ceremonie_commentaire_conducteur
+                                        }
+                                    />
+                                )}
+                                {activeActe.details
+                                    ?.ceremonie_commentaire_pasteur && (
+                                    <DetailRow
+                                        label={
+                                            activeActe.details?.ceremonie_statut ===
+                                            "CEREMONIE_REFUSEE_PAR_PASTEUR"
+                                                ? "Motif du refus"
+                                                : "Commentaire du pasteur"
+                                        }
+                                        value={
+                                            activeActe.details
+                                                ?.ceremonie_commentaire_pasteur
+                                        }
+                                    />
+                                )}
+                            </div>
+
+                            {/* Zone de décision — motif du refus intégré */}
+                            {activeActe.details?.ceremonie_statut ===
+                                "CEREMONIE_TRANSMISE_AU_PASTEUR" && (
+                                <div className="ceremony-decision">
+                                    <div className="ceremony-decision-title">
+                                        Votre décision
+                                    </div>
+                                    <label
+                                        className="modal-label"
+                                        htmlFor="motif-refus-ceremonie"
+                                    >
+                                        Motif du refus{" "}
+                                        <span className="modal-required">*</span>{" "}
+                                        <span className="modal-optional">
+                                            (obligatoire en cas de refus de la
+                                            date)
+                                        </span>
+                                    </label>
+                                    <textarea
+                                        id="motif-refus-ceremonie"
+                                        className={`modal-textarea${erreurMotifRefus ? " modal-textarea-error" : ""}`}
+                                        value={motifRefusCeremonie}
+                                        onChange={(e) => {
+                                            setMotifRefusCeremonie(
+                                                e.target.value,
+                                            );
+                                            if (erreurMotifRefus) {
+                                                setErreurMotifRefus("");
+                                            }
+                                        }}
+                                        placeholder="Indiquez le motif si vous refusez la date choisie…"
+                                        aria-invalid={
+                                            erreurMotifRefus ? "true" : "false"
+                                        }
+                                    />
+                                    {erreurMotifRefus && (
+                                        <div
+                                            className="ceremony-error"
+                                            role="alert"
+                                        >
+                                            <svg
+                                                width="13"
+                                                height="13"
+                                                fill="none"
+                                                viewBox="0 0 24 24"
+                                                stroke="currentColor"
+                                                strokeWidth="2.5"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+                                                />
+                                            </svg>
+                                            {erreurMotifRefus}
+                                        </div>
+                                    )}
+                                </div>
                             )}
                         </div>
                         <div className="modal-foot">
@@ -4248,25 +4668,29 @@ export default function Index({
                                 <>
                                     <button
                                         className="btn-modal btn-refuse-modal"
+                                        disabled={processing}
                                         onClick={() =>
-                                            submitCeremonyDecision(
-                                                activeActe.id,
+                                            submitCeremonyDecisionInline(
                                                 "CEREMONIE_REFUSEE_PAR_PASTEUR",
                                             )
                                         }
                                     >
-                                        Refuser la date
+                                        {processing
+                                            ? "Traitement en cours…"
+                                            : "Refuser la date"}
                                     </button>
                                     <button
                                         className="btn-modal btn-gold"
+                                        disabled={processing}
                                         onClick={() =>
-                                            submitCeremonyDecision(
-                                                activeActe.id,
+                                            submitCeremonyDecisionInline(
                                                 "CEREMONIE_VALIDEE_PAR_PASTEUR",
                                             )
                                         }
                                     >
-                                        Valider la date
+                                        {processing
+                                            ? "Traitement en cours…"
+                                            : "Valider la date"}
                                     </button>
                                 </>
                             )}
@@ -5153,31 +5577,120 @@ export default function Index({
 
                     {/* ════════════════ TAB MES DEMANDES ════════════════ */}
                     {activeTab === "mes_demandes" && (
-                        <div className="panel layout-full">
-                            <div className="panel-head">
-                                <div className="panel-title">Mes demandes d'actes liturgiques</div>
-                                <div className="panel-sub">Actes que vous avez soumis pour les membres de votre famille</div>
+                        <>
+                            {/* Barre de filtres dédiée, toujours visible */}
+                            <div className="quick-tools" style={{ marginBottom: 16 }}>
+                                <select
+                                    className="quick-dropdown"
+                                    value={mesTabCategorie}
+                                    onChange={(e) => setMesTabCategorie(e.target.value)}
+                                    title="Filtrer par catégorie"
+                                    aria-label="Filtrer par catégorie"
+                                >
+                                    <option value="all">Toutes les catégories</option>
+                                    <option value="acte">Actes liturgiques</option>
+                                    <option value="priere">Demandes de prière</option>
+                                    <option value="annonce">Annonces</option>
+                                </select>
+                                <select
+                                    className="quick-dropdown"
+                                    value={mesTabType}
+                                    onChange={(e) => setMesTabType(e.target.value)}
+                                    title="Filtrer par type"
+                                    aria-label="Filtrer par type"
+                                >
+                                    <option value="all">Tous les types</option>
+                                    <option value="bapteme">Baptême</option>
+                                    <option value="mariage">Mariage</option>
+                                    <option value="naissance">Naissance</option>
+                                    <option value="deces">Décès</option>
+                                    <option value="premiere_communion">1re Communion</option>
+                                    <option value="bapteme_premiere_communion">Baptême + 1re Communion</option>
+                                    <option value="priere">Prière</option>
+                                    <option value="grace">Action de grâce</option>
+                                    <option value="generale">Prière générale</option>
+                                    <option value="felicitations">Félicitations</option>
+                                    <option value="annonce">Annonce</option>
+                                    <option value="annonce_liturgique">Annonce liturgique</option>
+                                </select>
+                                <select
+                                    className="quick-dropdown"
+                                    value={mesTabStatut}
+                                    onChange={(e) => setMesTabStatut(e.target.value)}
+                                    title="Filtrer par statut"
+                                    aria-label="Filtrer par statut"
+                                >
+                                    <option value="all">Tous les statuts</option>
+                                    <option value="SOUMISE">Soumise</option>
+                                    <option value="EN_ATTENTE_CONDUCTEUR">En attente du conducteur</option>
+                                    <option value="TRANSMISE_AU_PASTEUR">Transmise au pasteur</option>
+                                    <option value="VALIDEE">Validée</option>
+                                    <option value="CELEBRE">Célébrée</option>
+                                    <option value="TERMINE">Terminée</option>
+                                    <option value="REFUSEE_PAR_CONDUCTEUR">Refusée par le conducteur</option>
+                                    <option value="REFUSEE_PAR_PASTEUR">Refusée par le pasteur</option>
+                                    <option value="ANNULEE">Annulée</option>
+                                </select>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#555" }}>
+                                    Du
+                                    <input
+                                        type="date"
+                                        className="quick-search"
+                                        aria-label="Période : du"
+                                        value={mesTabPeriodeDu}
+                                        onChange={(e) => setMesTabPeriodeDu(e.target.value)}
+                                    />
+                                </label>
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#555" }}>
+                                    Au
+                                    <input
+                                        type="date"
+                                        className="quick-search"
+                                        aria-label="Période : au"
+                                        value={mesTabPeriodeAu}
+                                        onChange={(e) => setMesTabPeriodeAu(e.target.value)}
+                                    />
+                                </label>
+                                <input
+                                    type="search"
+                                    className="quick-search"
+                                    aria-label="Rechercher dans mes demandes"
+                                    placeholder="Rechercher (référence, membre, classe)…"
+                                    value={mesTabSearch}
+                                    onChange={(e) => setMesTabSearch(e.target.value)}
+                                />
+                                <button className="btn-see" type="button" onClick={resetMesTabFilters}>Réinitialiser</button>
                             </div>
-                            {mesDemandes.length === 0 ? (
+                            <div className="panel layout-full">
+                            <div className="panel-head">
+                                <div className="panel-title">Mes demandes</div>
+                                <div className="panel-sub">Actes liturgiques, demandes de prière et annonces que vous avez initiés</div>
+                            </div>
+                            {mesDemandes.length > 0 && mesDemandesFiltered.length === 0 ? (
+                                <div className="empty-state">
+                                    <span>Aucun résultat pour ces filtres.</span>
+                                    <button type="button" className="btn-see" onClick={resetMesTabFilters} style={{ marginTop: 12 }}>Réinitialiser les filtres</button>
+                                </div>
+                            ) : mesDemandes.length === 0 ? (
                                 <div style={{ textAlign: "center", padding: "48px 0", color: "#aaa" }}>
                                     <svg width="40" height="40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" style={{ margin: "0 auto 12px", display: "block", opacity: 0.4 }}>
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                     </svg>
                                     <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Aucune demande</div>
-                                    <div style={{ fontSize: 12 }}>Vous n'avez pas encore soumis de demande d'acte liturgique.</div>
+                                    <div style={{ fontSize: 12 }}>Vous n'avez encore initié aucune demande (acte, prière ou annonce).</div>
                                 </div>
                             ) : (
                                 <div className="overflow-x-auto">
                                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                         <thead>
                                             <tr style={{ borderBottom: "2px solid #e8e8f0" }}>
-                                                {["Référence", "Type", "Membre", "Classe", "Date souhaitée", "Soumis le", "Statut", "Télécharger"].map(h => (
+                                                {["Référence", "Type", "Membre", "Classe", "Date souhaitée", "Soumis le", "Statut", "Détails", "Télécharger"].map(h => (
                                                     <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontWeight: 700, color: "#1e2070", whiteSpace: "nowrap" }}>{h}</th>
                                                 ))}
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {mesDemandes.map((d, i) => {
+                                            {mesDemandesFiltered.map((d, i) => {
                                                 const statutColors = {
                                                     SOUMISE: ["#dbeafe","#1d4ed8"],
                                                     EN_ATTENTE_CONDUCTEUR: ["#fef3c7","#b45309"],
@@ -5190,11 +5703,11 @@ export default function Index({
                                                     ANNULEE: ["#fee2e2","#dc2626"],
                                                 };
                                                 const [bg, color] = statutColors[d.statut] || ["#f3f4f6","#374151"];
-                                                const typeLabels = { bapteme:"Baptême", mariage:"Mariage", naissance:"Naissance", deces:"Décès", premiere_communion:"1re Communion", confirmation:"Confirmation", bapteme_premiere_communion:"Baptême + 1re Communion" };
+                                                const typeLabels = { bapteme:"Baptême", mariage:"Mariage", naissance:"Naissance", deces:"Décès", premiere_communion:"1re Communion", confirmation:"Confirmation", bapteme_premiere_communion:"Baptême + 1re Communion", priere:"Prière", grace:"Action de grâce", generale:"Prière générale", felicitations:"Félicitations", annonce:"Annonce", annonce_liturgique:"Annonce liturgique" };
                                                 return (
                                                     <tr key={d.id} style={{ borderBottom: "1px solid #f0f0f8", background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
                                                         <td style={{ padding: "10px 14px", fontFamily: "monospace", color: "#666", fontSize: 11 }}>{d.reference || "-"}</td>
-                                                        <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1e2070" }}>{typeLabels[d.type_acte] || d.type_acte}</td>
+                                                        <td style={{ padding: "10px 14px", fontWeight: 600, color: "#1e2070" }}>{typeLabels[d.type_acte] || "Demande"}</td>
                                                         <td style={{ padding: "10px 14px" }}>{d.membre ? `${d.membre.prenom} ${d.membre.nom}` : "-"}</td>
                                                         <td style={{ padding: "10px 14px", color: "#666" }}>{d.classe?.nom || "-"}</td>
                                                         <td style={{ padding: "10px 14px", color: "#666" }}>{formatDate(d.date_souhaitee)}</td>
@@ -5203,6 +5716,40 @@ export default function Index({
                                                             <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, background: bg, color }}>
                                                                 {getStatusLabel(d.statut)}
                                                             </span>
+                                                        </td>
+                                                        <td style={{ padding: "10px 14px" }}>
+                                                            {/* Routage : les annonces réelles passent par la
+                                                                modale annonces, les actes et prières par la
+                                                                modale de détails partagée. */}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (String(d?.categorie || "acte") === "annonce") {
+                                                                        // NB : la prop annoncesParoissiales est
+                                                                        // un paginateur ({data:[…]}) ; on cherche
+                                                                        // dans la liste normalisée locale.
+                                                                        const source = (localAnnoncesParoissiales || []).find(
+                                                                            (a) => String(a?.id) === String(d?.id),
+                                                                        );
+                                                                        // Repli sur le détail enrichi du
+                                                                        // contrôleur si l'annonce n'est pas
+                                                                        // présente dans le flux principal.
+                                                                        openAnnModal("detail", source || d?.detail || d, true);
+                                                                    } else {
+                                                                        // Payload complet (relations, historique,
+                                                                        // pièces jointes) fourni par le
+                                                                        // contrôleur via la clé "detail".
+                                                                        openModal(
+                                                                            "detail",
+                                                                            d?.detail || { ...d, pieces_jointes: [] },
+                                                                            true,
+                                                                        );
+                                                                    }
+                                                                }}
+                                                                style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px", borderRadius: 8, background: "#fff", color: "#1e2070", border: "1px solid #c7c9e8", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                                                            >
+                                                                <Eye size={12} /> Voir détails
+                                                            </button>
                                                         </td>
                                                         <td style={{ padding: "10px 14px" }}>
                                                             {d.can_download ? (
@@ -5228,7 +5775,8 @@ export default function Index({
                                     </table>
                                 </div>
                             )}
-                        </div>
+                            </div>
+                        </>
                     )}
 
             {/* ══════════════════════════════════════════════════
@@ -5262,7 +5810,7 @@ export default function Index({
             )}
 
             {/* ════════════════════════════════════════════
-                MODAL NOUVELLE ANNONCE PASTEUR — 3 ÉTAPES ★★★
+                MODAL NOUVELLE ANNONCE PASTEUR — 3 ÉTAPES
             ════════════════════════════════════════════ */}
             {annModal === "create" && (
                 <div className="modal-overlay open" onClick={closeAnnModal}>
@@ -5337,7 +5885,7 @@ export default function Index({
                                         communauté.
                                     </p>
                                     <div className="ann-type-grid">
-                                        {ANNONCE_TYPES.map((t) => (
+                                        {PASTEUR_ANNONCE_TYPES.map((t) => (
                                             <button
                                                 key={t.value}
                                                 type="button"
@@ -5347,6 +5895,7 @@ export default function Index({
                                                         ...f,
                                                         type_annonce: t.value,
                                                         motif: "",
+                                                        motif_autre: "",
                                                     }))
                                                 }
                                             >
@@ -5359,7 +5908,7 @@ export default function Index({
                                                 {annonceForm.type_annonce ===
                                                     t.value && (
                                                     <span className="atb-check">
-                                                        ✓
+                                                       
                                                     </span>
                                                 )}
                                             </button>
@@ -5378,7 +5927,7 @@ export default function Index({
                                                     <button
                                                         key={m.value}
                                                         type="button"
-                                                        onClick={() => setAnnonceForm((f) => ({ ...f, motif: m.value }))}
+                                                        onClick={() => setAnnonceForm((f) => ({ ...f, motif: m.value, motif_autre: "" }))}
                                                         style={{
                                                             padding: "6px 14px",
                                                             borderRadius: 20,
@@ -5391,10 +5940,39 @@ export default function Index({
                                                             transition: "all .15s",
                                                         }}
                                                     >
-                                                        {annonceForm.motif === m.value && "✓ "}{m.label}
+                                                        {annonceForm.motif === m.value && ""}{m.label}
                                                     </button>
                                                 ))}
                                             </div>
+                                        </Field>
+                                    )}
+                                    {(annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") &&
+                                        MOTIFS_AVEC_PRECISION.includes(annonceForm.motif) && (
+                                        <Field
+                                            label={
+                                                annonceForm.type_annonce === "grace"
+                                                    ? "Précisez le ou les autre(s) bienfait(s)"
+                                                    : "Précisez le ou les autre(s) problème(s)"
+                                            }
+                                            required
+                                        >
+                                            <input
+                                                className="ann-input"
+                                                type="text"
+                                                maxLength={255}
+                                                placeholder={
+                                                    annonceForm.type_annonce === "grace"
+                                                        ? "Ex : protection, emploi, santé de la famille… (e.g., protection, employment, family health…)"
+                                                        : "Ex : besoins matériels, scolarité, travail… (e.g., material needs, schooling, work…)"
+                                                }
+                                                value={annonceForm.motif_autre}
+                                                onChange={(e) =>
+                                                    setAnnonceForm((f) => ({
+                                                        ...f,
+                                                        motif_autre: e.target.value,
+                                                    }))
+                                                }
+                                            />
                                         </Field>
                                     )}
                                     {(annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") && (
@@ -5662,6 +6240,15 @@ export default function Index({
                                         }
                                         if (
                                             annonceStep === 2 &&
+                                            (annonceForm.type_annonce === "grace" || annonceForm.type_annonce === "priere") &&
+                                            MOTIFS_AVEC_PRECISION.includes(annonceForm.motif) &&
+                                            !annonceForm.motif_autre.trim()
+                                        ) {
+                                            notify("Veuillez préciser le motif « Autre » sélectionné.", "error");
+                                            return;
+                                        }
+                                        if (
+                                            annonceStep === 2 &&
                                             !annonceForm.membre_id
                                         ) {
                                             notify(
@@ -5693,7 +6280,7 @@ export default function Index({
                                         setAnnonceStep((s) => s + 1);
                                     }}
                                 >
-                                    Suivant →
+                                    Suivant <ArrowRight size={14} />
                                 </button>
                             ) : (
                                 <button
@@ -5722,7 +6309,7 @@ export default function Index({
                                             Publication...
                                         </>
                                     ) : (
-                                        <>✦ Publier l'annonce</>
+                                        <>Publier l'annonce</>
                                     )}
                                 </button>
                             )}
@@ -6353,7 +6940,7 @@ const styles = `
 .content{padding:28px 38px}
 
 /* ════════════════════════════════════
-   ★ HERO HEADER — Titre Validation
+   HERO HEADER — Titre Validation
 ════════════════════════════════════ */
 .hero-header{
   position:relative;margin-bottom:24px;border-radius:20px;overflow:hidden;
@@ -6539,7 +7126,7 @@ h1.hero-title{
 .date-card-actions{display:flex;justify-content:flex-end;align-items:flex-end;margin-top:auto}
 .date-card-button{padding-inline:18px;font-weight:700;background:rgba(255,255,255,.88)}
 
-/* ★ BOUTON NOUVELLE ANNONCE */
+/* BOUTON NOUVELLE ANNONCE */
 .btn-nouvelle-annonce{
   display:inline-flex;align-items:center;gap:7px;padding:8px 16px;
   border-radius:9px;border:none;cursor:pointer;font-size:12px;font-weight:700;
@@ -6634,6 +7221,15 @@ h1.hero-title{
 .modal-info-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px;gap:10px}.modal-info-row:last-child{border-bottom:none}
 .modal-key{color:var(--text2);font-weight:600}.modal-val{color:var(--text);text-align:right}.modal-val.mono{font-family:monospace;font-size:11.5px;background:rgba(255,255,255,.06);padding:2px 7px;border-radius:4px}
 .modal-detail-box{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+/* Modale « Date choisie » : cartes d'information + zone de décision */
+.ceremony-card{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.ceremony-card-title{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold);font-weight:800;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.ceremony-decision{background:var(--red-dim);border:1px solid var(--red-border);border-radius:12px;padding:14px 16px}
+.ceremony-decision-title{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--red);font-weight:800;margin-bottom:10px}
+.ceremony-decision .modal-textarea{min-height:76px;background:rgba(255,255,255,.92)}
+.modal-textarea-error{border-color:var(--red);box-shadow:0 0 0 3px rgba(185,28,28,.12)}
+.ceremony-error{display:flex;align-items:flex-start;gap:6px;margin-top:8px;font-size:12.5px;font-weight:600;color:var(--red);line-height:1.5}
+.ceremony-error svg{flex-shrink:0;margin-top:2px}
 .modal-detail-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px;gap:10px}.modal-detail-row:last-child{border-bottom:none}
 .modal-empty{font-size:12px;color:var(--text3);font-style:italic}
 .modal-help{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--text2);line-height:1.7;margin-bottom:16px;padding:12px 14px;background:rgba(126,182,255,0.07);border:1px solid var(--blue-border);border-radius:8px}

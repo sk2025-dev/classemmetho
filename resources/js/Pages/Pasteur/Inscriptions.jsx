@@ -1,17 +1,12 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, router } from "@inertiajs/react";
 import {
     Users,
-    Mail,
-    Phone,
-    Calendar,
-    MapPin,
     ArrowLeft,
     Download,
     Eye,
     Plus,
     Edit,
-    X,
     CheckCircle,
     Trash2,
     Move,
@@ -55,8 +50,7 @@ const GenreBadge = ({ genre }) => {
     );
 };
 
-export default function Inscriptions({ family, members, familyStats, auth }) {
-    const [expandedMember, setExpandedMember] = useState(null);
+export default function Inscriptions({ family, members, familyStats }) {
     const [searchTerm, setSearchTerm] = useState("");
 
     const filteredMembers = members.filter(
@@ -350,7 +344,7 @@ export default function Inscriptions({ family, members, familyStats, auth }) {
                                                     </span>
                                                     {member.is_deceased && (
                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-300 text-gray-600 border border-gray-400">
-                                                            ✝ Décédé
+                                                            Décédé
                                                         </span>
                                                     )}
                                                 </div>

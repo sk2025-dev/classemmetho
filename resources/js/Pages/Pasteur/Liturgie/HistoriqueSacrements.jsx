@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { downloadSacrements } from './exportSacrements';
 import SacrementFollowUpModal from './SacrementFollowUpModal';
 import { canFollowUp, groupProblem } from './sacrementFollowUp';
 import { withBasePath } from '../../../Utils/urlHelper';
+import Pagination, { useClientPagination } from '../../../Components/Pagination';
 
 const types = { bapteme: 'Baptême', premiere_communion: 'Première communion', bapteme_premiere_communion: 'Baptême et première communion' };
 const decisions = { valider: 'Admission validée', refuser: 'Refusé', retourner: 'Correction demandée' };
@@ -23,7 +24,14 @@ export default function HistoriqueSacrements({ listes = [] }) {
     const [success, setSuccess] = useState('');
     const [selected, setSelected] = useState([]);
     const [selectionError, setSelectionError] = useState('');
-    useEffect(() => { setSelected([]); setSelectionError(''); }, [listes, search, campagne, classe, typeActe, decision]);
+    // Ajustement d'état pendant le rendu : réinitialise la sélection quand les filtres changent.
+    const filterKey = `${listes.length}|${search}|${campagne}|${classe}|${typeActe}|${decision}`;
+    const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+    if (filterKey !== prevFilterKey) {
+        setPrevFilterKey(filterKey);
+        setSelected([]);
+        setSelectionError('');
+    }
     const rows = listes.flatMap(list => list.candidats.map(candidate => ({ ...candidate, list, pending: false,
         dossier: (list.dossiers || []).find(dossier => Number(dossier.id) === Number(candidate.id)),
     })))
@@ -41,7 +49,10 @@ export default function HistoriqueSacrements({ listes = [] }) {
             && (!decision || row.decision_pastorale.decision === decision)
             && normalize(`${row.nom} ${row.reference} ${row.list.classe?.nom} ${types[row.type]}`).includes(normalize(search.trim()));
     });
-    const selectable = visible.filter(row => canFollowUp(row, 'planifier') || canFollowUp(row, 'rectifier'));
+    // Pagination globale : 10 décisions par page. La sélection et le
+    // « tout sélectionner » portent uniquement sur la page courante.
+    const pagVisible = useClientPagination(visible, 10);
+    const selectable = pagVisible.pageItems.filter(row => canFollowUp(row, 'planifier') || canFollowUp(row, 'rectifier'));
     const selectedRows = selectable.filter(row => selected.includes(row.id));
     const openGroup = action => {
         const problem = groupProblem(selectedRows, action);
@@ -91,7 +102,7 @@ export default function HistoriqueSacrements({ listes = [] }) {
         <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="whitespace-nowrap"><tr><th><input type="checkbox" aria-label="Sélectionner tous les candidats affichés pouvant être traités" disabled={!selectable.length} checked={!!selectable.length && selectable.every(row => selected.includes(row.id))} onChange={event => { setSelected(event.target.checked ? selectable.map(row => row.id) : []); setSelectionError(''); }}/></th><th>Candidat</th><th>Classe / campagne</th><th>Contact</th><th>Sacrement</th><th>Décision</th><th>Date / pasteur</th><th>Suivi et actions</th></tr></thead>
-                <tbody>{visible.map(row => <tr key={`${row.list.id}-${row.id}`}>
+                <tbody>{pagVisible.pageItems.map(row => <tr key={`${row.list.id}-${row.id}`}>
                     <td>{(canFollowUp(row, 'planifier') || canFollowUp(row, 'rectifier')) && <input type="checkbox" aria-label={`Sélectionner ${row.nom}`} checked={selected.includes(row.id)} onChange={event => { setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id)); setSelectionError(''); }}/>}</td>
                     <td><strong>{row.nom}</strong><p className="text-xs text-slate-500 mt-1">{row.reference}</p></td>
                     <td>{row.list.classe?.nom}<p className="text-xs text-slate-500 mt-1">{row.list.campagne?.annee} · Liste v{row.list.version}{row.list.campagne?.archivee_at ? ' · Archivée' : ''}</p></td>
@@ -104,6 +115,15 @@ export default function HistoriqueSacrements({ listes = [] }) {
                 </tr>)}{!visible.length && <tr><td colSpan={8} className="pastor-empty">{rows.length ? 'Aucune décision pour ces critères.' : 'Les décisions apparaîtront ici après leur enregistrement.'}</td></tr>}</tbody>
             </table>
         </div>
+        <Pagination
+            page={pagVisible.page}
+            totalPages={pagVisible.totalPages}
+            totalItems={visible.length}
+            from={(pagVisible.page - 1) * pagVisible.perPage + 1}
+            to={Math.min(pagVisible.page * pagVisible.perPage, visible.length)}
+            onChange={pagVisible.setPage}
+            noun="décisions"
+        />
         {dialog && <SacrementFollowUpModal {...dialog} onClose={() => setDialog(null)} onSuccess={message => { setSuccess(message); setDialog(null); setSelected([]); }} /> }
     </div>;
 }

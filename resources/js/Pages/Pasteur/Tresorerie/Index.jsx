@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import { ArrowLeft, BarChart3, Globe, TrendingUp, Users, Send, Clock, CheckCircle } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -45,9 +45,12 @@ export default function PasteurTresorerie({
 
     const globalStats = globalStatsProp || {};
     const classes = Array.isArray(classesProp) ? classesProp : [];
-    const cotisationsParClasse = Array.isArray(cotisationsParClasseProp)
-        ? cotisationsParClasseProp
-        : [];
+    // Mémoïsé : le conditionnel produisait un nouveau tableau à chaque
+    // rendu et invalideait les useMemo en aval.
+    const cotisationsParClasse = useMemo(
+        () => (Array.isArray(cotisationsParClasseProp) ? cotisationsParClasseProp : []),
+        [cotisationsParClasseProp],
+    );
 
     const cotisationsTotales = asNumber(globalStats.cotisationsTotales);
     const cotisationsPayees = asNumber(globalStats.cotisationsPayees);
@@ -724,7 +727,7 @@ export default function PasteurTresorerie({
                                             <div className="flex items-center gap-3 flex-shrink-0 ml-3">
                                                 <span className="text-xs text-gray-500">{formatAmount(famille.montant_paye)} F</span>
                                                 <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${famille.solde ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
-                                                    {famille.solde ? '✓ Soldé' : '✗ Impayé'}
+                                                    {famille.solde ? 'Soldé' : 'Impayé'}
                                                 </span>
                                             </div>
                                         </div>

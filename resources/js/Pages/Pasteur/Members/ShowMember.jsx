@@ -1,4 +1,3 @@
-import React from "react";
 import { Link, router } from "@inertiajs/react";
 import {
     Users,
@@ -21,7 +20,102 @@ import {
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
 
-export default function ShowMember({ member, family, auth }) {
+// --- Composants UI Améliorés ---
+// Déclarés au niveau module (et non dans le composant parent) pour que
+// React ne les recrée pas à chaque rendu (react-hooks/static-components).
+
+// Composant InfoField moderne (Style "Data Card")
+const InfoField = ({ label, value, icon: Icon, colorClass = "slate" }) => {
+    const colorMap = {
+        slate: "text-slate-500 bg-slate-50",
+        blue: "text-blue-600 bg-blue-50",
+        emerald: "text-emerald-600 bg-emerald-50",
+        rose: "text-rose-600 bg-rose-50",
+        indigo: "text-indigo-600 bg-indigo-50",
+        amber: "text-amber-600 bg-amber-50",
+        cyan: "text-cyan-600 bg-cyan-50",
+    };
+    const theme = colorMap[colorClass] || colorMap.slate;
+
+    return (
+        <div className="group relative bg-white rounded-xl border border-gray-100 p-4 hover:shadow-md transition-all duration-300">
+            <div className="flex items-start gap-4">
+                {Icon && (
+                    <div
+                        className={`p-2.5 rounded-lg ${theme} flex-shrink-0 group-hover:scale-110 transition-transform`}
+                    >
+                        <Icon className="w-5 h-5" />
+                    </div>
+                )}
+                <div className="flex-1 min-w-0 pt-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                        {label}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-800 leading-snug break-words">
+                        {value || (
+                            <span className="text-gray-300 font-normal">
+                                Non renseigné
+                            </span>
+                        )}
+                    </p>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// Composant Section Card (Style propre avec bordure subtile)
+const SectionCard = ({
+    title,
+    icon: Icon,
+    children,
+    colorClass = "slate",
+}) => {
+    const colorMap = {
+        slate: "text-slate-600 bg-slate-50",
+        blue: "text-blue-600 bg-blue-50",
+        emerald: "text-emerald-600 bg-emerald-50",
+        rose: "text-rose-600 bg-rose-50",
+        indigo: "text-indigo-600 bg-indigo-50",
+        amber: "text-amber-600 bg-amber-50",
+        cyan: "text-cyan-600 bg-cyan-50",
+    };
+    const theme = colorMap[colorClass] || colorMap.slate;
+
+    return (
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-sm border border-gray-200/60 overflow-hidden">
+            <div className="px-6 py-5 border-b border-gray-50 flex items-center gap-3 bg-white/50">
+                <div className={`p-2 rounded-lg ${theme}`}>
+                    <Icon className="w-5 h-5" />
+                </div>
+                <h2 className="text-lg font-bold text-slate-800 tracking-tight">
+                    {title}
+                </h2>
+            </div>
+            <div className="p-6">{children}</div>
+        </div>
+    );
+};
+
+// Composant Badge moderne
+const StatusBadge = ({ label, isFilled, icon: Icon }) => (
+    <div
+        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all shadow-sm border
+            ${
+                isFilled
+                    ? "bg-white text-slate-700 border-slate-200"
+                    : "bg-gray-50 text-gray-400 border-gray-100"
+            }`}
+    >
+        <Icon
+            size={16}
+            className={isFilled ? "text-emerald-500" : "text-gray-300"}
+        />
+        {label}
+    </div>
+);
+
+export default function ShowMember({ member, family }) {
     const memberPhotoUrl = resolveMemberPhotoUrl(member);
     // --- Logique inchangée ---
     const formatDate = (date) => {
@@ -55,99 +149,6 @@ export default function ShowMember({ member, family, auth }) {
     const getGenreLabel = (genre) => {
         return genre === "M" ? "Homme" : "Femme";
     };
-
-    // --- Composants UI Améliorés ---
-
-    // Composant InfoField moderne (Style "Data Card")
-    const InfoField = ({ label, value, icon: Icon, colorClass = "slate" }) => {
-        const colorMap = {
-            slate: "text-slate-500 bg-slate-50",
-            blue: "text-blue-600 bg-blue-50",
-            emerald: "text-emerald-600 bg-emerald-50",
-            rose: "text-rose-600 bg-rose-50",
-            indigo: "text-indigo-600 bg-indigo-50",
-            amber: "text-amber-600 bg-amber-50",
-            cyan: "text-cyan-600 bg-cyan-50",
-        };
-        const theme = colorMap[colorClass] || colorMap.slate;
-
-        return (
-            <div className="group relative bg-white rounded-xl border border-gray-100 p-4 hover:shadow-md transition-all duration-300">
-                <div className="flex items-start gap-4">
-                    {Icon && (
-                        <div
-                            className={`p-2.5 rounded-lg ${theme} flex-shrink-0 group-hover:scale-110 transition-transform`}
-                        >
-                            <Icon className="w-5 h-5" />
-                        </div>
-                    )}
-                    <div className="flex-1 min-w-0 pt-1">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                            {label}
-                        </p>
-                        <p className="text-sm font-semibold text-slate-800 leading-snug break-words">
-                            {value || (
-                                <span className="text-gray-300 font-normal">
-                                    Non renseigné
-                                </span>
-                            )}
-                        </p>
-                    </div>
-                </div>
-            </div>
-        );
-    };
-
-    // Composant Section Card (Style propre avec bordure subtile)
-    const SectionCard = ({
-        title,
-        icon: Icon,
-        children,
-        colorClass = "slate",
-    }) => {
-        const colorMap = {
-            slate: "text-slate-600 bg-slate-50",
-            blue: "text-blue-600 bg-blue-50",
-            emerald: "text-emerald-600 bg-emerald-50",
-            rose: "text-rose-600 bg-rose-50",
-            indigo: "text-indigo-600 bg-indigo-50",
-            amber: "text-amber-600 bg-amber-50",
-            cyan: "text-cyan-600 bg-cyan-50",
-        };
-        const theme = colorMap[colorClass] || colorMap.slate;
-
-        return (
-            <div className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-sm border border-gray-200/60 overflow-hidden">
-                <div className="px-6 py-5 border-b border-gray-50 flex items-center gap-3 bg-white/50">
-                    <div className={`p-2 rounded-lg ${theme}`}>
-                        <Icon className="w-5 h-5" />
-                    </div>
-                    <h2 className="text-lg font-bold text-slate-800 tracking-tight">
-                        {title}
-                    </h2>
-                </div>
-                <div className="p-6">{children}</div>
-            </div>
-        );
-    };
-
-    // Composant Badge moderne
-    const StatusBadge = ({ label, isFilled, icon: Icon }) => (
-        <div
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all shadow-sm border
-                ${
-                    isFilled
-                        ? "bg-white text-slate-700 border-slate-200"
-                        : "bg-gray-50 text-gray-400 border-gray-100"
-                }`}
-        >
-            <Icon
-                size={16}
-                className={isFilled ? "text-emerald-500" : "text-gray-300"}
-            />
-            {label}
-        </div>
-    );
 
     return (
         <div

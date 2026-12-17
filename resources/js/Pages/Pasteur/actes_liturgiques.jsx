@@ -1,22 +1,17 @@
-import React, { useState } from "react";
-import { Link, usePage, Head } from "@inertiajs/react";
+import { useState } from "react";
+import { Link, Head } from "@inertiajs/react";
 import {
     Users,
     User,
     Search,
-    Filter,
     Check,
     X,
     AlertTriangle,
-    ArrowRight,
     ArrowLeft,
     BookOpen,
     CheckCircle,
     ChevronDown,
-    ChevronUp,
     FileText,
-    Plus,
-    Menu,
     Eye,
     Calendar,
     MapPin,
@@ -105,10 +100,7 @@ const mockClasses = [
     },
 ];
 
-export default function ClassesView({ classes = [], pendingCount = 0 }) {
-    const { auth } = usePage().props;
-    const { success, info } = useToast();
-
+export default function ClassesView({ classes = [] }) {
     // Utiliser les props si disponibles, sinon utiliser le mock
     // Supporter réponse paginée Inertia: `classes.data` ou simple tableau `classes`
     let rawClasses;
@@ -516,13 +508,13 @@ const ClassCard = ({ data, onClick }) => {
 
 // --- SOUS-COMPOSANT : MODAL DETAILS ---
 const ClassDetailModal = (props) => {
-    const { data, onClose, onSelectClass } = props;
+    const { data, onClose } = props;
     const [validating, setValidating] = useState(false);
     // Les toasts sont propres à cette modale : on les récupère localement
     // (sinon success/info were undefined -> ReferenceError au clic).
     const { success, info } = useToast();
 
-    const handleValidate = (transferId) => {
+    const handleValidate = (_transferId) => {
         if (!window.confirm("Confirmer le transfert ?")) return;
         setValidating(true);
         // Simulation API Call

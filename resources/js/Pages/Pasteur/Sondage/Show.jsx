@@ -34,26 +34,6 @@ import {
 } from "../../../Utils/percentage";
 import { withBasePath } from "../../../Utils/urlHelper";
 
-function formatDate(dateString) {
-    if (!dateString) {
-        return "Non definie";
-    }
-
-    const parsedDate = new Date(dateString);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-        return dateString;
-    }
-
-    return new Intl.DateTimeFormat("fr-FR", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    }).format(parsedDate);
-}
-
 function formatShortDate(dateString) {
     if (!dateString) {
         return "Non definie";

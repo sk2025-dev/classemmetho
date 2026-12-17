@@ -1,5 +1,5 @@
 import { Head, Link, router } from "@inertiajs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
     ArrowLeft,
     CheckCheck,
@@ -16,6 +16,7 @@ import {
     SmilePlus,
 } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 const NotificationBadgeInline = ({ count }) => (
     <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)]">
@@ -52,22 +53,6 @@ function normalizeRequests(prayerRequests = []) {
 
 const AVAILABLE_REACTIONS = ["🙏", "❤️", "🙌", "😊", "🔥"];
 
-function statusBadgeClass(status) {
-    if (status === "Exaucement" || status === "Exaucement partage") {
-        return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
-    }
-    if (status === "Non exaucee") {
-        return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
-    }
-    if (status === "En priere") {
-        return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
-    }
-    if (status === "Vu") {
-        return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
-    }
-    return "bg-violet-50 text-violet-700 ring-1 ring-violet-200";
-}
-
 function getMessagePreview(message) {
     const normalized = String(message || "")
         .replace(/\s+/g, " ")
@@ -84,22 +69,6 @@ function formatReplySnippet(message) {
     const normalized = String(message || "").trim();
     if (normalized.length <= 90) return normalized;
     return `${normalized.slice(0, 90)}...`;
-}
-
-function statusAccent(status) {
-    if (status === "Exaucement" || status === "Exaucement partage") {
-        return "from-emerald-500/15 via-emerald-500/5 to-transparent";
-    }
-    if (status === "Non exaucee") {
-        return "from-rose-500/15 via-rose-500/5 to-transparent";
-    }
-    if (status === "En priere") {
-        return "from-sky-500/15 via-sky-500/5 to-transparent";
-    }
-    if (status === "Vu") {
-        return "from-amber-500/15 via-amber-500/5 to-transparent";
-    }
-    return "from-violet-500/15 via-violet-500/5 to-transparent";
 }
 
 function getStatusConfig(status) {
@@ -152,15 +121,21 @@ export default function PasteurPrieresIndex({ prayerRequests = [] }) {
     const [visibleComments, setVisibleComments] = useState(5);
     const [showReactionPicker, setShowReactionPicker] = useState(null);
 
-    useEffect(() => {
+    // Synchronisation état ← props : ajustement d'état pendant le rendu.
+    const [prevPrayerRequests, setPrevPrayerRequests] = useState(prayerRequests);
+    if (prayerRequests !== prevPrayerRequests) {
+        setPrevPrayerRequests(prayerRequests);
         setRequests(normalizeRequests(prayerRequests));
-    }, [prayerRequests]);
+    }
 
-    // Réinitialiser la pagination et le picker quand on change de fil
-    useEffect(() => {
+    // Réinitialiser la pagination et le picker quand on change de fil :
+    // ajustement d'état pendant le rendu.
+    const [prevOpenThread, setPrevOpenThread] = useState(openThread);
+    if (openThread !== prevOpenThread) {
+        setPrevOpenThread(openThread);
         setVisibleComments(5);
         setShowReactionPicker(null);
-    }, [openThread]);
+    }
 
     const stats = useMemo(() => {
         const total = requests.length;
@@ -333,6 +308,9 @@ export default function PasteurPrieresIndex({ prayerRequests = [] }) {
         return requests;
     }, [activeTab, requests]);
 
+    // Pagination globale : 10 demandes par page.
+    const pagRequests = useClientPagination(filteredRequests, 10);
+
     const activeTabContent = useMemo(() => {
         const contents = {
             new: {
@@ -485,7 +463,7 @@ export default function PasteurPrieresIndex({ prayerRequests = [] }) {
                                 </div>
                             ) : (
                                 <div className="grid gap-4">
-                                    {filteredRequests.map((request) => {
+                                    {pagRequests.pageItems.map((request) => {
                                         const lastComment =
                                             request.comments?.length > 0
                                                 ? request.comments[
@@ -738,6 +716,15 @@ export default function PasteurPrieresIndex({ prayerRequests = [] }) {
                                     })}
                                 </div>
                             )}
+                            <Pagination
+                                page={pagRequests.page}
+                                totalPages={pagRequests.totalPages}
+                                totalItems={filteredRequests.length}
+                                from={(pagRequests.page - 1) * pagRequests.perPage + 1}
+                                to={Math.min(pagRequests.page * pagRequests.perPage, filteredRequests.length)}
+                                onChange={pagRequests.setPage}
+                                noun="demandes"
+                            />
                         </div>
                     </section>
                 </div>

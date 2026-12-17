@@ -13,6 +13,7 @@ import {
     Users,
 } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 function StatCard({ title, value, subtitle, icon: Icon, accent }) {
     return (
@@ -216,6 +217,9 @@ export default function PasteurSondageIndex({
         return matchesSearch && matchesStatus && matchesClasse && matchesCible;
     });
 
+    // Pagination globale : 10 sondages par page.
+    const pagSondages = useClientPagination(sondagesFiltres, 10);
+
     const totalSondages = sondagesNormalises.length;
     const sondagesActifs = sondagesNormalises.filter(
         (sondage) => sondage.statut === "Actif",
@@ -400,14 +404,14 @@ export default function PasteurSondageIndex({
 
                                     <tbody className="divide-y divide-slate-100 bg-white">
                                         {sondagesFiltres.length > 0 ? (
-                                            sondagesFiltres.map(
+                                            pagSondages.pageItems.map(
                                                 (sondage, index) => (
                                                     <tr
                                                         key={sondage.id}
                                                         className="transition hover:bg-slate-50"
                                                     >
                                                         <td className="px-5 py-4 font-mono text-xs text-slate-400">
-                                                            #{index + 1}
+                                                            #{(pagSondages.page - 1) * pagSondages.perPage + index + 1}
                                                         </td>
                                                         <td className="px-5 py-4">
                                                             <span className="font-mono text-xs font-semibold tracking-[0.16em] text-slate-700">
@@ -516,6 +520,15 @@ export default function PasteurSondageIndex({
                                         )}
                                     </tbody>
                                 </table>
+                                <Pagination
+                                    page={pagSondages.page}
+                                    totalPages={pagSondages.totalPages}
+                                    totalItems={sondagesFiltres.length}
+                                    from={(pagSondages.page - 1) * pagSondages.perPage + 1}
+                                    to={Math.min(pagSondages.page * pagSondages.perPage, sondagesFiltres.length)}
+                                    onChange={pagSondages.setPage}
+                                    noun="sondages"
+                                />
                             </div>
                         </div>
                     </div>

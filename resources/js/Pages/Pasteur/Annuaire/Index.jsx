@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import useToast from "../../../Hooks/useToast";
@@ -585,56 +585,11 @@ const normalizeMember = (member) => {
     };
 };
 
-// --- Composant Badge pour le statut (baptisé/non baptisé) ---
-const MemberStatusBadge = ({ member }) => {
-    const isBaptized = member.baptise;
-    const className = isBaptized
-        ? "status-badge bg-green-100 text-green-800 border-green-200"
-        : "status-badge bg-gray-100 text-gray-800 border-gray-200";
-    const icon = isBaptized ? (
-        <svg
-            className="w-3 h-3 mr-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-        >
-            <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5 13l4 4L19 7"
-            />
-        </svg>
-    ) : (
-        <svg
-            className="w-3 h-3 mr-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-        >
-            <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-            />
-        </svg>
-    );
-    return (
-        <span className={`${className} items-center`}>
-            {icon}
-            {isBaptized ? "Baptisé" : "Non baptisé"}
-        </span>
-    );
-};
-
 // --- Composant pour les détails du membre ---
 const MemberDetailsModal = ({
     member,
     cotisations,
     actesLiturgiques,
-    userData,
-    onClose,
 }) => {
     const getFallbackAvatar = (initial) => {
         return `data:image/svg+xml,${encodeURIComponent(
@@ -657,7 +612,7 @@ const MemberDetailsModal = ({
         <div className="member-details">
             {/* IDENTITÉ */}
             <div className="detail-section">
-                <h3>🧍 Identité</h3>
+                <h3>Identité</h3>
                 <div className="member-identity">
                     <div className="member-photo-large">
                         <img
@@ -724,7 +679,7 @@ const MemberDetailsModal = ({
 
             {/* INFORMATIONS SPIRITUELLES */}
             <div className="detail-section">
-                <h3>🕊️ Informations spirituelles</h3>
+                <h3>Informations spirituelles</h3>
                 <div className="spiritual-info">
                     <p>
                         <strong>Baptême :</strong>{" "}
@@ -804,7 +759,7 @@ const MemberDetailsModal = ({
 
             {/* INFORMATIONS FAMILIALES */}
             <div className="detail-section">
-                <h3>👪 Informations familiales</h3>
+                <h3>Informations familiales</h3>
                 <div className="spiritual-info">
                     {member.statut_marital && (
                         <p>
@@ -840,7 +795,7 @@ const MemberDetailsModal = ({
 
             {/* CONTACT */}
             <div className="detail-section">
-                <h3>🧾 Contact</h3>
+                <h3>Contact</h3>
                 <div className="contact-info">
                     <p><strong>Téléphone :</strong> {member.telephone || "-"}</p>
                     <p><strong>Email :</strong> {member.email || "-"}</p>
@@ -853,7 +808,7 @@ const MemberDetailsModal = ({
 
             {/* COTISATIONS */}
             <div className="detail-section">
-                <h3>💰 Cotisations</h3>
+                <h3>Cotisations</h3>
                 <div className="cotisations-info">
                     {cotisations?.fimeco ? (
                         <div className="cotisation-item">
@@ -886,6 +841,10 @@ const MemberDetailsModal = ({
 };
 
 // ==================== COMPOSANT PRINCIPAL ====================
+// Valeurs par défaut des paramètres d'URL, filtrées par buildParams.
+// Constante de module : référence stable pour le useCallback ci-dessous.
+const PARAM_DEFAULTS = { page: 1, perPage: 10, view: "all" };
+
 const Annuaire = ({
     members = null,
     families = null,
@@ -964,16 +923,18 @@ const Annuaire = ({
         exiting: false,
     });
     const popupRef = useRef(null);
-    const [actesLiturgiques, setActesLiturgiques] = useState([]);
+    const [actesLiturgiques] = useState([]);
     const [classMemberPages, setClassMemberPages] = useState({});
 
-    const PARAM_DEFAULTS = { page: 1, perPage: 10, view: "all" };
-    const buildParams = (raw) =>
-        Object.fromEntries(
-            Object.entries(raw).filter(([k, v]) =>
-                v !== "" && v !== null && v !== undefined && v !== PARAM_DEFAULTS[k]
-            )
-        );
+    const buildParams = useCallback(
+        (raw) =>
+            Object.fromEntries(
+                Object.entries(raw).filter(([k, v]) =>
+                    v !== "" && v !== null && v !== undefined && v !== PARAM_DEFAULTS[k]
+                )
+            ),
+        [],
+    );
 
     // Application des filtres
     const applyFilters = useCallback(() => {
@@ -992,6 +953,7 @@ const Annuaire = ({
             { preserveState: true, preserveScroll: true, replace: true },
         );
     }, [
+        buildParams,
         searchTerm,
         classeFilter,
         familleFilter,
@@ -1254,8 +1216,8 @@ const Annuaire = ({
                     });
                     doc.addImage(logoData, "PNG", 257, 10, 30, 15);
                 }
-            } catch (e) {
-                console.log("Logo non chargé, génération sans logo.");
+            } catch {
+                console.warn("Logo non chargé, génération sans logo.");
             }
 
             doc.setFontSize(18);
@@ -1701,7 +1663,7 @@ const Annuaire = ({
                                     </div>
                                     {member.profession && member.profession !== "-" && (
                                         <div className="grid-card-profession">
-                                            💼 {member.profession}
+                                            {member.profession}
                                         </div>
                                     )}
                                     <button

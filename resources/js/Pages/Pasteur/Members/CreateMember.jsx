@@ -49,10 +49,13 @@ const SacrementSection = ({
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
 
-    // Ouvrir automatiquement si coché
-    useEffect(() => {
+    // Ouvrir automatiquement si coché : ajustement d'état pendant le rendu
+    // (aucun effet nécessaire, le comportement est identique).
+    const [prevChecked, setPrevChecked] = useState(checked);
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -339,7 +342,7 @@ export default function CreateMember({ family, errors, forbiddenFonctionIds = []
             const addedMemberData = res.data?.data || data; // Récupérer les données du membre depuis la réponse API
 
             showSuccess(
-                "✅ Membre ajouté avec succès !",
+                "Membre ajouté avec succès !",
                 0, // durée infinie (0) jusqu'à ce que l'utilisateur clique sur Modifier ou ferme
                 {
                     label: "Modifier",

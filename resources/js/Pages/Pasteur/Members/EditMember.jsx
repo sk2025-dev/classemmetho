@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Link, router } from "@inertiajs/react";
 import axios from "axios";
 
@@ -60,9 +60,13 @@ const SacrementSection = ({
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
 
-    useEffect(() => {
+    // Ouvrir automatiquement si coché : ajustement d'état pendant le rendu
+    // (aucun effet nécessaire, le comportement est identique).
+    const [prevChecked, setPrevChecked] = useState(checked);
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -127,7 +131,6 @@ export default function EditMember({ member }) {
     const [fonctionsState, setFonctionsState] = useState([]);
     const [loading, setLoading] = useState(false);
     const { success, error } = useToast();
-    const currentDataRef = useRef(null);
     const initialPhotoUrl = resolveMemberPhotoUrl(member) || null;
 
     // Préparer les sacrements existants (maintenant c'est un objet unique)
@@ -168,8 +171,11 @@ export default function EditMember({ member }) {
         lieu_mariage_religieux: sacrements.mariage_religieux_lieu || "",
     });
 
-    // Réinitialiser les données quand le membre change
-    useEffect(() => {
+    // Réinitialiser les données quand le membre change :
+    // ajustement d'état pendant le rendu (comportement identique, sans effet).
+    const [prevMemberId, setPrevMemberId] = useState(member.id);
+    if (member.id !== prevMemberId) {
+        setPrevMemberId(member.id);
         const currentSacrements = member.sacrements || {};
 
         const initialData = {
@@ -210,8 +216,7 @@ export default function EditMember({ member }) {
         };
 
         setData(initialData);
-        currentDataRef.current = initialData;
-    }, [member.id]);
+    }
 
     // Charger les fonctions depuis l'API
     useEffect(() => {
@@ -231,9 +236,12 @@ export default function EditMember({ member }) {
         loadFonctions();
     }, []);
 
-    useEffect(() => {
+    // Synchronisation état ← fonctions : ajustement pendant le rendu.
+    const [prevFonctions, setPrevFonctions] = useState(fonctions);
+    if (fonctions !== prevFonctions) {
+        setPrevFonctions(fonctions);
         setFonctionsState(fonctions || []);
-    }, [fonctions]);
+    }
 
     const handlePhotoChange = (e) => {
         const file = e.target.files?.[0];
@@ -263,9 +271,6 @@ export default function EditMember({ member }) {
         if (e) e.preventDefault();
 
         setLoading(true);
-
-        // Logging pour débugger
-        console.log("Données à envoyer:", JSON.stringify(data, null, 2));
 
         // Valider que les champs requis ne sont pas vides
         if (!data.nom || !data.nom.trim()) {
@@ -310,8 +315,6 @@ export default function EditMember({ member }) {
                 // Inclure tous les autres champs
                 formData.append(k, v ?? "");
             });
-
-            console.log("Données FormData prêtes pour envoi");
 
             // Envoyer via router avec FormData
             router.post(
@@ -367,8 +370,6 @@ export default function EditMember({ member }) {
                 // Inclure tous les autres champs
                 submitData[k] = v;
             });
-
-            console.log("Données JSON prêtes pour envoi:", submitData);
 
             // Utiliser Inertia router.put() pour les données JSON
             router.put(
@@ -509,14 +510,12 @@ export default function EditMember({ member }) {
                                     type="text"
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.nom}
-                                    onChange={(e) => {
-                                        const newData = {
+                                    onChange={(e) =>
+                                        setData({
                                             ...data,
                                             nom: e.target.value,
-                                        };
-                                        setData(newData);
-                                        currentDataRef.current = newData;
-                                    }}
+                                        })
+                                    }
                                 />
                             </FormField>
 
