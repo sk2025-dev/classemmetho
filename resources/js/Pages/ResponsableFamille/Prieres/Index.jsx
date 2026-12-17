@@ -1,5 +1,5 @@
 ﻿import { Head, Link, router } from "@inertiajs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Select2Single from "../../../Components/Select2Single";
 import {
     ArrowLeft,
@@ -17,6 +17,7 @@ import {
     X,
 } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 const NotificationBadgeInline = ({ count }) => (
     <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)]">
@@ -148,17 +149,25 @@ export default function ResponsableFamillePrieresIndex({
     );
     const [targetUserId, setTargetUserId] = useState("");
 
-    useEffect(() => {
+    // Ajustement pendant le rendu : resynchroniser l'etat quand les props changent
+    const [prevPrayerRequests, setPrevPrayerRequests] = useState(prayerRequests);
+    if (prayerRequests !== prevPrayerRequests) {
+        setPrevPrayerRequests(prayerRequests);
         setRequests(prayerRequests.map(normalizeRequest));
-    }, [prayerRequests]);
+    }
 
-    useEffect(() => {
+    const [prevReceivedPrayerRequests, setPrevReceivedPrayerRequests] = useState(receivedPrayerRequests);
+    if (receivedPrayerRequests !== prevReceivedPrayerRequests) {
+        setPrevReceivedPrayerRequests(receivedPrayerRequests);
         setReceivedRequests(receivedPrayerRequests.map(normalizeRequest));
-    }, [receivedPrayerRequests]);
+    }
 
-    useEffect(() => {
+    // Ajustement pendant le rendu : reinitialiser la pagination du fil a chaque ouverture
+    const [prevOpenThread, setPrevOpenThread] = useState(openThread);
+    if (openThread !== prevOpenThread) {
+        setPrevOpenThread(openThread);
         setVisibleComments(5);
-    }, [openThread]);
+    }
 
     const isAnonymous = identityMode === "anonymous";
     const visibleIdentity = requestIdentityLabel(authUser, false);
@@ -305,6 +314,9 @@ export default function ResponsableFamillePrieresIndex({
 
         return scopedRequests;
     }, [activeTab, scopedRequests]);
+
+    // Pagination globale : 10 demandes par page.
+    const pagRequests = useClientPagination(filteredRequests, 10);
 
     const activeTabContent = useMemo(() => {
         if (activeTab === "in_prayer") {
@@ -658,7 +670,7 @@ export default function ResponsableFamillePrieresIndex({
                                 </div>
                             ) : (
                                 <div className="grid gap-4">
-                                    {filteredRequests.map((request) => (
+                                    {pagRequests.pageItems.map((request) => (
                                         <article
                                             key={request.id}
                                             className="rounded-[20px] border border-slate-200/90 bg-white shadow-[0_12px_24px_rgba(15,23,42,0.06)]"
@@ -883,6 +895,15 @@ export default function ResponsableFamillePrieresIndex({
                                     ))}
                                 </div>
                             )}
+                            <Pagination
+                                page={pagRequests.page}
+                                totalPages={pagRequests.totalPages}
+                                totalItems={filteredRequests.length}
+                                from={(pagRequests.page - 1) * pagRequests.perPage + 1}
+                                to={Math.min(pagRequests.page * pagRequests.perPage, filteredRequests.length)}
+                                onChange={pagRequests.setPage}
+                                noun="demandes"
+                            />
                         </div>
                     </section>
                 </div>

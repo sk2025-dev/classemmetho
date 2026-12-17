@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, router, usePage } from "@inertiajs/react";
 import GoodbyeLoader from "../Components/GoodbyeLoader";
 import ProfilePhoto from "@/Components/ProfilePhoto";
@@ -396,6 +397,26 @@ export default function MainLayout({ children, auth }) {
     const lastSuccessRef = useRef(null);
     const lastErrorRef = useRef(null);
     const infoMenuRef = useRef(null);
+    const infoPanelRef = useRef(null);
+    // Position fixed du panneau « Informations paroissiales », calculée au
+    // clic depuis le bouton : le panneau est rendu via un portail dans
+    // document.body pour passer au-dessus du header sticky (z-50) et du
+    // ticker sticky, quel que soit le contexte d'empilement de la page.
+    const [infoPanelPos, setInfoPanelPos] = useState(null);
+
+    const toggleInfoMenu = () => {
+        const willOpen = !showInfoMenu;
+        if (willOpen) {
+            const rect = infoMenuRef.current?.getBoundingClientRect();
+            if (rect) {
+                setInfoPanelPos({
+                    top: rect.bottom + 8,
+                    right: Math.max(8, window.innerWidth - rect.right),
+                });
+            }
+        }
+        setShowInfoMenu(willOpen);
+    };
 
     useEffect(() => {
         if (flash?.success && flash.success !== lastSuccessRef.current) {
@@ -414,7 +435,9 @@ export default function MainLayout({ children, auth }) {
     useEffect(() => {
         if (!showInfoMenu) return;
         const handleClickOutside = (e) => {
-            if (infoMenuRef.current && !infoMenuRef.current.contains(e.target)) {
+            const insideButton = infoMenuRef.current?.contains(e.target);
+            const insidePanel = infoPanelRef.current?.contains(e.target);
+            if (!insideButton && !insidePanel) {
                 setShowInfoMenu(false);
             }
         };
@@ -666,7 +689,7 @@ export default function MainLayout({ children, auth }) {
                         <div className="absolute right-3 top-1.5" ref={infoMenuRef}>
                             <button
                                 type="button"
-                                onClick={() => setShowInfoMenu((v) => !v)}
+                                onClick={toggleInfoMenu}
                                 className="relative flex items-center gap-1.5 h-7 px-3 rounded-md bg-white/95 text-slate-800 text-xs font-semibold shadow border border-slate-200 hover:bg-white transition-colors"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 text-blue-600">
@@ -680,8 +703,17 @@ export default function MainLayout({ children, auth }) {
                                 )}
                             </button>
 
-                            {showInfoMenu && (
-                                <div className="absolute right-0 mt-2 w-[360px] max-w-[94vw] bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden z-50">
+                            {showInfoMenu && createPortal(
+                                <div
+                                    ref={infoPanelRef}
+                                    className="w-[360px] max-w-[94vw] bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden"
+                                    style={{
+                                        position: "fixed",
+                                        top: infoPanelPos?.top ?? 80,
+                                        right: infoPanelPos?.right ?? 12,
+                                        zIndex: 9999,
+                                    }}
+                                >
                                     {/* Header */}
                                     <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-blue-600 to-blue-700">
                                         <div className="flex items-center gap-2 text-white">
@@ -703,47 +735,48 @@ export default function MainLayout({ children, auth }) {
                                     {/* Content */}
                                     <div className="p-3 space-y-2 max-h-80 overflow-y-auto">
                                         <InfoCategory
-                                            title="🏛️ Infos de l'Église"
+                                            title="Infos de l'Église"
                                             items={categorizedInfo.infosEglise.map((a) =>
                                                 truncateText(buildFlashSentence(a))
                                             )}
                                             accent="blue"
                                         />
                                         <InfoCategory
-                                            title="📢 Annonces"
+                                            title="Annonces"
                                             items={categorizedInfo.annonces.map((a) =>
                                                 truncateText(buildFlashSentence(a))
                                             )}
                                             accent="purple"
                                         />
                                         <InfoCategory
-                                            title="💍 Mariages programmés"
+                                            title="Mariages programmés"
                                             items={categorizedInfo.mariage.map((a) =>
                                                 truncateText(buildFlashSentence(a))
                                             )}
                                             accent="pink"
                                         />
                                         <InfoCategory
-                                            title="🕯️ Avis de décès"
+                                            title="Avis de décès"
                                             items={categorizedInfo.deces.map((a) =>
                                                 truncateText(buildFlashSentence(a))
                                             )}
                                             accent="gray"
                                         />
                                         <InfoCategory
-                                            title="🙏 Demandes de prière & actions de grâce"
+                                            title="Demandes de prière & actions de grâce"
                                             items={categorizedInfo.prieres.map((a) =>
                                                 truncateText(buildFlashSentence(a))
                                             )}
                                             accent="indigo"
                                         />
                                         <InfoCategory
-                                            title="⏰ Horaires des cultes"
+                                            title="Horaires des cultes"
                                             items={categorizedInfo.infos.map((i) => i.text)}
                                             accent="green"
                                         />
                                     </div>
-                                </div>
+                                </div>,
+                                document.body,
                             )}
                         </div>
                     )}

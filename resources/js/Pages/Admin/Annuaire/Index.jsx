@@ -8,6 +8,16 @@ import {
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import useToast from "../../../Hooks/useToast";
+import {
+  Briefcase,
+  HeartHandshake,
+  Info,
+  Lock,
+  Phone,
+  User,
+  Users,
+  Wallet,
+} from "lucide-react";
 
 // ==================== STYLES GLOBAUX ====================
 const ANNUAIRE_STATE_STORAGE_KEY = "admin-annuaire-state";
@@ -638,7 +648,9 @@ const MemberDetailsModal = ({
     <div className="member-details">
       {/* IDENTITÉ */}
       <div className="detail-section">
-        <h3>🧍 Identité</h3>
+        <h3>
+          <User size={18} /> Identité
+        </h3>
         <div className="member-identity">
           <div className="member-photo-large">
             <img
@@ -659,7 +671,11 @@ const MemberDetailsModal = ({
                   className={`consent-badge consent-badge--${member.consentement_statut}`}
                   style={{ marginLeft: "0.5rem" }}
                 >
-                  {member.consentement_statut === "en_attente" ? "🔒" : "✓"}{" "}
+                  {member.consentement_statut === "en_attente" ? (
+                    <Lock size={14} />
+                  ) : (
+                    "✓"
+                  )}{" "}
                   {member.consentement_statut_label}
                 </span>
               )}
@@ -707,7 +723,9 @@ const MemberDetailsModal = ({
 
       {/* INFORMATIONS SPIRITUELLES */}
       <div className="detail-section">
-        <h3>🕊️ Informations spirituelles</h3>
+        <h3>
+          <HeartHandshake size={18} /> Informations spirituelles
+        </h3>
         <div className="spiritual-info">
           <p>
             <strong>Baptême:</strong> {member.baptise ? "Oui" : "Non"}{" "}
@@ -752,7 +770,9 @@ const MemberDetailsModal = ({
 
       {/* INFORMATIONS FAMILIALES */}
       <div className="detail-section">
-        <h3>👪 Informations familiales</h3>
+        <h3>
+          <Users size={18} /> Informations familiales
+        </h3>
         <div className="spiritual-info">
           <p>
             <strong>Mariage civil:</strong>{" "}
@@ -769,7 +789,9 @@ const MemberDetailsModal = ({
 
       {/* CONTACT */}
       <div className="detail-section">
-        <h3>🧾 Contact</h3>
+        <h3>
+          <Phone size={18} /> Contact
+        </h3>
         <div className="contact-info">
           <p>
             <strong>Téléphone:</strong>{" "}
@@ -799,7 +821,9 @@ const MemberDetailsModal = ({
 
       {/* COTISATIONS */}
       <div className="detail-section">
-        <h3>💰 Cotisations</h3>
+        <h3>
+          <Wallet size={18} /> Cotisations
+        </h3>
         <div className="cotisations-info">
           {cotisations?.fimeco ? (
             <div className="cotisation-item">
@@ -832,7 +856,9 @@ const MemberDetailsModal = ({
       {/* AUTRES INFORMATIONS (visible seulement pour les admins) */}
       {userData?.role === "admin" && (
         <div className="detail-section">
-          <h3>📌 Autres informations</h3>
+          <h3>
+            <Info size={18} /> Autres informations
+          </h3>
           <div className="other-info">
             <p>
               <strong>Statut:</strong> {member.statutVie || "-"}
@@ -1698,7 +1724,7 @@ const Annuaire = ({
         fonction: { cellWidth: 16 },
         profession: { cellWidth: 16 },
       };
-      // Total : 6+17+20+12+13+13+15+20+26+10+12+13+12+13+8+8+14+16+16 = 264mm ✓
+      // Total : 6+17+20+12+13+13+15+20+26+10+12+13+12+13+8+8+14+16+16 = 264mm
 
       autoTable(doc, {
         columns,
@@ -1897,7 +1923,10 @@ const Annuaire = ({
                       <td className="text-center font-medium">
                         {member.prenoms} {member.nom}
                         {member.consentement_statut === "en_attente" && (
-                          <span title="Consentement en attente"> 🔒</span>
+                          <span title="Consentement en attente">
+                            {" "}
+                            <Lock size={14} />
+                          </span>
                         )}
                       </td>
                       <td className="text-center">
@@ -2059,7 +2088,11 @@ const Annuaire = ({
                     <span
                       className={`consent-badge consent-badge--${member.consentement_statut}`}
                     >
-                      {member.consentement_statut === "en_attente" ? "🔒" : "✓"}{" "}
+                      {member.consentement_statut === "en_attente" ? (
+                        <Lock size={14} />
+                      ) : (
+                        "✓"
+                      )}{" "}
                       {member.consentement_statut_label}
                     </span>
                   )}
@@ -2099,7 +2132,7 @@ const Annuaire = ({
                     <div
                       className={`grid-card-profession ${consentBlurClass(member)}`}
                     >
-                      💼 {member.profession}
+                      <Briefcase size={14} /> {member.profession}
                     </div>
                   )}
                   <button
@@ -2199,7 +2232,10 @@ const Annuaire = ({
                     <strong>
                       {member.prenoms} {member.nom}
                       {member.consentement_statut === "en_attente" && (
-                        <span title="Consentement en attente"> 🔒</span>
+                        <span title="Consentement en attente">
+                          {" "}
+                          <Lock size={14} />
+                        </span>
                       )}
                     </strong>
                     <p>{member.classeMethodiste || "-"}</p>
@@ -2285,7 +2321,10 @@ const Annuaire = ({
                       <strong>
                         {member.prenoms} {member.nom}
                         {member.consentement_statut === "en_attente" && (
-                          <span title="Consentement en attente"> 🔒</span>
+                          <span title="Consentement en attente">
+                            {" "}
+                            <Lock size={14} />
+                          </span>
                         )}
                       </strong>
                       <p>{member.famille || "-"}</p>

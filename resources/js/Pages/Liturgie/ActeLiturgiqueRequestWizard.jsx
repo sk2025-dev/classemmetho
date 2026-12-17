@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import axios from "axios";
 import { Link, usePage } from "@inertiajs/react";
 import { ArrowLeft, ArrowRight, CheckCircle, Home, User, Send, Upload } from "lucide-react";
+import { getStatusLabel } from "./constants/workflowLabels";
 
 const ACTE_TYPES = [
     { value: "bapteme", label: "Baptême", icon: "BT" },
@@ -604,7 +605,7 @@ export default function ActeLiturgiqueRequestWizard({
                                 </p>
                             </div>
                             <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-yellow-100 text-yellow-700 border border-yellow-200">
-                                {acte.statut}
+                                {getStatusLabel(acte.statut)}
                             </span>
                         </div>
                     ))}

@@ -1,16 +1,16 @@
-import React from "react";
 import { Head, Link } from "@inertiajs/react";
+import { Mail, Smartphone, Inbox, BellOff } from "lucide-react";
 import { withBasePath } from "../../Utils/urlHelper";
 
 export default function Notifications({ notifications }) {
     const getChannelIcon = (channel) => {
         switch (channel) {
             case "email":
-                return "📧";
+                return Mail;
             case "sms":
-                return "📱";
+                return Smartphone;
             default:
-                return "📬";
+                return Inbox;
         }
     };
 
@@ -45,7 +45,7 @@ export default function Notifications({ notifications }) {
                         ← Retour au dashboard
                     </Link>
                     <h1 className="text-4xl font-bold text-gray-800 mb-2">
-                        📬 Historique des notifications
+                        Historique des notifications
                     </h1>
                     <p className="text-gray-600">
                         {notifications.total} notification
@@ -57,7 +57,7 @@ export default function Notifications({ notifications }) {
                 {/* No notifications */}
                 {notifications.data.length === 0 ? (
                     <div className="bg-white rounded-lg shadow-lg p-12 text-center">
-                        <div className="text-6xl mb-4">✨</div>
+                        <BellOff className="w-16 h-16 mx-auto mb-4 text-gray-300" />
                         <h2 className="text-2xl font-bold text-gray-800 mb-2">
                             Aucune notification
                         </h2>
@@ -69,7 +69,11 @@ export default function Notifications({ notifications }) {
                 ) : (
                     /* Notifications List */
                     <div className="space-y-4">
-                        {notifications.data.map((notification) => (
+                        {notifications.data.map((notification) => {
+                            const ChannelIcon = getChannelIcon(
+                                notification.channel,
+                            );
+                            return (
                             <Link
                                 key={notification.id}
                                 href={withBasePath(
@@ -82,11 +86,7 @@ export default function Notifications({ notifications }) {
                                     <div className="flex items-start justify-between">
                                         <div className="flex-1">
                                             <div className="flex items-center gap-3 mb-2">
-                                                <span className="text-2xl">
-                                                    {getChannelIcon(
-                                                        notification.channel,
-                                                    )}
-                                                </span>
+                                                <ChannelIcon className="w-6 h-6 text-gray-700" />
                                                 <span
                                                     className={`inline-block px-3 py-1 rounded-full text-sm font-semibold ${getChannelColor(notification.channel)}`}
                                                 >
@@ -94,7 +94,7 @@ export default function Notifications({ notifications }) {
                                                 </span>
                                                 {notification.sent_at && (
                                                     <span className="text-green-600 text-sm font-medium">
-                                                        ✓ Envoyé
+                                                        Envoyé
                                                     </span>
                                                 )}
                                             </div>
@@ -127,7 +127,8 @@ export default function Notifications({ notifications }) {
                                     </div>
                                 </div>
                             </Link>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
 

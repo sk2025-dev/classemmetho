@@ -25,6 +25,13 @@ import {
     Pin,
 } from "lucide-react";
 
+// Libelles UI des statuts FIMECO (les codes techniques ne s'affichent jamais).
+const FIMECO_STATUT_LABELS = {
+    "A JOUR": "À jour",
+    "EN RETARD": "En retard",
+    "NON SOUSCRIT": "Non souscrit",
+};
+
 const C = {
     teal: {
         from: "#1E40AF",
@@ -426,7 +433,7 @@ const Table = ({ heads, rows, empty = "Aucune donnée disponible." }) => (
                             }}
                         >
                             <div style={{ fontSize: 28, marginBottom: 8 }}>
-                                🗂️
+                                
                             </div>
                             {empty}
                         </td>
@@ -1714,8 +1721,8 @@ export default function ConducteurTresorerie({
                         sub="à relancer"
                         trend={
                             famillesEnRetard.length > 0
-                                ? "⚠ Action requise"
-                                : "✓ Tout va bien"
+                                ? "Action requise"
+                                : "Tout va bien"
                         }
                     />
                     <KpiCard
@@ -1981,7 +1988,7 @@ export default function ConducteurTresorerie({
                                                     padding: "20px 0",
                                                 }}
                                             >
-                                                🔔 Aucune notification
+                                                Aucune notification
                                             </p>
                                         ) : (
                                             notificationsFinancieres.map(
@@ -2761,7 +2768,13 @@ export default function ConducteurTresorerie({
                                                     : "teal"
                                             }
                                         >
-                                            {d.type}
+                                            {/* Libellés français : aucun code
+                                                technique brut affiché. */}
+                                            {d.type === "CAMPAGNE"
+                                                ? "Campagne"
+                                                : d.type === "LIBRE"
+                                                  ? "Don libre"
+                                                  : "Don"}
                                         </Pill>
                                     </Td>
                                     <Td right bold color="green">
@@ -3148,7 +3161,10 @@ export default function ConducteurTresorerie({
                                             </Td>
                                             <Td center>
                                                 <Pill color={pillColor}>
-                                                    {item.statut}
+                                                    {/* Libelle lisible : les codes techniques
+                                                        ne doivent jamais apparaitre dans l'UI. */}
+                                                    {FIMECO_STATUT_LABELS[item.statut] ||
+                                                        item.statut}
                                                 </Pill>
                                             </Td>
                                         </Tr>

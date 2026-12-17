@@ -1,6 +1,8 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import Select2Single from "../Select2Single";
 import {
+  ArrowLeft as LucideArrowLeft,
+  ArrowRight as LucideArrowRight,
   Info as LucideInfo,
   MapPin,
   ShieldCheck,
@@ -112,6 +114,63 @@ const transferTypeOptions = [
   },
 ];
 
+// Regroupement des 6 types de transfert en 3 familles logiques, pour une
+// meilleure lisibilité de l'étape 1 (hiérarchie : catégorie puis option).
+const transferTypeGroups = [
+  {
+    label: "Vers une autre classe",
+    hint: "Le membre ou la famille reste dans la communauté.",
+    types: ["member_internal", "family_internal"],
+  },
+  {
+    label: "Réorganisation familiale",
+    hint: "Émancipation ou rattachement au sein d'une classe.",
+    types: ["member_emancipation", "member_attach"],
+  },
+  {
+    label: "Sortie externe",
+    hint: "Archivage hors de la communauté vers une autre église.",
+    types: ["member_external", "family_external"],
+  },
+];
+
+// Encart d'information affiché sous l'option sélectionnée à l'étape 1.
+const typeNoticeTones = {
+  info: { background: "#eff6ff", border: "#dbeafe", icon: "#3b82f6", text: "#1e40af" },
+  success: { background: "#f0fdf4", border: "#bbf7d0", icon: "#22c55e", text: "#166534" },
+  purple: { background: "#faf5ff", border: "#e9d5ff", icon: "#a855f7", text: "#6b21a8" },
+  warning: { background: "#fff7ed", border: "#fed7aa", icon: "#f97316", text: "#9a3412" },
+};
+
+const typeNotices = {
+  member_internal: {
+    tone: "info",
+    text: "Une fois finalisé, le membre deviendra responsable de sa nouvelle famille.",
+  },
+  member_emancipation: {
+    tone: "success",
+    text: "Le membre doit être majeur (18 ans). Une fois validé, il créera sa propre famille et en deviendra responsable.",
+  },
+  member_attach: {
+    tone: "purple",
+    text: "Le membre rejoindra une famille existante (ex : mariage, regroupement familial). Sélectionnez la famille cible à l'étape suivante.",
+  },
+  member_external: {
+    tone: "warning",
+    text: "Après approbation, le dossier sera archivé comme sortie externe vers l'église de destination.",
+  },
+  family_external: {
+    tone: "warning",
+    text: "Après approbation, la famille sera archivée comme sortie externe vers l'église de destination.",
+  },
+};
+
+const stepSubtitles = {
+  1: "Sélectionnez le type de mouvement concerné.",
+  2: "Renseignez les informations requises pour ce transfert.",
+  3: "Vérifiez le récapitulatif avant de confirmer l'envoi.",
+};
+
 const initialForm = {
   type: "member_internal",
   member_id: "",
@@ -201,37 +260,119 @@ function SummaryRow({ label, value, strong = false }) {
 function buildMemberOptions(members) {
   return members.map((m) => {
     const familyName = m.family_name || m.family?.nom || "Sans famille";
-    const familyCode = m.family_code || m.family?.code_famille ? ` - ${m.family_code || m.family?.code_famille}` : "";
     const code = m.code_membre || m.code || "";
     return {
       value: m.id,
       label: `${m.nom} ${m.prenom} - ${familyName}`,
-      description: code ? `${code}${familyCode}` : familyName,
+      description: code ? `${code} - ${familyName}` : familyName,
       disabled: m.transfer_locked,
     };
   });
 }
 
+// Une seule fabrique d'options famille : famille source et famille cible
+// affichent exactement la même libellé (nom + code + responsable).
 function buildFamilyOptions(families) {
   return families.map((f) => ({
     value: f.id,
     label: `${f.nom} - ${f.code_famille || ""}`,
     description: f.responsable
-      ? `Responsable: ${f.responsable}`
+      ? `Responsable : ${f.responsable}`
       : "Sans responsable",
     disabled: f.transfer_locked,
   }));
 }
 
-function buildTargetFamilyOptions(families) {
-  return families.map((f) => ({
-    value: f.id,
-    label: `${f.nom} - ${f.code_famille || ""}`,
-    description: f.responsable
-      ? `Responsable: ${f.responsable}`
-      : "Sans responsable",
-    disabled: f.transfer_locked,
-  }));
+// Carte cliquable d'un type de transfert (étape 1).
+function TypeOptionButton({ option, active, onSelect }) {
+  const Icon = option.icon;
+  return (
+    <button
+      type="button"
+      className={`step-option ${active ? "step-option-active" : ""}`}
+      onClick={() => onSelect(option.value)}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 14,
+        textAlign: "left",
+        width: "100%",
+      }}
+    >
+      <div
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 16,
+          background: active ? option.soft : "#f5f5f5",
+          color: active ? option.accent : "#9ca3af",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <Icon size={20} />
+      </div>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div
+          style={{
+            fontSize: 15,
+            fontWeight: 800,
+            color: "#0f172a",
+            marginBottom: 4,
+          }}
+        >
+          {option.label}
+        </div>
+        <div
+          style={{
+            fontSize: 13,
+            lineHeight: 1.55,
+            color: "#64748b",
+          }}
+        >
+          {option.description}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// Encart d'information contextuel (couleurs dérivées de typeNotices).
+function TypeNotice({ type }) {
+  const notice = typeNotices[type];
+  if (!notice) return null;
+  const tone = typeNoticeTones[notice.tone];
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 10,
+        background: tone.background,
+        border: `1px solid ${tone.border}`,
+        borderRadius: 10,
+        padding: "12px 14px",
+        marginTop: 16,
+      }}
+    >
+      <LucideInfo
+        size={15}
+        style={{ color: tone.icon, flexShrink: 0, marginTop: 1 }}
+      />
+      <p
+        style={{
+          fontSize: 12,
+          color: tone.text,
+          margin: 0,
+          lineHeight: 1.5,
+        }}
+      >
+        {notice.text}
+      </p>
+    </div>
+  );
 }
 
 function buildClassOptions(classes) {
@@ -338,14 +479,17 @@ export default function TransferCreateModal({
 }) {
   const [serverErrors, setServerErrors] = useState([]);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setServerErrors([]);
-  }, [step, form.type]);
+  // Réinitialisation des erreurs serveur au changement d'étape ou de type :
+  // ajuste au rendu (pattern propre react-hooks/set-state-in-effect).
+  const resetKey = `${step}-${form.type}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    if (serverErrors.length > 0) setServerErrors([]);
+  }
 
   const memberOptions = useMemo(() => buildMemberOptions(members), [members]);
   const familyOptions = useMemo(() => buildFamilyOptions(families), [families]);
-  const targetFamilyOptions = useMemo(() => buildTargetFamilyOptions(families), [families]);
   const classOptions = useMemo(() => buildClassOptions(classes), [classes]);
 
   if (!open) return null;
@@ -402,9 +546,7 @@ export default function TransferCreateModal({
     }
   };
 
-  const _resetForm = () => setForm(initialForm);
-
-  // Build validation errors for step 2
+  // Champs obligatoires manquants pour l'étape 2 (validation en direct)
   const validationErrors = [];
   if (form.type?.startsWith("member") && !selectedMemberId) {
     validationErrors.push("Veuillez sélectionner un membre concerné");
@@ -435,225 +577,71 @@ export default function TransferCreateModal({
         >
           Qui concerne ce transfert ?
         </div>
-        <div style={{ display: "grid", gap: 12 }}>
-          {transferTypeOptions.map((option) => {
-            const Icon = option.icon;
-            const active = form.type === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                className={`step-option ${active ? "step-option-active" : ""}`}
-                onClick={() => handleTypeChange(option.value)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 14,
-                  textAlign: "left",
-                  width: "100%",
-                }}
-              >
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 16,
-                    background: active ? option.soft : "#f5f5f5",
-                    color: active ? option.accent : "#9ca3af",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  <Icon size={20} />
+        <div style={{ display: "grid", gap: 18 }}>
+          {transferTypeGroups.map((group) => (
+            <div key={group.label} style={{ display: "grid", gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                  {group.label}
                 </div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: 15,
-                      fontWeight: 800,
-                      color: "#0f172a",
-                      marginBottom: 4,
-                    }}
-                  >
-                    {option.label}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      lineHeight: 1.55,
-                      color: "#64748b",
-                    }}
-                  >
-                    {option.description}
-                  </div>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                  {group.hint}
                 </div>
-              </button>
-            );
-          })}
+              </div>
+              <div style={{ display: "grid", gap: 10 }}>
+                {transferTypeOptions
+                  .filter((option) => group.types.includes(option.value))
+                  .map((option) => (
+                    <TypeOptionButton
+                      key={option.value}
+                      option={option}
+                      active={form.type === option.value}
+                      onSelect={handleTypeChange}
+                    />
+                  ))}
+              </div>
+            </div>
+          ))}
         </div>
-        {form.type === "member_internal" && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 10,
-              background: "#eff6ff",
-              border: "1px solid #dbeafe",
-              borderRadius: 10,
-              padding: "12px 14px",
-              marginTop: 16,
-            }}
-          >
-            <LucideInfo
-              size={15}
-              style={{
-                color: "#3b82f6",
-                flexShrink: 0,
-                marginTop: 1,
-              }}
-            />
-            <p
-              style={{
-                fontSize: 12,
-                color: "#1e40af",
-                margin: 0,
-                lineHeight: 1.5,
-              }}
-            >
-              Une fois finalisé, le membre deviendra responsable de
-              sa nouvelle famille.
-            </p>
-          </div>
-        )}
-        {form.type === "member_emancipation" && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 10,
-              background: "#f0fdf4",
-              border: "1px solid #bbf7d0",
-              borderRadius: 10,
-              padding: "12px 14px",
-              marginTop: 16,
-            }}
-          >
-            <LucideInfo
-              size={15}
-              style={{
-                color: "#22c55e",
-                flexShrink: 0,
-                marginTop: 1,
-              }}
-            />
-            <p
-              style={{
-                fontSize: 12,
-                color: "#166534",
-                margin: 0,
-                lineHeight: 1.5,
-              }}
-            >
-              Le membre doit être majeur (18 ans). Une fois
-              validé, il créera sa propre famille et en deviendra
-              responsable.
-            </p>
-          </div>
-        )}
-        {form.type === "member_attach" && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 10,
-              background: "#faf5ff",
-              border: "1px solid #e9d5ff",
-              borderRadius: 10,
-              padding: "12px 14px",
-              marginTop: 16,
-            }}
-          >
-            <LucideInfo
-              size={15}
-              style={{
-                color: "#a855f7",
-                flexShrink: 0,
-                marginTop: 1,
-              }}
-            />
-            <p
-              style={{
-                fontSize: 12,
-                color: "#6b21a8",
-                margin: 0,
-                lineHeight: 1.5,
-              }}
-            >
-              Le membre rejoindra une famille existante (ex :
-              mariage, regroupement familial). Sélectionnez la
-              famille cible à l'étape suivante.
-            </p>
-          </div>
-        )}
-        {form.type?.includes("external") && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 10,
-              background: "#fff7ed",
-              border: "1px solid #fed7aa",
-              borderRadius: 10,
-              padding: "12px 14px",
-              marginTop: 16,
-            }}
-          >
-            <LucideInfo
-              size={15}
-              style={{
-                color: "#f97316",
-                flexShrink: 0,
-                marginTop: 1,
-              }}
-            />
-            <p
-              style={{
-                fontSize: 12,
-                color: "#9a3412",
-                margin: 0,
-                lineHeight: 1.5,
-              }}
-            >
-              Après approbation, le dossier sera archivé comme
-              sortie externe vers l'église de destination.
-            </p>
-          </div>
-        )}
+        <TypeNotice type={form.type} />
       </div>
     </div>
   );
 
   const renderStepTwo = () => (
     <div style={{ display: "grid", gap: 18 }}>
-      {validationErrors.length > 0 && (
+      {validationErrors.length > 0 ? (
         <div
           style={{
             borderRadius: 12,
-            border: "1px solid #fecaca",
-            background: "#fff1f2",
-            padding: 14,
-            color: "#9f1239",
-            marginBottom: 8,
+            border: "1px solid #fde68a",
+            background: "#fffbeb",
+            padding: "12px 14px",
+            color: "#92400e",
           }}
         >
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>Champs obligatoires manquants :</div>
-          <ul style={{ margin: 0, paddingLeft: 20 }}>
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+            À compléter pour continuer :
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
             {validationErrors.map((err, i) => (
               <li key={i}>{err}</li>
             ))}
           </ul>
+        </div>
+      ) : (
+        <div
+          style={{
+            borderRadius: 12,
+            border: "1px solid #bbf7d0",
+            background: "#f0fdf4",
+            padding: "10px 14px",
+            color: "#166534",
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          Toutes les informations requises sont renseignées.
         </div>
       )}
       <div
@@ -698,7 +686,7 @@ export default function TransferCreateModal({
           </label>
         )}
 
-        {buildDestinationFields(form, setForm, targetFamilyOptions, classOptions, inputLabel, inputLabelText)}
+        {buildDestinationFields(form, setForm, familyOptions, classOptions, inputLabel, inputLabelText)}
       </div>
 
       {form.type === "member_attach" && (
@@ -880,8 +868,7 @@ export default function TransferCreateModal({
                 maxWidth: 540,
               }}
             >
-              Sélectionnez le type de mouvement et renseignez les
-              informations requises.
+              {stepSubtitles[step] || stepSubtitles[1]}
             </div>
             <StepDots current={step} total={3} />
           </div>
@@ -950,35 +937,83 @@ export default function TransferCreateModal({
             type="button"
             onClick={previousStep}
             style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
               fontSize: 13,
               fontWeight: 600,
-              color: "#64748b",
-              background: "none",
-              border: "none",
+              color: "#475569",
+              background: "#fff",
+              border: "1px solid #cbd5e1",
+              borderRadius: 10,
               cursor: "pointer",
-              padding: "6px 8px",
+              padding: "10px 14px",
             }}
           >
-            {step > 1 ? "← Retour" : "Annuler"}
+            <LucideArrowLeft size={14} aria-hidden="true" />
+            {step > 1 ? "Retour" : "Annuler"}
           </button>
 
           {step < 3 ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleNextStep}
-              disabled={step === 2 && !stepTwoValid}
-            >
-              Continuer →
-            </button>
+            (() => {
+              // État désactivé explicite : opacité réduite, fond grisé et curseur
+              // « non disponible » pour que le bouton ne paraisse jamais cliquable.
+              const disabled = step === 2 && !stepTwoValid;
+              return (
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  disabled={disabled}
+                  aria-disabled={disabled}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: disabled ? "#94a3b8" : "#ffffff",
+                    background: disabled ? "#e2e8f0" : "#0f172a",
+                    border: "1px solid " + (disabled ? "#e2e8f0" : "#0f172a"),
+                    borderRadius: 12,
+                    padding: "12px 22px",
+                    cursor: disabled ? "not-allowed" : "pointer",
+                    boxShadow: disabled
+                      ? "none"
+                      : "0 10px 24px rgba(15,23,42,.25)",
+                    transition: "all .2s ease",
+                  }}
+                >
+                  Continuer
+                  <LucideArrowRight size={15} aria-hidden="true" />
+                </button>
+              );
+            })()
           ) : (
             <button
               type="button"
-              className="btn btn-primary"
               onClick={submit}
               disabled={!canSubmit || processing}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 14,
+                fontWeight: 700,
+                color: !canSubmit || processing ? "#94a3b8" : "#ffffff",
+                background: !canSubmit || processing ? "#e2e8f0" : "#15803d",
+                border:
+                  "1px solid " + (!canSubmit || processing ? "#e2e8f0" : "#15803d"),
+                borderRadius: 12,
+                padding: "12px 22px",
+                cursor: !canSubmit || processing ? "not-allowed" : "pointer",
+                boxShadow:
+                  !canSubmit || processing
+                    ? "none"
+                    : "0 10px 24px rgba(21,128,61,.25)",
+                transition: "all .2s ease",
+              }}
             >
-              {processing ? "Envoi..." : "Confirmer l'envoi"}
+              {processing ? "Envoi en cours…" : "Confirmer l'envoi"}
             </button>
           )}
         </div>

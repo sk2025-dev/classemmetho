@@ -51,7 +51,7 @@ export const useToastWithErrorHandling = () => {
             case 'ValidationError': {
                 const errorMessages = Object.values(result.errors || {}).flat();
                 error(
-                    `❌ Erreurs de validation:\n${errorMessages.join('\n')}\n\nMerci de corriger les champs marqués en rouge`,
+                    `Erreurs de validation:\n${errorMessages.join('\n')}\n\nMerci de corriger les champs marqués en rouge`,
                     6000
                 );
                 break;
@@ -59,7 +59,7 @@ export const useToastWithErrorHandling = () => {
 
             case 'DatabaseConstraintViolation': {
                 warning(
-                    `⚠️ ${result.message}`,
+                    `${result.message}`,
                     5000
                 );
                 break;

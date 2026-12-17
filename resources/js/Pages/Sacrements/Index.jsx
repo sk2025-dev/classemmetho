@@ -419,7 +419,7 @@ export default function Index({ campagnes, campagne, dossiers, listes, membres, 
                 {campagne && (
                     <div className={`flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl ${campagne.archivee_at ? 'bg-slate-100 border border-slate-200' : campagne.est_ouverte ? 'bg-emerald-50 border border-emerald-200' : 'bg-amber-50 border border-amber-200'}`}>
                         <span className="font-semibold text-sm">
-                            {campagne.archivee_at ? '📁 Archivée — lecture seule' : campagne.est_ouverte ? '🟢 Inscriptions ouvertes' : '🟠 Inscriptions fermées'}
+                            {campagne.archivee_at ? 'Archivée — lecture seule' : campagne.est_ouverte ? 'Inscriptions ouvertes' : 'Inscriptions fermées'}
                         </span>
                         <span className="text-sm text-slate-600">— Du {date(campagne.date_ouverture)} au {date(campagne.date_fermeture)}</span>
                     </div>

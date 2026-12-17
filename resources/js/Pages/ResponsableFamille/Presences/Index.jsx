@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@inertiajs/react";
+import {
+    Users,
+    CheckCircle2,
+    XCircle,
+    AlertTriangle,
+    Calendar,
+    BarChart3,
+    Clock,
+    ClipboardList,
+} from "lucide-react";
 import { withBasePath } from "@/Utils/urlHelper";
 import PresenceSelfScan from "@/Components/PresenceSelfScan";
-import useToast from "@/Hooks/useToast";
 
 function countByStatus(records, status) {
     return Object.values(records ?? {}).filter((s) => s === status).length;
@@ -501,11 +510,11 @@ function TabStatistiques({ statsMembres = [] }) {
                             }}
                         >
                             <span style={{ color: "#1a7740" }}>
-                                ✓ {m.presents} présents
+                                {m.presents} présents
                             </span>
                             {m.absents > 0 && (
                                 <span style={{ color: "#c0392b" }}>
-                                    ✗ {m.absents} absents
+                                    {m.absents} absents
                                 </span>
                             )}
                             {m.excuses > 0 && (
@@ -571,7 +580,7 @@ function TabAbsences({ absences = [], famille }) {
                                         fontWeight: 600,
                                     }}
                                 >
-                                    ⚠ Absences répétées
+                                    Absences répétées
                                 </span>
                             )}
                         </div>
@@ -630,23 +639,27 @@ function TabAbsences({ absences = [], famille }) {
 
 // ─── Composant principal ─────────────────────────────────────────────────────
 const TABS = [
-    { id: "presences", label: "Présences", icon: "✅" },
-    { id: "activites", label: "Activités", icon: "📅" },
-    { id: "statistiques", label: "Statistiques", icon: "📊" },
-    { id: "absences", label: "Absences", icon: "⚠️" },
-    { id: "historique", label: "Historique", icon: "🕐" },
+    { id: "presences", label: "Présences", icon: CheckCircle2 },
+    { id: "activites", label: "Activités", icon: Calendar },
+    { id: "statistiques", label: "Statistiques", icon: BarChart3 },
+    { id: "absences", label: "Absences", icon: AlertTriangle },
+    { id: "historique", label: "Historique", icon: Clock },
 ];
 
 export default function RespoFamilleDashboard(props) {
-    const { error } = useToast();
     const famille = props.famille ?? {
         nom: "",
         classe: "",
         conducteur: "",
         membres: [],
     };
-    const activites = props.activites ?? [];
-    const presencesByActivity = props.presences ?? {};
+    // Mémoïsés : les valeurs par défaut (`?? []` / `?? {}`) créaient un
+    // nouvel objet/tableau à chaque rendu et invalidaient les useMemo en aval.
+    const activites = useMemo(() => props.activites ?? [], [props.activites]);
+    const presencesByActivity = useMemo(
+        () => props.presences ?? {},
+        [props.presences],
+    );
     const isPresenceMarker = props.isPresenceMarker ?? false;
     const toActivityKey = (id) =>
         id === null || id === undefined ? null : String(id);
@@ -658,7 +671,6 @@ export default function RespoFamilleDashboard(props) {
     );
     const [apiActivites, setApiActivites] = useState([]);
     const [loadingApiActivites, setLoadingApiActivites] = useState(false);
-    const [saving, setSaving] = useState(false);
     const dashboardHref =
         typeof window.route === "function"
             ? withBasePath(
@@ -859,58 +871,29 @@ export default function RespoFamilleDashboard(props) {
         setPresences(refreshed);
     };
 
-    useEffect(() => {
-        if (!activitesAffichables.length) {
-            handleSelectActivite(null);
-            return;
-        }
-
-        const stillVisible = activitesAffichables.some(
-            (a) => toActivityKey(a.id) === toActivityKey(selectedActiviteId),
-        );
-        if (!stillVisible) {
-            handleSelectActivite(toActivityKey(activitesAffichables[0].id));
-        }
-    }, [activitesAffichables, selectedActiviteId]);
-
-    const handleSave = async () => {
-        if (!selectedActiviteId) return;
-        const token = document
-            .querySelector('meta[name="csrf-token"]')
-            ?.getAttribute("content");
-        setSaving(true);
-        try {
-            const endpoint =
-                typeof window.route === "function"
-                    ? window.route(
-                          "responsable_famille.presences.enregistrer",
-                          selectedActiviteId,
-                      )
-                    : withBasePath(
-                          "",
-                          `/responsable-famille/presences/${selectedActiviteId}`,
-                      );
-
-            const res = await fetch(endpoint, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": token ?? "",
-                    "X-Requested-With": "XMLHttpRequest",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({ marquages: presences }),
+    // Ajustement pendant le rendu : garder la sélection sur une activité visible
+    const desiredActiviteId = !activitesAffichables.length
+        ? null
+        : activitesAffichables.some(
+              (a) => toActivityKey(a.id) === toActivityKey(selectedActiviteId),
+          )
+          ? selectedActiviteId
+          : toActivityKey(activitesAffichables[0].id);
+    if (desiredActiviteId !== selectedActiviteId) {
+        setSelectedActiviteId(desiredActiviteId);
+        if (!desiredActiviteId) {
+            setPresences({});
+        } else {
+            const refreshed = {};
+            (famille.membres ?? []).forEach((m) => {
+                refreshed[m.id] =
+                    presencesByActivity[desiredActiviteId]?.[m.id] ?? null;
             });
-            if (!res.ok) throw new Error("Erreur enregistrement");
-            window.location.reload();
-        } catch {
-            error("Impossible d'enregistrer les présences.");
-        } finally {
-            setSaving(false);
+            setPresences(refreshed);
         }
-    };
+    }
 
-    const nbMarques = Object.values(presences).filter(Boolean).length;
+    const nbMarques =Object.values(presences).filter(Boolean).length;
     const nbPresents = Object.values(presences).filter(
         (s) => s === "present",
     ).length;
@@ -1030,7 +1013,7 @@ export default function RespoFamilleDashboard(props) {
             >
                 {[
                     {
-                        icon: "👥",
+                        icon: Users,
                         val: (famille.membres ?? []).length,
                         label: "Membres de la famille",
                         badge: "Total",
@@ -1038,7 +1021,7 @@ export default function RespoFamilleDashboard(props) {
                         badgeColor: "#2d2f8f",
                     },
                     {
-                        icon: "✔️",
+                        icon: CheckCircle2,
                         val: nbPresents,
                         label: "Présents",
                         badge: `${Math.round((nbPresents / ((famille.membres ?? []).length || 1)) * 100) || 0}%`,
@@ -1046,7 +1029,7 @@ export default function RespoFamilleDashboard(props) {
                         badgeColor: "#1a7740",
                     },
                     {
-                        icon: "✖️",
+                        icon: XCircle,
                         val: nbAbsents,
                         label: "Absents / Excusés",
                         badge:
@@ -1057,14 +1040,14 @@ export default function RespoFamilleDashboard(props) {
                         badgeColor: nbNonMarque > 0 ? "#c45c00" : "#1a7740",
                     },
                     {
-                        icon: "⚠️",
+                        icon: AlertTriangle,
                         val: absencesRepetees,
                         label: "Absences répétées (3+)",
                         badge: "Alerte",
                         badgeBg: "#fce8e8",
                         badgeColor: "#c0392b",
                     },
-                ].map(({ icon, val, label, badge, badgeBg, badgeColor }) => (
+                ].map(({ icon: StatIcon, val, label, badge, badgeBg, badgeColor }) => (
                     <div
                         key={label}
                         style={{
@@ -1091,8 +1074,8 @@ export default function RespoFamilleDashboard(props) {
                         >
                             {badge}
                         </span>
-                        <div style={{ fontSize: 18, marginBottom: 6 }}>
-                            {icon}
+                        <div style={{ fontSize: 18, marginBottom: 6, display: "flex", alignItems: "center" }}>
+                            <StatIcon size={18} />
                         </div>
                         <div
                             style={{
@@ -1128,7 +1111,7 @@ export default function RespoFamilleDashboard(props) {
                         flexWrap: "wrap",
                     }}
                 >
-                    {TABS.map(({ id, label, icon }) => (
+                    {TABS.map(({ id, label, icon: TabIcon }) => (
                         <button
                             key={id}
                             onClick={() => setActiveTab(id)}
@@ -1150,7 +1133,7 @@ export default function RespoFamilleDashboard(props) {
                                 transition: "background 0.15s",
                             }}
                         >
-                            <span style={{ fontSize: 14 }}>{icon}</span> {label}
+                            <TabIcon size={14} /> {label}
                         </button>
                     ))}
                 </div>
@@ -1233,8 +1216,8 @@ export default function RespoFamilleDashboard(props) {
                                     (famille.membres ?? []).map((m) => {
                                         const st = presences[m.id];
                                         const cfg = {
-                                            present: { bg: "#e6f4ea", color: "#1a7740", label: "✓ Présent" },
-                                            absent:  { bg: "#fce8e8", color: "#c0392b", label: "✗ Absent" },
+                                            present: { bg: "#e6f4ea", color: "#1a7740", label: "Présent" },
+                                            absent:  { bg: "#fce8e8", color: "#c0392b", label: "Absent" },
                                             excuse:  { bg: "#fff3e0", color: "#c45c00", label: "~ Excusé" },
                                         }[st] ?? { bg: "#f0f0f0", color: "#777", label: "Non marqué" };
 
@@ -1301,7 +1284,9 @@ export default function RespoFamilleDashboard(props) {
                                 padding: "40px 0",
                                 color: "#aaa",
                             }}>
-                                <div style={{ fontSize: 36, marginBottom: 10 }}>📋</div>
+                                <div style={{ marginBottom: 10, display: "flex", justifyContent: "center" }}>
+                                    <ClipboardList size={36} strokeWidth={1.5} />
+                                </div>
                                 <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4, color: "#555" }}>
                                     Aucune activité sélectionnée
                                 </div>

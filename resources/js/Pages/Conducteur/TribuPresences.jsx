@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {
@@ -243,10 +243,13 @@ export default function TribuPresences({
         setMembresActivitePage(1);
     };
 
-    useEffect(() => {
-        if (membresActivitePage > membresActiviteTotalPages)
-            setMembresActivitePage(membresActiviteTotalPages);
-    }, [membresActiviteTotalPages, membresActivitePage]);
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevmembresActiviteTotalPagesClamp1, setprevmembresActiviteTotalPagesClamp1] = useState(membresActiviteTotalPages);
+    if (membresActiviteTotalPages !== prevmembresActiviteTotalPagesClamp1) {
+        setprevmembresActiviteTotalPagesClamp1(membresActiviteTotalPages);
+        if (membresActivitePage > membresActiviteTotalPages) setMembresActivitePage(membresActiviteTotalPages);
+    }
 
     const tauxMoyenNumerique = useMemo(() => {
         const avecTaux = membres.filter((m) => m.taux !== null);
@@ -272,7 +275,7 @@ export default function TribuPresences({
         [activitesMoisCourant],
     );
     const maxPresentsTop = topActivites[0]?.presents || 1;
-    const MEDALS = ["🥇", "🥈", "🥉"];
+    const MEDALS = ["1er", "2e", "3e"];
     const MEDAL_BAR_COLORS = ["bg-amber-500", "bg-gray-400", "bg-amber-700"];
 
     // --- Sélection (pills + dropdown) ---
@@ -308,13 +311,25 @@ export default function TribuPresences({
         marquerPage * marquerPerPage,
     );
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [selectedActiviteId].length ||
+        [selectedActiviteId].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([selectedActiviteId]);
         setMarquerPage(1);
-    }, [selectedActiviteId]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevmarquerTotalPagesClamp1, setprevmarquerTotalPagesClamp1] = useState(marquerTotalPages);
+    if (marquerTotalPages !== prevmarquerTotalPagesClamp1) {
+        setprevmarquerTotalPagesClamp1(marquerTotalPages);
         if (marquerPage > marquerTotalPages) setMarquerPage(marquerTotalPages);
-    }, [marquerTotalPages, marquerPage]);
+    }
 
     // --- Tab: Statistiques ---
     const statsActivites = activites.slice(0, 8);
@@ -340,9 +355,13 @@ export default function TribuPresences({
         absencesPage * absencesPerPage,
     );
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevabsencesTotalPagesClamp2, setprevabsencesTotalPagesClamp2] = useState(absencesTotalPages);
+    if (absencesTotalPages !== prevabsencesTotalPagesClamp2) {
+        setprevabsencesTotalPagesClamp2(absencesTotalPages);
         if (absencesPage > absencesTotalPages) setAbsencesPage(absencesTotalPages);
-    }, [absencesTotalPages, absencesPage]);
+    }
 
     const membreActivitesAbsentes = (membre) =>
         membre.presences
@@ -374,13 +393,25 @@ export default function TribuPresences({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps2, setprevResetDeps2] = useState(null);
+    if (
+        prevResetDeps2 === null ||
+        prevResetDeps2.length !== [search].length ||
+        [search].some((d, i) => d !== prevResetDeps2[i])
+    ) {
+        setprevResetDeps2([search]);
         setCurrentPage(1);
-    }, [search]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp3, setprevtotalPagesClamp3] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp3) {
+        setprevtotalPagesClamp3(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     return (
         <>

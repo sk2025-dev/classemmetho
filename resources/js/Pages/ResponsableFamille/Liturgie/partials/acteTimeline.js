@@ -359,6 +359,15 @@ export function buildStepline(acte) {
 function libelleTransition(h) {
     const nouveau = up(h.statut_nouveau);
     const precedent = up(h.statut_precedent);
+    // Lignes d'audit documentaire (DocumentAuditService) : pas de transition,
+    // le libellé est porté par le commentaire (« Aperçu du document : … »,
+    // « Export de document : … », sinon téléchargement).
+    if (nouveau === "DOCUMENT_TELECHARGE") {
+        const c = String(h.commentaire || "").trim().toLowerCase();
+        if (c.startsWith("aperçu du document")) return "Aperçu du document";
+        if (c.startsWith("export de document")) return "Export de document";
+        return getStatusLabel("DOCUMENT_TELECHARGE");
+    }
     if (!precedent) return `Création — ${getStatusLabel(nouveau)}`;
     if (precedent === nouveau) return `Mise à jour — ${getStatusLabel(nouveau)}`;
     return getStatusLabel(nouveau);

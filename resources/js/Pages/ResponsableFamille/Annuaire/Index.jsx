@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 
@@ -520,49 +520,6 @@ const normalizeMember = (member) => {
   };
 };
 
-// --- Composant Badge (non utilisé, mais conservé) ---
-const MemberStatusBadge = ({ member }) => {
-  const isBaptized = member.baptise;
-  const className = isBaptized
-    ? "status-badge bg-green-100 text-green-800 border-green-200"
-    : "status-badge bg-gray-100 text-gray-800 border-gray-200";
-  const icon = isBaptized ? (
-    <svg
-      className="w-3 h-3 mr-1"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M5 13l4 4L19 7"
-      />
-    </svg>
-  ) : (
-    <svg
-      className="w-3 h-3 mr-1"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M6 18L18 6M6 6l12 12"
-      />
-    </svg>
-  );
-  return (
-    <span className={`${className} items-center`}>
-      {icon}
-      {isBaptized ? "Baptisé" : "Non baptisé"}
-    </span>
-  );
-};
-
 // --- Composant Modal pour les détails du membre (commenté car plus utilisé) ---
 // const MemberDetailsModal = ({ member, userData, onClose }) => { ... };
 
@@ -570,10 +527,7 @@ const MemberStatusBadge = ({ member }) => {
 const Annuaire = ({
   members = null,
   families = null,
-  classes = null,
   view = "all",
-  cotisations = {},
-  user = { role: "user" },
   filters = {},
   filterOptions = { classes: [], familles: [], professions: [], roles: [] },
 }) => {
@@ -602,9 +556,6 @@ const Annuaire = ({
   const [itemsPerPage, setItemsPerPage] = useState(filters.perPage || 10);
 
   const [currentView, setCurrentView] = useState(view);
-  const [selectedMember, setSelectedMember] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isExiting, setIsExiting] = useState(false);
   const [photoPopup, setPhotoPopup] = useState({
     visible: false,
     src: "",
@@ -688,23 +639,6 @@ const Annuaire = ({
     setProfessionFilter("");
     setRoleFilter("");
     setItemsPerPage(10);
-  };
-
-  const openModal = (member) => {
-    const normalized = normalizeMember(member);
-    if (!normalized) return;
-    setSelectedMember(normalized);
-    setIsExiting(false);
-    setIsModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setIsExiting(true);
-    setTimeout(() => {
-      setIsExiting(false);
-      setIsModalOpen(false);
-      setSelectedMember(null);
-    }, 200);
   };
 
   const openPhotoPopup = (src, event) => {
@@ -892,7 +826,7 @@ const Annuaire = ({
                   </div>
                   {member.profession && member.profession !== "-" && (
                     <div className="grid-card-profession">
-                      💼 {member.profession}
+                      {member.profession}
                     </div>
                   )}
                   {/* Bouton Voir profil commenté */}

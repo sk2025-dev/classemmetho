@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Head, usePage, router } from '@inertiajs/react';
 import axios from 'axios';
+import { X } from 'lucide-react';
 import { withBasePath } from '../../Utils/urlHelper';
 
 // Configuration d'axios avec le token CSRF
@@ -2580,9 +2581,7 @@ const IconClock = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" heig
 const IconUser = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>);
 const IconEdit = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>);
 const IconPlus = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>);
-const IconArchive = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>);
 const IconArrowLeft = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>);
-const IconArrowRight = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>);
 const IconMic = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>);
 const IconFamily = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle><path d="M17 3.5a4 4 0 0 1 0 7"></path><path d="M21 21v-2a4 4 0 0 0-3-3.85"></path></svg>);
 const IconLocation = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>);
@@ -2600,13 +2599,11 @@ const IconCheckCircle = () => (<svg xmlns="http://www.w3.org/2000/svg" width="24
 const IconXCircle = () => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>);
 const IconInfo = () => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>);
 const IconTrash = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>);
-const IconPray = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>);
 const IconGallery = () => (<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>);
 const IconMoreVert = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>);
 const IconChevronLeft = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>);
 const IconChevronRight = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>);
 const IconTrash2 = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>);
-const IconAlertTriangle = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>);
 const IconStar = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>);
 const IconFilter = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="22 3 2 3 10 13 10 21 14 18 14 13 22 3"></polygon></svg>);
 const IconRefresh = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"></path></svg>);
@@ -2700,18 +2697,19 @@ const HeroCarousel = ({ mediaImages, pastEvents = [] }) => {
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const autoPlayIntervalRef = useRef(null);
 
-  const defaultSlides = [
+  // Mémoïsés pour garder des références stables dans le useMemo `slides`.
+  const defaultSlides = useMemo(() => [
     { id: 1, image: 'https://images.unsplash.com/photo-1438232992991-995b7058bbb3?w=1200&h=500&fit=crop', title: 'Bienvenue', description: 'Gérez les activités de votre classe', date: new Date().toISOString() },
     { id: 2, image: 'https://images.unsplash.com/photo-1504052434569-70ad5836ab61?w=1200&h=500&fit=crop', title: 'Programmes', description: 'Créez et organisez vos activités', date: new Date().toISOString() },
     { id: 3, image: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=1200&h=500&fit=crop', title: 'Galerie', description: 'Partagez vos moments forts', date: new Date().toISOString() },
-  ];
+  ], []);
 
-  const getActivityMedia = (activityId) => {
+  const getActivityMedia = useCallback((activityId) => {
     if (!mediaImages) return null;
     const featured = mediaImages.find(m => m.special_event_id === activityId && m.type === 'photo' && m.is_featured === true);
     if (featured) return featured;
     return mediaImages.find(m => m.special_event_id === activityId && m.type === 'photo') || null;
-  };
+  }, [mediaImages]);
 
   const slides = useMemo(() => {
     if (!pastEvents || pastEvents.length === 0) return defaultSlides;
@@ -2738,12 +2736,15 @@ const HeroCarousel = ({ mediaImages, pastEvents = [] }) => {
       }
     }
     return activitySlides.length > 0 ? activitySlides : defaultSlides;
-  }, [pastEvents, mediaImages]);
+  }, [pastEvents, defaultSlides, getActivityMedia]);
 
   // Réinitialise l'index si le nombre de slides change (ajout/suppression d'image)
-  useEffect(() => {
+  // (ajustement pendant le rendu, motif officiel React)
+  const [prevSlidesLength, setPrevSlidesLength] = useState(slides.length);
+  if (slides.length !== prevSlidesLength) {
+    setPrevSlidesLength(slides.length);
     setCurrentSlide(prev => (prev >= slides.length ? 0 : prev));
-  }, [slides.length]);
+  }
 
   useEffect(() => {
     if (isAutoPlaying && slides.length > 1) {
@@ -2795,7 +2796,7 @@ const HeroCarousel = ({ mediaImages, pastEvents = [] }) => {
 };
 
 // --- MINI CALENDAR COMPONENT ---
-const MiniCalendar = ({ eventsDates = [], eventsData = [], onDateClick, activeDate, currentDate: controlledDate, onMonthChange }) => {
+const MiniCalendar = ({ eventsData = [], onDateClick, activeDate, currentDate: controlledDate, onMonthChange }) => {
   const [internalDate, setInternalDate] = useState(new Date());
   const currentDate = controlledDate || internalDate;
   const setCurrentDate = onMonthChange || setInternalDate;
@@ -2918,38 +2919,46 @@ const EventPlannerModal = ({ isOpen, onClose, onSave, editingEvent = null, isLoa
     return `${year}-${month}-${day}`;
   };
 
-  useEffect(() => {
+  // Réinitialise le formulaire quand la modale s'ouvre/ferme ou change d'événement
+  // (ajustement pendant le rendu, motif officiel React)
+  const [prevModalKey, setPrevModalKey] = useState(null);
+  const modalKey = isOpen ? (editingEvent ? `edit:${editingEvent.id ?? editingEvent.title}` : 'create') : 'closed';
+  if (modalKey !== prevModalKey) {
+    setPrevModalKey(modalKey);
     if (isOpen && editingEvent) {
-      setActivities([{ 
-        title: editingEvent.title || '', 
-        start_date: editingEvent.start_date ? getLocalDateString(editingEvent.start_date) : getCurrentDate(), 
-        end_date: editingEvent.end_date ? getLocalDateString(editingEvent.end_date) : '', 
-        start_time: editingEvent.start_time || '', 
+      setActivities([{
+        title: editingEvent.title || '',
+        start_date: editingEvent.start_date ? getLocalDateString(editingEvent.start_date) : getCurrentDate(),
+        end_date: editingEvent.end_date ? getLocalDateString(editingEvent.end_date) : '',
+        start_time: editingEvent.start_time || '',
         end_time: editingEvent.end_time || '',
-        orateur: editingEvent.orateur || '', 
-        moderateur: editingEvent.moderateur || '', 
-        famille_reception: editingEvent.famille_reception || '', 
-        lieu: editingEvent.lieu || '' 
+        orateur: editingEvent.orateur || '',
+        moderateur: editingEvent.moderateur || '',
+        famille_reception: editingEvent.famille_reception || '',
+        lieu: editingEvent.lieu || ''
       }]);
-    } else if (isOpen && !editingEvent) {
-      setActivities([{ 
-        title: '', 
-        start_date: getCurrentDate(), 
-        end_date: '', 
-        start_time: '', 
+    } else if (isOpen) {
+      setActivities([{
+        title: '',
+        start_date: getCurrentDate(),
+        end_date: '',
+        start_time: '',
         end_time: '',
-        orateur: '', 
-        moderateur: '', 
-        famille_reception: '', 
-        lieu: '' 
+        orateur: '',
+        moderateur: '',
+        famille_reception: '',
+        lieu: ''
       }]);
     }
     if (!isOpen) setIsSubmitting(false);
-  }, [isOpen, editingEvent]);
+  }
 
-  useEffect(() => {
+  // Réinitialise l'état de soumission quand le chargement externe se termine
+  const [prevIsLoading, setPrevIsLoading] = useState(isLoading);
+  if (isLoading !== prevIsLoading) {
+    setPrevIsLoading(isLoading);
     if (!isLoading) setIsSubmitting(false);
-  }, [isLoading]);
+  }
 
   const cleanActivityData = (activity) => {
     return {
@@ -3017,7 +3026,7 @@ const EventPlannerModal = ({ isOpen, onClose, onSave, editingEvent = null, isLoa
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{editingEvent ? 'Modifier le programme' : 'Créer des programmes d\'activités'}</h2>
-          <button onClick={onClose}>✕</button>
+          <button onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
           <form onSubmit={handleSubmit} id="event-form">
@@ -3126,7 +3135,7 @@ const ImportExcelModal = ({ isOpen, onClose, onImport, isLoading = false, progre
       <div className="modal-content import-modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>Importer des programmes depuis Excel</h2>
-          <button onClick={onClose}>✕</button>
+          <button onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
           <a
@@ -3137,7 +3146,7 @@ const ImportExcelModal = ({ isOpen, onClose, onImport, isLoading = false, progre
             <IconFileExcel /> Télécharger le modèle Excel à remplir
           </a>
           <div className={`import-area ${isDragActive ? 'drag-active' : ''}`} onDragOver={(e) => { e.preventDefault(); setIsDragActive(true); }} onDragLeave={(e) => { e.preventDefault(); setIsDragActive(false); }} onDrop={(e) => { e.preventDefault(); setIsDragActive(false); const droppedFile = e.dataTransfer.files[0]; if (droppedFile) handleFileSelect(droppedFile); }} onClick={() => fileInputRef.current?.click()}>
-            <div className="import-icon">📊</div>
+            <div className="import-icon"></div>
             <div className="import-title">Glissez-déposez votre fichier Excel ici</div>
             <div className="import-subtitle">ou cliquez pour parcourir</div>
             <input ref={fileInputRef} type="file" className="file-input" accept=".xlsx,.xls" onChange={(e) => e.target.files[0] && handleFileSelect(e.target.files[0])} />
@@ -3170,11 +3179,17 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
   const [selectedFeaturedIndex, setSelectedFeaturedIndex] = useState(null);
   const fileInputRef = useRef(null);
 
-  useEffect(() => {
+  // Synchronise l'événement présélectionné et réinitialise le formulaire
+  // à la fermeture (ajustement pendant le rendu, motif officiel React)
+  const [prevPreselectedEventId, setPrevPreselectedEventId] = useState(preselectedEventId);
+  if (preselectedEventId !== prevPreselectedEventId) {
+    setPrevPreselectedEventId(preselectedEventId);
     if (preselectedEventId) setSelectedEventId(preselectedEventId);
-  }, [preselectedEventId]);
+  }
 
-  useEffect(() => {
+  const [prevIsOpenMedia, setPrevIsOpenMedia] = useState(isOpen);
+  if (isOpen !== prevIsOpenMedia) {
+    setPrevIsOpenMedia(isOpen);
     if (!isOpen) {
       setSetAsFeatured(false);
       setSelectedFeaturedIndex(null);
@@ -3186,7 +3201,7 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
       setSelectedEventId(preselectedEventId || '');
       setVideoUrl('');
     }
-  }, [isOpen, preselectedEventId]);
+  }
 
   if (!isOpen) return null;
 
@@ -3291,7 +3306,7 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header"><h2>Ajouter des contenus média</h2><button onClick={onClose}>✕</button></div>
+        <div className="modal-header"><h2>Ajouter des contenus média</h2><button onClick={onClose}><X size={16} /></button></div>
         <div className="modal-body">
           <form onSubmit={handleSubmit} id="add-media-form">
             <div className="media-type-selector">
@@ -3316,7 +3331,7 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
               <div className="form-group modal-full">
                 <label>Photos *</label>
                 <div className={`media-upload-area ${isDragActive ? 'drag-active' : ''}`} onDragOver={(e) => { e.preventDefault(); setIsDragActive(true); }} onDragLeave={(e) => { e.preventDefault(); setIsDragActive(false); }} onDrop={(e) => { e.preventDefault(); setIsDragActive(false); const droppedFiles = Array.from(e.dataTransfer.files); if (droppedFiles.length > 0) handleFilesSelect(droppedFiles); }} onClick={() => fileInputRef.current?.click()}>
-                  <div className="import-icon">🖼️</div>
+                  <div className="import-icon"></div>
                   <div className="import-title">Glissez-déposez vos photos ici</div>
                   <div className="import-subtitle">ou cliquez pour parcourir</div>
                   <input ref={fileInputRef} type="file" className="file-input" accept="image/jpeg,image/png,image/jpg,image/gif,image/webp" multiple onChange={(e) => e.target.files && handleFilesSelect(Array.from(e.target.files))} />
@@ -3350,7 +3365,7 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
                         <button type="button" className="text-sm text-amber-600 hover:text-amber-800 flex items-center gap-1" onClick={handleUnselectFeatured}>✖ Retirer la sélection</button>
                       </div>
                     )}
-                    <p className="text-xs text-gray-500 mt-2">{selectedFeaturedIndex !== null ? `⭐ "${previews[selectedFeaturedIndex]?.name}" sera l'image à la une de cette activité` : 'Cliquez sur une photo pour la définir comme image à la une'}</p>
+                    <p className="text-xs text-gray-500 mt-2">{selectedFeaturedIndex !== null ? `"${previews[selectedFeaturedIndex]?.name}" sera l'image à la une de cette activité` : 'Cliquez sur une photo pour la définir comme image à la une'}</p>
                   </div>
                 )}
                 
@@ -3385,17 +3400,6 @@ const AddMediaModal = ({ isOpen, onClose, onAdd, isLoading = false, events = [],
           <button type="submit" form="add-media-form" className="btn-add" disabled={isLoading}><IconPlus /> {isLoading ? 'Ajout en cours...' : (mediaType === 'video' ? 'Ajouter la vidéo' : `Ajouter ${files.length} photo(s)`)}</button>
         </div>
       </div>
-    </div>
-  );
-};
-
-// --- PAGINATION COMPONENT ---
-const Pagination = ({ currentPage, totalPages, onPageChange }) => {
-  return (
-    <div className="pagination">
-      <button className="pagination-btn" onClick={() => onPageChange(currentPage - 1)} disabled={currentPage === 1}>‹</button>
-      <span className="pagination-info">Page {currentPage} sur {totalPages}</span>
-      <button className="pagination-btn" onClick={() => onPageChange(currentPage + 1)} disabled={currentPage === totalPages}>›</button>
     </div>
   );
 };
@@ -3471,7 +3475,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
       <div className="modal-content modal-content-media" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{currentMedia.title}</h2>
-          <button onClick={onClose}>✕</button>
+          <button onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
           <div className="media-viewer">
@@ -3480,7 +3484,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
                 embedUrl.includes('facebook') ? (
                   <div className="text-center p-8 bg-gray-100 rounded-lg">
                     <img src={currentMedia.thumbnail || '/default-video-thumb.jpg'} alt={currentMedia.title} className="max-h-64 mx-auto rounded-lg mb-4" />
-                    <a href={currentMedia.video_url || currentMedia.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">▶️ Ouvrir sur Facebook</a>
+                    <a href={currentMedia.video_url || currentMedia.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">Ouvrir sur Facebook</a>
                   </div>
                 ) : (
                   <div className="relative" style={{ paddingBottom: '56.25%', height: 0 }}>
@@ -3490,7 +3494,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
               ) : (
                 <div className="text-center p-8 bg-gray-100 rounded-lg cursor-pointer" onClick={() => window.open(currentMedia.video_url || currentMedia.url, '_blank')}>
                   <img src={currentMedia.thumbnail || '/default-video-thumb.jpg'} alt={currentMedia.title} className="max-h-64 mx-auto rounded-lg mb-4" />
-                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">▶️ Regarder sur {getPlatformName(currentMedia.video_url || currentMedia.url)}</div>
+                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">Regarder sur {getPlatformName(currentMedia.video_url || currentMedia.url)}</div>
                 </div>
               )
             ) : (
@@ -3556,7 +3560,7 @@ const PastEventContentModal = ({ isOpen, onClose, date, events, mediaData }) => 
     <>
       <div className="modal-overlay past-event-modal" onClick={onClose}>
         <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-          <div className="modal-header"><h2>📅 {formattedDate}</h2><button onClick={onClose}>✕</button></div>
+          <div className="modal-header"><h2>{formattedDate}</h2><button onClick={onClose}><X size={16} /></button></div>
           <div className="modal-body">
             {eventsOnDate.length === 0 ? (
               <div className="no-media"><p>Aucune activité programmée à cette date.</p></div>
@@ -3576,7 +3580,7 @@ const PastEventContentModal = ({ isOpen, onClose, date, events, mediaData }) => 
                     {event.moderateur && <p style={{ fontSize: '0.85rem' }}><strong>Modérateur :</strong> {event.moderateur}</p>}
                     {eventMedia.length > 0 && (
                       <div className="past-event-media">
-                        <h4>📸 Médias associés</h4>
+                        <h4>Médias associés</h4>
                         <div className="media-gallery">
                           {eventMedia.map(media => (
                             <div key={media.id} className="media-gallery-item" onClick={() => openMediaViewer(media, eventMedia)}>
@@ -3610,7 +3614,7 @@ const PastEventContentModal = ({ isOpen, onClose, date, events, mediaData }) => 
 // --- MAIN PAGE ---
 export default function Programmes() {
   const { props } = usePage();
-  const { initialClassList = [], initialClassHistory = [], currentClass = null, galleryMedia = [] } = props;
+  const { initialClassList = [], initialClassHistory = [], galleryMedia = [] } = props;
 
   const [classList, setClassList] = useState(initialClassList || []);
   const [classHistory, setClassHistory] = useState(initialClassHistory || []);
@@ -3771,94 +3775,116 @@ export default function Programmes() {
     });
   }, [galleryData]);
 
-  // Charger l'historique depuis le backend
-  const loadHistoryProgrammes = useCallback(async () => {
+  // Bascule du mode chargement pendant le rendu quand les critères changent
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const historyFetchKey = JSON.stringify([historyFilters, historySortOrder, historyCurrentPage, historyItemsPerPage]);
+  const [prevHistoryFetchKey, setPrevHistoryFetchKey] = useState(historyFetchKey);
+  if (prevHistoryFetchKey !== historyFetchKey) {
+    setPrevHistoryFetchKey(historyFetchKey);
     setHistoryLoading(true);
-    try {
-      const params = {};
-      if (historyFilters.search && historyFilters.search.trim() !== '') {
-        params.search = historyFilters.search.trim();
-      }
-      if (historyFilters.year && historyFilters.year !== 'all') {
-        params.year = historyFilters.year;
-      }
-      if (historyFilters.month && historyFilters.month !== 'all') {
-        params.month = historyFilters.month;
-      }
-      params.sort_order = historySortOrder;
-      params.page = historyCurrentPage;
-      params.per_page = historyItemsPerPage;
-      
-      const response = await axios.get(withBasePath("", '/conducteur/programmes/history/filter'), { params });
-      
-      if (response.data.success) {
-        setHistoryData(response.data.data);
-        setHistoryPagination(response.data.pagination);
-      } else {
-        showToast(response.data.message || 'Erreur lors du chargement', 'error');
-      }
-    } catch (error) {
-      console.error('Erreur chargement historique:', error);
-      showToast('Erreur lors du chargement des données', 'error');
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, [historyFilters, historySortOrder, historyCurrentPage, historyItemsPerPage]);
+  }
 
   // Charger la galerie depuis le backend
-  const loadGalleryMedia = useCallback(async () => {
+  // Idem pour la galerie : chargement activé pendant le rendu, pas dans l'effet.
+  const galleryFetchKey = JSON.stringify([galleryFilters, galleryCurrentPage, galleryItemsPerPage]);
+  const [prevGalleryFetchKey, setPrevGalleryFetchKey] = useState(galleryFetchKey);
+  if (prevGalleryFetchKey !== galleryFetchKey) {
+    setPrevGalleryFetchKey(galleryFetchKey);
     setGalleryLoading(true);
-    try {
-      const params = {};
-      if (galleryFilters.search && galleryFilters.search.trim() !== '') {
-        params.search = galleryFilters.search.trim();
-      }
-      if (galleryFilters.month && galleryFilters.month !== '') {
-        params.month = galleryFilters.month;
-      }
-      if (galleryFilters.year && galleryFilters.year !== '') {
-        params.year = galleryFilters.year;
-      }
-      if (galleryFilters.type && galleryFilters.type !== 'all') {
-        params.type = galleryFilters.type;
-      }
-      params.sort_order = galleryFilters.sort_order;
-      params.page = galleryCurrentPage;
-      params.per_page = galleryItemsPerPage;
-      
-      const response = await axios.get(withBasePath("", '/conducteur/galerie/filter'), { params });
-      
-      if (response.data.success) {
-        setGalleryData(response.data.data);
-        setGalleryPagination(response.data.pagination);
-      } else {
-        showToast(response.data.message || 'Erreur lors du chargement', 'error');
-      }
-    } catch (error) {
-      console.error('Erreur chargement galerie:', error);
-      showToast('Erreur lors du chargement de la galerie', 'error');
-    } finally {
-      setGalleryLoading(false);
-    }
-  }, [galleryFilters, galleryCurrentPage, galleryItemsPerPage]);
+  }
 
-  // Recharger quand les filtres ou la page changent
+  // Chargement de l'historique : setState uniquement dans les callbacks de
+  // promesse (pattern propre react-hooks/set-state-in-effect).
   useEffect(() => {
-    loadHistoryProgrammes();
+    const params = {};
+    if (historyFilters.search && historyFilters.search.trim() !== '') {
+      params.search = historyFilters.search.trim();
+    }
+    if (historyFilters.year && historyFilters.year !== 'all') {
+      params.year = historyFilters.year;
+    }
+    if (historyFilters.month && historyFilters.month !== 'all') {
+      params.month = historyFilters.month;
+    }
+    params.sort_order = historySortOrder;
+    params.page = historyCurrentPage;
+    params.per_page = historyItemsPerPage;
+
+    axios.get(withBasePath("", '/conducteur/programmes/history/filter'), { params })
+      .then((response) => {
+        if (response.data.success) {
+          setHistoryData(response.data.data);
+          setHistoryPagination(response.data.pagination);
+        } else {
+          showToast(response.data.message || 'Erreur lors du chargement', 'error');
+        }
+      })
+      .catch((error) => {
+        console.error('Erreur chargement historique:', error);
+        showToast('Erreur lors du chargement des données', 'error');
+      })
+      .finally(() => setHistoryLoading(false));
   }, [historyFilters, historySortOrder, historyCurrentPage]);
 
+  // Chargement de la galerie : même pattern que l'historique.
   useEffect(() => {
-    loadGalleryMedia();
+    const params = {};
+    if (galleryFilters.search && galleryFilters.search.trim() !== '') {
+      params.search = galleryFilters.search.trim();
+    }
+    if (galleryFilters.month && galleryFilters.month !== '') {
+      params.month = galleryFilters.month;
+    }
+    if (galleryFilters.year && galleryFilters.year !== '') {
+      params.year = galleryFilters.year;
+    }
+    if (galleryFilters.type && galleryFilters.type !== 'all') {
+      params.type = galleryFilters.type;
+    }
+    params.sort_order = galleryFilters.sort_order;
+    params.page = galleryCurrentPage;
+    params.per_page = galleryItemsPerPage;
+
+    axios.get(withBasePath("", '/conducteur/galerie/filter'), { params })
+      .then((response) => {
+        if (response.data.success) {
+          setGalleryData(response.data.data);
+          setGalleryPagination(response.data.pagination);
+        } else {
+          showToast(response.data.message || 'Erreur lors du chargement', 'error');
+        }
+      })
+      .catch((error) => {
+        console.error('Erreur chargement galerie:', error);
+        showToast('Erreur lors du chargement de la galerie', 'error');
+      })
+      .finally(() => setGalleryLoading(false));
   }, [galleryFilters, galleryCurrentPage]);
 
   // Réinitialiser la page quand les filtres changent
-  useEffect(() => {
-    setHistoryCurrentPage(1);
-  }, [historyFilters, historySortOrder]);
+    // Réinitialisation pendant le rendu quand les dépendances changent
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const [prevResetDeps1, setprevResetDeps1] = useState(null);
+  if (
+      prevResetDeps1 === null ||
+      prevResetDeps1.length !== [historyFilters, historySortOrder].length ||
+      [historyFilters, historySortOrder].some((d, i) => d !== prevResetDeps1[i])
+  ) {
+      setprevResetDeps1([historyFilters, historySortOrder]);
+      setHistoryCurrentPage(1);
+  }
 
-  useEffect(() => {
-    setGalleryCurrentPage(1);
-  }, [galleryFilters]);
+    // Réinitialisation pendant le rendu quand les dépendances changent
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const [prevResetDeps2, setprevResetDeps2] = useState(null);
+  if (
+      prevResetDeps2 === null ||
+      prevResetDeps2.length !== [galleryFilters].length ||
+      [galleryFilters].some((d, i) => d !== prevResetDeps2[i])
+  ) {
+      setprevResetDeps2([galleryFilters]);
+      setGalleryCurrentPage(1);
+  }
 
   const resetHistoryFilters = () => {
     setHistoryFilters({ search: '', year: 'all', month: 'all' });
@@ -3913,7 +3939,6 @@ export default function Programmes() {
   const handleDateClick = (date) => { setActiveCalendarDate(date); setSelectedDate(date); setIsDateContentModalOpen(true); };
   const handleHistoricalCardClick = (event) => { setSelectedDate(new Date(event.start_date)); setIsDateContentModalOpen(true); };
   const closeDateContentModal = () => { setIsDateContentModalOpen(false); setSelectedDate(null); setActiveCalendarDate(null); };
-  const handleClearDateFilter = () => setActiveCalendarDate(null);
   const openEventModal = (event = null) => { setEditingEvent(event); setIsEventModalOpen(true); };
   const closeEventModal = () => { setIsEventModalOpen(false); setEditingEvent(null); };
   const openImportModal = () => setIsImportModalOpen(true);
@@ -4031,7 +4056,7 @@ export default function Programmes() {
           return m;
         }));
         
-        showToast('⭐ Image à la une définie avec succès', 'success');
+        showToast('Image à la une définie avec succès', 'success');
       } else {
         showToast(response.data.message || 'Erreur lors de la mise à jour', 'error');
       }
@@ -4079,8 +4104,6 @@ export default function Programmes() {
     } });
   };
 
-  const handleAddMediaToGroup = (group) => { if (group.id !== 'without_event') openAddMediaModal(parseInt(group.id)); else openAddMediaModal(); };
-  const handleSelectAllMediaInGroup = (group) => { setSelectedGalleryMediaIds(group.medias.map(m => m.id)); setIsGallerySelectionMode(true); };
   const handleScrollLeft = (groupId) => { const container = scrollRefs.current[groupId]; if (container) container.scrollBy({ left: -300, behavior: 'smooth' }); };
   const handleScrollRight = (groupId) => { const container = scrollRefs.current[groupId]; if (container) container.scrollBy({ left: 300, behavior: 'smooth' }); };
   const checkScrollButtons = (groupId) => { const container = scrollRefs.current[groupId]; if (!container) return { hasLeftScroll: false, hasRightScroll: false }; return { hasLeftScroll: container.scrollLeft > 0, hasRightScroll: container.scrollLeft + container.clientWidth < container.scrollWidth - 10 }; };
@@ -4091,6 +4114,9 @@ export default function Programmes() {
     const intervals = {};
     Object.keys(scrollRefs.current).forEach(groupId => { updateScrollState(groupId); intervals[groupId] = setInterval(() => updateScrollState(groupId), 500); });
     return () => { Object.values(intervals).forEach(interval => clearInterval(interval)); };
+    // Volontaire : les intervalles ne se recréent que quand la galerie
+    // groupée change ; updateScrollState lit le DOM via des refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupedGalleryMedia]);
 
   const handleSaveEventModal = async (activities, eventId = null) => {
@@ -4149,7 +4175,6 @@ export default function Programmes() {
   const handleEditEvent = (event) => openEventModal(event);
   const handleGoBack = () => router.visit(withBasePath("", '/conducteur/dashboard'));
   const handleViewAllProgrammes = () => router.visit(withBasePath("", '/conducteur/programmes/all'));
-  const handleViewAllHistory = () => router.visit(withBasePath("", '/conducteur/programmes/history'));
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [qrPayload, setQrPayload] = useState(null);
@@ -4293,8 +4318,8 @@ export default function Programmes() {
     const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
     return (
       <div className="empty-dialog" onClick={onCreateClick}>
-        <div className="empty-dialog-icon">📋</div>
-        <div className="empty-dialog-title">✨ Programme de la classe</div>
+        <div className="empty-dialog-icon"></div>
+        <div className="empty-dialog-title">Programme de la classe</div>
         <div className="empty-dialog-message">
           {activeCalendarDate
             ? `Aucun programme pour le ${formatDateFrench(activeCalendarDate)}. Créez-en un !`
@@ -4317,7 +4342,7 @@ export default function Programmes() {
           <>
             <HeroCarousel mediaImages={mediaData} pastEvents={pastEvents} />
             <div className="action-bar">
-              <h2>🔥 ACTIVITÉS EN COURS<span className="badge-count">{filteredEvents.length} activité(s){!activeCalendarDate && ` - ${currentMonthCapitalized} ${calendarMonth.getFullYear()}`}{activeCalendarDate && ` - ${formatDateFrench(activeCalendarDate)}`}</span></h2>
+              <h2>ACTIVITÉS EN COURS<span className="badge-count">{filteredEvents.length} activité(s){!activeCalendarDate && ` - ${currentMonthCapitalized} ${calendarMonth.getFullYear()}`}{activeCalendarDate && ` - ${formatDateFrench(activeCalendarDate)}`}</span></h2>
               <div className="action-buttons">
                 <button className="btn-import" onClick={openImportModal}><IconUpload /> Import Excel</button>
                 <button className="btn-agenda" onClick={() => openEventModal()}><IconPlus /> Créer un programme</button>
@@ -4367,7 +4392,7 @@ export default function Programmes() {
                                       title={full ? 'Limite de 20 photos atteinte' : 'Prendre une photo'}
                                       style={{ background: full ? '#6b7280' : '#7c3aed', marginLeft: 6 }}
                                     >
-                                      📷 {photoCount}/20
+                                      {photoCount}/20
                                     </button>
                                   );
                                 })()}
@@ -4395,7 +4420,7 @@ export default function Programmes() {
         return (
           <>
             <div className="action-bar">
-              <h2>📜 DERNIÈRES ACTIVITÉS</h2>
+              <h2>DERNIÈRES ACTIVITÉS</h2>
               <div className="action-buttons">
                 <span className="badge-count">{historyPagination.total} activité(s)</span>
               </div>
@@ -4516,7 +4541,7 @@ export default function Programmes() {
                     </>
                   ) : (
                     <div className="empty-state">
-                      <div className="empty-icon">📜</div>
+                      <div className="empty-icon"></div>
                       <div className="empty-title">Aucune activité trouvée</div>
                       <div className="empty-message">Aucune activité ne correspond à vos critères de recherche.</div>
                       <button className="btn-clear" onClick={resetHistoryFilters} style={{ marginTop: '20px' }}>Réinitialiser les filtres</button>
@@ -4538,7 +4563,7 @@ export default function Programmes() {
                 <input 
                   type="text" 
                   className="gallery-filter-input" 
-                  placeholder="🔍 Rechercher par titre ou description..." 
+                  placeholder="Rechercher par titre ou description..." 
                   value={galleryFilters.search} 
                   onChange={(e) => setGalleryFilters(prev => ({ ...prev, search: e.target.value }))} 
                 />
@@ -4567,9 +4592,9 @@ export default function Programmes() {
                   value={galleryFilters.type} 
                   onChange={(e) => setGalleryFilters(prev => ({ ...prev, type: e.target.value }))}
                 >
-                  <option value="all">📷 Tous les types</option>
-                  <option value="photo">🖼️ Photos uniquement</option>
-                  <option value="video">🎬 Vidéos uniquement</option>
+                  <option value="all">Tous les types</option>
+                  <option value="photo">Photos uniquement</option>
+                  <option value="video">Vidéos uniquement</option>
                 </select>
                 <select 
                   className="gallery-filter-select" 
@@ -4615,7 +4640,7 @@ export default function Programmes() {
                               </span>
                             )}
                             <span className="text-xs text-gray-500 ml-2">
-                              📷 {imagesCount} | 🎬 {videosCount}
+                              {imagesCount} | {videosCount}
                             </span>
                           </div>
                           <div className="group-actions">
@@ -4767,7 +4792,7 @@ export default function Programmes() {
                 })
               ) : (
                 <div className="empty-state" style={{ margin: 0 }}>
-                  <div className="empty-icon">📸</div>
+                  <div className="empty-icon"></div>
                   <div className="empty-title">Aucun média trouvé</div>
                   <div className="empty-message">
                     {galleryPagination.total === 0 && !galleryFilters.search && !galleryFilters.month && !galleryFilters.year && galleryFilters.type === 'all'
@@ -4911,7 +4936,7 @@ export default function Programmes() {
         <div className="qr-modal-overlay" onClick={closeQrModal}>
           <div className="qr-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="qr-modal-header">
-              <h3>📲 Code QR — Présence</h3>
+              <h3>Code QR — Présence</h3>
               <button className="qr-modal-close" onClick={closeQrModal}>✕</button>
             </div>
             <div className="qr-modal-body">
@@ -4936,10 +4961,10 @@ export default function Programmes() {
                   <div className="qr-modal-url">{qrPayload.scanUrl}</div>
                   <div className="qr-modal-actions">
                     <button className="btn-qr-copy" onClick={copyQrLink}>
-                      📋 Copier le lien
+                      Copier le lien
                     </button>
                     <button className="btn-qr-print" onClick={printQr}>
-                      🖨️ Imprimer
+                      Imprimer
                     </button>
                   </div>
                 </>
@@ -4959,7 +4984,7 @@ export default function Programmes() {
               {/* En-tête */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
                 <div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#1e1b4b' }}>📷 Photo en direct</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#1e1b4b' }}>Photo en direct</div>
                   <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>{livePhotoEvent.title}</div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -4992,7 +5017,7 @@ export default function Programmes() {
                       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10
                     }}
                   >
-                    <span style={{ fontSize: 48 }}>📷</span>
+                    <span style={{ fontSize: 48 }}></span>
                     <span style={{ fontSize: 15, fontWeight: 700, color: count >= 20 ? '#9ca3af' : '#7c3aed' }}>
                       {count >= 20 ? 'Limite atteinte' : 'Appuyer pour prendre une photo'}
                     </span>
@@ -5012,14 +5037,14 @@ export default function Programmes() {
                       onClick={() => { setCapturedPhoto(null); if (livePhotoInputRef.current) livePhotoInputRef.current.value = ''; livePhotoInputRef.current?.click(); }}
                       style={{ flex: 1, padding: '12px 0', borderRadius: 12, border: '2px solid #e5e7eb', background: '#f9fafb', fontWeight: 700, cursor: 'pointer', fontSize: 14 }}
                     >
-                      🔄 Reprendre
+                      Reprendre
                     </button>
                     <button
                       onClick={saveLivePhoto}
                       disabled={isUploadingPhoto}
                       style={{ flex: 2, padding: '12px 0', borderRadius: 12, border: 'none', background: isUploadingPhoto ? '#9ca3af' : '#7c3aed', color: '#fff', fontWeight: 700, cursor: isUploadingPhoto ? 'not-allowed' : 'pointer', fontSize: 14 }}
                     >
-                      {isUploadingPhoto ? 'Sauvegarde...' : '✅ Sauvegarder'}
+                      {isUploadingPhoto ? 'Sauvegarde...' : 'Sauvegarder'}
                     </button>
                   </div>
                 </div>

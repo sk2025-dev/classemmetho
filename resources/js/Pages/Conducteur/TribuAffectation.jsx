@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, router, Head } from "@inertiajs/react";
 import Select from "react-select";
 import { withBasePath } from "../../Utils/urlHelper";
@@ -226,13 +226,25 @@ export default function TribuAffectation({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [search, selectedVilles, selectedProfessions, ageMin, ageMax].length ||
+        [search, selectedVilles, selectedProfessions, ageMin, ageMax].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([search, selectedVilles, selectedProfessions, ageMin, ageMax]);
         setCurrentPage(1);
-    }, [search, selectedVilles, selectedProfessions, ageMin, ageMax]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp1, setprevtotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp1) {
+        setprevtotalPagesClamp1(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     const toggleMembre = (id) => {
         setSelectedIds((prev) => {

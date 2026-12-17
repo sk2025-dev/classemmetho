@@ -1,29 +1,26 @@
-import React from "react";
-import { Link } from "@inertiajs/react";
 import {
     EyeIcon,
     PencilIcon,
     UserGroupIcon,
-    PhoneIcon,
 } from "@heroicons/react/24/outline";
 import ProfilePhoto from "@/Components/ProfilePhoto";
 
 const TabAnnuaire = ({
     annuaireData = [],
     stats = {},
-    classes = [],
-    onViewMember,
-    onEditMember,
+    _classes = [],
+    _onViewMember,
+    _onEditMember,
 }) => {
     const formatRole = (role) => {
-        const emojis = {
-            admin: "👑",
-            conducteur: "🟢",
-            pasteur: "✝️",
-            responsable_famille: "🏠",
-            membre_famille: "👤",
+        const labels = {
+            admin: "Administrateur",
+            conducteur: "Conducteur",
+            pasteur: "Pasteur",
+            responsable_famille: "Responsable famille",
+            membre_famille: "Membre famille",
         };
-        return `${emojis[role] || "👤"} ${role}`;
+        return labels[role] || role;
     };
 
     return (
@@ -184,8 +181,8 @@ const TabAnnuaire = ({
                                             }`}
                                         >
                                             {member.is_active
-                                                ? "✅ Actif"
-                                                : "❌ Inactif"}
+                                                ? "Actif"
+                                                : "Inactif"}
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">

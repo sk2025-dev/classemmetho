@@ -7,19 +7,19 @@ import VerticalTicker from "../Components/VerticalTicker";
 export default function App() {
     // Messages d'exemple
     const flashMessages = [
-        { id: 1, text: "✝️ La messe dominicale commence à 10h30" },
+        { id: 1, text: "La messe dominicale commence à 10h30" },
         {
             id: 2,
-            text: "📢 Inscription baptême : délai limite 15 mars 2026",
+            text: "Inscription baptême : délai limite 15 mars 2026",
         },
-        { id: 3, text: "🎉 Bienvenue aux nouveaux membres de la paroisse" },
+        { id: 3, text: "Bienvenue aux nouveaux membres de la paroisse" },
         {
             id: 4,
-            text: "🙏 Prière communautaire vendredi à 19h en l'église",
+            text: "Prière communautaire vendredi à 19h en l'église",
         },
         {
             id: 5,
-            text: "👨‍👩‍👧‍👦 Réunion parents confirmands 12 mars à 18h30",
+            text: "Réunion parents confirmands 12 mars à 18h30",
         },
     ];
 
@@ -76,16 +76,16 @@ export default function App() {
                             paddingLeft: "20px",
                         }}
                     >
-                        <li>✅ Animation slideInFromTop avec opacity</li>
-                        <li>✅ Changement automatique tous les 4 secondes</li>
-                        <li>✅ Label fixe à gauche</li>
-                        <li>✅ Texte blanc sur fond rouge foncé</li>
-                        <li>✅ Hauteur 40px (hauteur fixe)</li>
-                        <li>✅ Utilise useState et useEffect</li>
+                        <li>Animation slideInFromTop avec opacity</li>
+                        <li>Changement automatique tous les 4 secondes</li>
+                        <li>Label fixe à gauche</li>
+                        <li>Texte blanc sur fond rouge foncé</li>
+                        <li>Hauteur 40px (hauteur fixe)</li>
+                        <li>Utilise useState et useEffect</li>
                         <li>
-                            ✅ Styles centralisés avec objets COLORS et STYLES
+                            Styles centralisés avec objets COLORS et STYLES
                         </li>
-                        <li>✅ Animation CSS dans &lt;style jsx global&gt;</li>
+                        <li>Animation CSS dans &lt;style jsx global&gt;</li>
                     </ul>
                 </div>
             </div>

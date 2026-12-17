@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, router, useForm, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {
@@ -128,7 +128,7 @@ const TribuFormModal = ({ isOpen, onClose, tribu, toast }) => {
             });
             clearErrors();
         }
-    }, [isOpen, tribu, setData]);
+    }, [isOpen, tribu, setData, clearErrors]);
 
     if (!isOpen) return null;
 
@@ -245,15 +245,25 @@ export default function Tribus({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [search].length ||
+        [search].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([search]);
         setCurrentPage(1);
-    }, [search]);
+    }
 
-    useEffect(() => {
-        if (currentPage > totalPages) {
-            setCurrentPage(totalPages);
-        }
-    }, [totalPages, currentPage]);
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp1, setprevtotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp1) {
+        setprevtotalPagesClamp1(totalPages);
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }
 
     const handleDelete = () => {
         if (!deletingTribu) return;

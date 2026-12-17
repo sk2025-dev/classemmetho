@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import Select2Single from "../../Components/Select2Single";
@@ -274,14 +274,25 @@ export default function TribuPresencesOverview({
         setMembresActivitePage(1);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [tribuFiltreMembresActivite].length ||
+        [tribuFiltreMembresActivite].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([tribuFiltreMembresActivite]);
         setMembresActivitePage(1);
-    }, [tribuFiltreMembresActivite]);
+    }
 
-    useEffect(() => {
-        if (membresActivitePage > membresActiviteTotalPages)
-            setMembresActivitePage(membresActiviteTotalPages);
-    }, [membresActiviteTotalPages, membresActivitePage]);
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevmembresActiviteTotalPagesClamp1, setprevmembresActiviteTotalPagesClamp1] = useState(membresActiviteTotalPages);
+    if (membresActiviteTotalPages !== prevmembresActiviteTotalPagesClamp1) {
+        setprevmembresActiviteTotalPagesClamp1(membresActiviteTotalPages);
+        if (membresActivitePage > membresActiviteTotalPages) setMembresActivitePage(membresActiviteTotalPages);
+    }
 
     const tribuColorById = useMemo(() => {
         const map = {};
@@ -309,7 +320,7 @@ export default function TribuPresencesOverview({
         [activitesMoisCourant],
     );
     const maxPresentsTop = topActivites[0]?.presents || 1;
-    const MEDALS = ["🥇", "🥈", "🥉"];
+    const MEDALS = ["1er", "2e", "3e"];
     const MEDAL_BAR_COLORS = ["bg-amber-500", "bg-gray-400", "bg-amber-700"];
 
     // --- Sélection (pills + dropdown) ---
@@ -344,13 +355,25 @@ export default function TribuPresencesOverview({
         marquerPage * marquerPerPage,
     );
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps2, setprevResetDeps2] = useState(null);
+    if (
+        prevResetDeps2 === null ||
+        prevResetDeps2.length !== [selectedActiviteId].length ||
+        [selectedActiviteId].some((d, i) => d !== prevResetDeps2[i])
+    ) {
+        setprevResetDeps2([selectedActiviteId]);
         setMarquerPage(1);
-    }, [selectedActiviteId]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevmarquerTotalPagesClamp1, setprevmarquerTotalPagesClamp1] = useState(marquerTotalPages);
+    if (marquerTotalPages !== prevmarquerTotalPagesClamp1) {
+        setprevmarquerTotalPagesClamp1(marquerTotalPages);
         if (marquerPage > marquerTotalPages) setMarquerPage(marquerTotalPages);
-    }, [marquerTotalPages, marquerPage]);
+    }
 
     // --- Tab: Statistiques ---
     const statsActivites = activites.slice(0, 8);
@@ -376,9 +399,13 @@ export default function TribuPresencesOverview({
         absencesPage * absencesPerPage,
     );
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevabsencesTotalPagesClamp2, setprevabsencesTotalPagesClamp2] = useState(absencesTotalPages);
+    if (absencesTotalPages !== prevabsencesTotalPagesClamp2) {
+        setprevabsencesTotalPagesClamp2(absencesTotalPages);
         if (absencesPage > absencesTotalPages) setAbsencesPage(absencesTotalPages);
-    }, [absencesTotalPages, absencesPage]);
+    }
 
     const membreActivitesAbsentes = (membre) =>
         membre.presences
@@ -415,13 +442,25 @@ export default function TribuPresencesOverview({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps3, setprevResetDeps3] = useState(null);
+    if (
+        prevResetDeps3 === null ||
+        prevResetDeps3.length !== [search, tribuFiltre].length ||
+        [search, tribuFiltre].some((d, i) => d !== prevResetDeps3[i])
+    ) {
+        setprevResetDeps3([search, tribuFiltre]);
         setCurrentPage(1);
-    }, [search, tribuFiltre]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp3, setprevtotalPagesClamp3] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp3) {
+        setprevtotalPagesClamp3(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     return (
         <>

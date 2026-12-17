@@ -1,74 +1,28 @@
 import { useMemo, useState } from "react";
+import {
+    BarChart3,
+    CalendarDays,
+    CalendarRange,
+    Users,
+    AlertTriangle,
+    TrendingUp,
+    Landmark,
+    CheckCircle2,
+} from "lucide-react";
 import { withBasePath } from "@/Utils/urlHelper";
+import Pagination, { useClientPagination } from "@/Components/Pagination";
 
 
 const TABS = [
-    { id: "classe", label: "Par classe", icon: "📊" },
-    { id: "activite", label: "Par activité", icon: "📅" },
-    { id: "periode", label: "Par période", icon: "📆" },
-    { id: "participants", label: "Participants", icon: "👥" },
-    { id: "alertes", label: "Alertes", icon: "⚠️" },
-    { id: "tendances", label: "Tendances classe", icon: "📈" },
+    { id: "classe", label: "Par classe", icon: BarChart3 },
+    { id: "activite", label: "Par activité", icon: CalendarDays },
+    { id: "periode", label: "Par période", icon: CalendarRange },
+    { id: "participants", label: "Participants", icon: Users },
+    { id: "alertes", label: "Alertes", icon: AlertTriangle },
+    { id: "tendances", label: "Tendances classe", icon: TrendingUp },
 ];
 
-function BarRow({ name, pct, present, total, color }) {
-    return (
-        <div
-            style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                marginBottom: 18,
-            }}
-        >
-            <div
-                style={{
-                    width: 150,
-                    fontSize: 14,
-                    color: "#333",
-                    flexShrink: 0,
-                }}
-            >
-                {name}
-            </div>
-            <div
-                style={{
-                    flex: 1,
-                    background: "#eee",
-                    borderRadius: 20,
-                    height: 12,
-                    overflow: "hidden",
-                }}
-            >
-                <div
-                    style={{
-                        width: `${pct}%`,
-                        height: "100%",
-                        borderRadius: 20,
-                        background: color,
-                        transition: "width 0.6s",
-                    }}
-                />
-            </div>
-            <div
-                style={{
-                    fontSize: 15,
-                    fontWeight: 700,
-                    width: 44,
-                    textAlign: "right",
-                    color,
-                }}
-            >
-                {pct}%
-            </div>
-            <div style={{ fontSize: 12, color: "#aaa", width: 44 }}>
-                {present}/{total}
-            </div>
-        </div>
-    );
-}
-
-function KpiCard({ icon, value, label, badge, badgeColor, badgeBg }) {
+function KpiCard({ icon: Icon, value, label, badge, badgeColor, badgeBg }) {
     return (
         <div
             style={{
@@ -95,7 +49,7 @@ function KpiCard({ icon, value, label, badge, badgeColor, badgeBg }) {
             >
                 {badge}
             </span>
-            <div style={{ fontSize: 20, marginBottom: 6 }}>{icon}</div>
+            <div style={{ marginBottom: 6 }}>{Icon && <Icon size={20} />}</div>
             <div style={{ fontSize: 32, fontWeight: 700, color: "#1e2070" }}>
                 {value}
             </div>
@@ -213,9 +167,7 @@ export default function AdminPresenceDashboard({
     participantsData = [],
     activitesParMois2026 = {},
     alertesData = [],
-    tendancesData = [],
     classInsights = {},
-    topActivitesMois = [],
 }) {
     const [activeTab, setActiveTab] = useState("classe");
     const [classePage, setClassePage] = useState(1);
@@ -233,7 +185,7 @@ export default function AdminPresenceDashboard({
     const [alertesSearch, setAlertesSearch] = useState("");
     const [alertesLevelFilter, setAlertesLevelFilter] = useState("all");
     const [alertesSortBy, setAlertesSortBy] = useState("absences_desc");
-    const [activiteStatusFilter, setActiviteStatusFilter] = useState("all"); // Filtre par statut d'activité
+    const [activiteStatusFilter] = useState("all"); // Filtre par statut d'activité
     const [modalAbsencesParticipant, setModalAbsencesParticipant] = useState(null);
     const [participantsPage, setParticipantsPage] = useState(1);
     const PARTICIPANTS_PER_PAGE = 15;
@@ -320,7 +272,7 @@ export default function AdminPresenceDashboard({
         },
     };
 
-    const tab = (id, label, icon) => (
+    const tab = (id, label, Icon) => (
         <button
             key={id}
             onClick={() => setActiveTab(id)}
@@ -339,7 +291,7 @@ export default function AdminPresenceDashboard({
                 transition: "background 0.15s",
             }}
         >
-            <span style={{ fontSize: 14 }}>{icon}</span> {label}
+            <Icon size={14} /> {label}
         </button>
     );
 
@@ -365,7 +317,6 @@ export default function AdminPresenceDashboard({
     const activitesRows = activitesData;
     const periodesRows = periodesData;
     const alertesRows = alertesData;
-    const tendancesRows = tendancesData;
 
     const selectedClassKey =
         selectedClasseId === null ? null : String(selectedClasseId);
@@ -402,20 +353,6 @@ export default function AdminPresenceDashboard({
             uiKey: `${activity.name}-${activity.type ?? "x"}-${activity.id ?? index}`,
         }));
     }, [activities]);
-
-    const allActivitiesGlobalStats = useMemo(() => {
-        const present = allActivitiesData.reduce(
-            (acc, row) => acc + Number(row.attendanceCount ?? 0),
-            0,
-        );
-        const total = allActivitiesData.reduce(
-            (acc, row) => acc + Number(row.totalMembers ?? 0),
-            0,
-        );
-        const pct = total > 0 ? Math.round((present / total) * 100) : 0;
-
-        return { present, total, pct };
-    }, [allActivitiesData]);
 
     const allActiviteSelectionnee = useMemo(() => {
         if (!selectedActiviteKey) return null;
@@ -639,6 +576,17 @@ export default function AdminPresenceDashboard({
         alertesSortBy,
     ]);
 
+    // Pagination globale : 10 alertes par page.
+    const pagAlertes = useClientPagination(alertesRowsFiltres, 10);
+
+    // Classement des activités de la classe sélectionnée, hoisté au niveau
+    // du composant pour pouvoir le paginer (10 par page).
+    const activitesSorted = useMemo(
+        () => [...activitesRowsFiltres].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0)),
+        [activitesRowsFiltres],
+    );
+    const pagActivites = useClientPagination(activitesSorted, 10);
+
     const participantsRowsFiltres = useMemo(() => {
         const needle = participantsSearch.trim().toLowerCase();
 
@@ -671,19 +619,6 @@ export default function AdminPresenceDashboard({
             );
         });
     }, [participantsRows, participantsSearch, participantsStatusFilter]);
-
-    const totalPeriode = periodesRowsFiltres.reduce(
-        (acc, row) => acc + (row.total ?? 0),
-        0,
-    );
-    const presentPeriode = periodesRowsFiltres.reduce(
-        (acc, row) => acc + (row.present ?? 0),
-        0,
-    );
-    const moyennePeriode =
-        totalPeriode > 0
-            ? Math.round((presentPeriode / totalPeriode) * 100)
-            : 0;
 
     return (
         <div style={styles.dash}>
@@ -735,7 +670,7 @@ export default function AdminPresenceDashboard({
             {/* KPI Cards */}
             <div style={styles.kpiGrid}>
                 <KpiCard
-                    icon="🏛️"
+                    icon={Landmark}
                     value={String(stats.total_classes ?? 8)}
                     label="Classes actives"
                     badge="Global"
@@ -743,7 +678,7 @@ export default function AdminPresenceDashboard({
                     badgeColor="#2d2f8f"
                 />
                 <KpiCard
-                    icon="👥"
+                    icon={Users}
                     value={String(stats.total_membres ?? 312)}
                     label="Total membres"
                     badge="+3%"
@@ -751,7 +686,7 @@ export default function AdminPresenceDashboard({
                     badgeColor="#1a7740"
                 />
                 <KpiCard
-                    icon="✔️"
+                    icon={CheckCircle2}
                     value={`${stats.presents_dernier ?? 0}%`}
                     label="Taux de participation global"
                     badge="Toutes classes"
@@ -759,7 +694,7 @@ export default function AdminPresenceDashboard({
                     badgeColor="#1a7740"
                 />
                 <KpiCard
-                    icon="⚠️"
+                    icon={AlertTriangle}
                     value={String(stats.absences_recurrentes ?? 18)}
                     label="Absences récurrentes"
                     badge="Alerte"
@@ -959,24 +894,19 @@ export default function AdminPresenceDashboard({
                 <div style={styles.panel}>
                     {!selectedClass ? (
                         <div style={{ textAlign: "center", padding: "48px 0", color: "#888" }}>
-                            <div style={{ fontSize: 40, marginBottom: 12 }}>📊</div>
+                            <div style={{ marginBottom: 12 }}><BarChart3 size={40} /></div>
                             <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucune classe sélectionnée</div>
                             <div style={{ fontSize: 13 }}>Cliquez sur une carte dans l'onglet <strong>Par classe</strong> pour afficher ses tendances.</div>
                         </div>
                     ) : (() => {
-                        const activitesSorted = [...activitesRowsFiltres].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
                         const barColor = (pct) => pct >= 75 ? "#16a34a" : pct >= 50 ? "#f59e0b" : "#ef4444";
-                        const totalPresents = activitesSorted.reduce((s, a) => s + (a.present ?? 0), 0);
-                        const totalTotal = activitesSorted.reduce((s, a) => s + (a.total ?? 0), 0);
-                        const tauxGlobal = totalTotal > 0 ? Math.min(100, Math.round((totalPresents / totalTotal) * 100)) : selectedClass.pct ?? 0;
-
                         return (
                             <div>
                                 {/* Header classe */}
                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
                                     <div>
                                         <div style={{ fontSize: 20, fontWeight: 800, color: "#1e2070" }}>
-                                            📈 {selectedClass.name}
+                                            {selectedClass.name}
                                         </div>
                                         <div style={{ fontSize: 13, color: "#666", marginTop: 2 }}>
                                             Classement des activités par taux de participation
@@ -998,7 +928,7 @@ export default function AdminPresenceDashboard({
                                         <div style={{ background: "linear-gradient(135deg, #1e2070, #2d2f8f)", borderRadius: 16, padding: "20px 24px", marginBottom: 24, color: "white", display: "flex", alignItems: "center", gap: 24 }}>
                                             <div style={{ flex: 1, minWidth: 0 }}>
                                                 <div style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>
-                                                    🏆 Activité avec le plus de participations
+                                                    Activité avec le plus de participations
                                                 </div>
                                                 <div style={{ fontSize: 18, fontWeight: 800, color: "#fff", marginBottom: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                                     {top.name ?? top.titre ?? "—"}
@@ -1031,16 +961,17 @@ export default function AdminPresenceDashboard({
                                     </div>
                                 ) : (
                                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                        {activitesSorted.map((a, i) => {
+                                        {pagActivites.pageItems.map((a, i) => {
                                             const pct = a.pct ?? 0;
                                             const color = barColor(pct);
                                             const barWidth = pct;
-                                            const medals = ["🥇", "🥈", "🥉"];
-                                            const rank = medals[i] ?? `#${i + 1}`;
+                                            // Rang global : index réel dans le classement,
+                                            // pas dans la seule page courante.
+                                            const rank = `#${(pagActivites.page - 1) * pagActivites.perPage + i + 1}`;
                                             return (
                                                 <div key={i} style={{ background: "#fff", border: "1px solid #e8e8f0", borderRadius: 12, padding: "14px 18px", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
                                                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                                                        <span style={{ fontSize: i < 3 ? 20 : 14, fontWeight: 700, color: "#1e2070", minWidth: 28 }}>{rank}</span>
+                                                        <span style={{ fontSize: (pagActivites.page - 1) * pagActivites.perPage + i < 3 ? 20 : 14, fontWeight: 700, color: "#1e2070", minWidth: 28 }}>{rank}</span>
                                                         <div style={{ flex: 1, minWidth: 0 }}>
                                                             <div style={{ fontWeight: 700, fontSize: 14, color: "#1e2070", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                                                 {a.name ?? a.titre ?? "—"}
@@ -1051,10 +982,10 @@ export default function AdminPresenceDashboard({
                                                     </div>
                                                     <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
                                                         <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "rgba(67,160,71,0.1)", color: "#2e7d32", fontWeight: 600, border: "1px solid rgba(67,160,71,0.2)" }}>
-                                                            ✔ {a.present ?? 0} présents
+                                                            {a.present ?? 0} présents
                                                         </span>
                                                         <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "rgba(229,57,53,0.1)", color: "#c62828", fontWeight: 600, border: "1px solid rgba(229,57,53,0.2)" }}>
-                                                            ✗ {a.absent ?? (a.total ?? 0) - (a.present ?? 0)} absents
+                                                            {a.absent ?? (a.total ?? 0) - (a.present ?? 0)} absents
                                                         </span>
                                                         <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "#f5f5f5", color: "#666", fontWeight: 500, border: "1px solid #e0e0e0", marginLeft: "auto" }}>
                                                             {a.total ?? 0} membres
@@ -1068,6 +999,15 @@ export default function AdminPresenceDashboard({
                                         })}
                                     </div>
                                 )}
+                                <Pagination
+                                    page={pagActivites.page}
+                                    totalPages={pagActivites.totalPages}
+                                    totalItems={activitesSorted.length}
+                                    from={(pagActivites.page - 1) * pagActivites.perPage + 1}
+                                    to={Math.min(pagActivites.page * pagActivites.perPage, activitesSorted.length)}
+                                    onChange={pagActivites.setPage}
+                                    noun="activités"
+                                />
                             </div>
                         );
                     })()}
@@ -2135,7 +2075,7 @@ export default function AdminPresenceDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {alertesRowsFiltres.map((row, index) => {
+                                    {pagAlertes.pageItems.map((row, index) => {
                                         const isHigh =
                                             String(row?.level ?? "") === "high";
                                         return (
@@ -2183,6 +2123,15 @@ export default function AdminPresenceDashboard({
                             </table>
                         </div>
                     )}
+                    <Pagination
+                        page={pagAlertes.page}
+                        totalPages={pagAlertes.totalPages}
+                        totalItems={alertesRowsFiltres.length}
+                        from={(pagAlertes.page - 1) * pagAlertes.perPage + 1}
+                        to={Math.min(pagAlertes.page * pagAlertes.perPage, alertesRowsFiltres.length)}
+                        onChange={pagAlertes.setPage}
+                        noun="alertes"
+                    />
                 </div>
             )}
 

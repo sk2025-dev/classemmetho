@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Link, usePage, router } from "@inertiajs/react";
+import { useState, useEffect } from "react";
+import { Link, router } from "@inertiajs/react";
 import axios from "axios";
 
 import Select2Fonction from "../../../Components/Select2Fonction";
@@ -14,7 +14,6 @@ import { withBasePath } from "../../../Utils/urlHelper";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
-    RELATION_OPTIONS,
     getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
 import { validateBusinessRules } from "../../../Helpers/validationRules";
@@ -28,7 +27,6 @@ import {
     MapPin,
     Award,
     Gift,
-    BookOpen,
     ChevronDown,
     ChevronUp,
     Check,
@@ -46,7 +44,7 @@ const formatDateForInput = (dateString) => {
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
-    } catch (error) {
+    } catch {
         return "";
     }
 };
@@ -63,9 +61,12 @@ const SacrementSection = ({
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
 
-    useEffect(() => {
+    // Ajustement pendant le rendu : ouvrir automatiquement si coché
+    const [prevChecked, setPrevChecked] = useState(checked);
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -125,11 +126,10 @@ const SacrementSection = ({
     );
 };
 
-export default function EditMember({ member, family, villes = [], forbiddenFonctionIds = [] }) {
+export default function EditMember({ member, villes = [], forbiddenFonctionIds = [] }) {
     const [fonctions, setFonctions] = useState([]);
     const [fonctionsState, setFonctionsState] = useState([]);
     const [loading, setLoading] = useState(false);
-    const currentDataRef = useRef(null);
     const {
         toasts,
         removeToast,
@@ -182,8 +182,10 @@ export default function EditMember({ member, family, villes = [], forbiddenFonct
         lieu_mariage_religieux: sacrements.mariage_religieux_lieu || "",
     });
 
-    // Réinitialiser les données quand le membre change
-    useEffect(() => {
+    // Ajustement pendant le rendu : réinitialiser les données quand le membre change
+    const [prevMemberId, setPrevMemberId] = useState(member.id);
+    if (member.id !== prevMemberId) {
+        setPrevMemberId(member.id);
         const currentSacrements = member.sacrements || {};
 
         const initialData = {
@@ -230,8 +232,7 @@ export default function EditMember({ member, family, villes = [], forbiddenFonct
         };
 
         setData(initialData);
-        currentDataRef.current = initialData;
-    }, [member.id]);
+    }
 
     // Charger les fonctions depuis l'API
     useEffect(() => {
@@ -251,9 +252,12 @@ export default function EditMember({ member, family, villes = [], forbiddenFonct
         loadFonctions();
     }, []);
 
-    useEffect(() => {
+    // Ajustement pendant le rendu : resynchroniser fonctionsState quand fonctions change
+    const [prevFonctions, setPrevFonctions] = useState(fonctions);
+    if (fonctions !== prevFonctions) {
+        setPrevFonctions(fonctions);
         setFonctionsState(fonctions || []);
-    }, [fonctions]);
+    }
 
     const handlePhotoChange = (e) => {
         const file = e.target.files?.[0];
@@ -544,14 +548,12 @@ export default function EditMember({ member, family, villes = [], forbiddenFonct
                                     type="text"
                                     className="w-full h-12 border border-gray-300 rounded-lg px-4 focus:border-blue-500 focus:shadow-md focus:shadow-blue-200 transition-all duration-300"
                                     value={data.nom}
-                                    onChange={(e) => {
-                                        const newData = {
+                                    onChange={(e) =>
+                                        setData({
                                             ...data,
                                             nom: e.target.value,
-                                        };
-                                        setData(newData);
-                                        currentDataRef.current = newData;
-                                    }}
+                                        })
+                                    }
                                 />
                             </FormField>
 

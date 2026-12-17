@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import { CheckCircle, AlertCircle, Clock, ArrowLeft } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -6,7 +6,6 @@ import { withBasePath } from "../../../Utils/urlHelper";
 export default function PaiementResultat({
     paiement = {},
     message = "",
-    success = false,
 }) {
     const [showDetails, setShowDetails] = useState(false);
 

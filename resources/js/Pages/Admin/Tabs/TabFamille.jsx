@@ -108,12 +108,11 @@ const TabFamille = ({ familles = [], membersByFamilyCode = {} }) => {
         return familles.slice(start, start + itemsPerPage);
     }, [familles, currentPage]);
 
-    React.useEffect(() => {
-         
-        if (currentPage > totalPages) {
-            setCurrentPage(totalPages);
-        }
-    }, [currentPage, totalPages]);
+    // Recalage de la page courante si elle dépasse le nombre de pages :
+    // ajustement pendant le rendu (motif officiel React) plutôt qu'un effet.
+    if (currentPage > totalPages) {
+        setCurrentPage(totalPages);
+    }
 
     const firstItemIndex =
         familles.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;

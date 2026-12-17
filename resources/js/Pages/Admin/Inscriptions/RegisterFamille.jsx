@@ -383,7 +383,8 @@ export default function RegisterFamille({
                 ),
             );
         }
-    }, [churchRoles]);
+        // Setters issue de usePersistentState (useState) : références stables.
+    }, [churchRoles, setSelectedRolesResponsable, _setSelectedMembresRoles]);
 
     // Fermer les dropdowns
     useEffect(() => {
@@ -409,7 +410,9 @@ export default function RegisterFamille({
         if (step === 3) {
             _setHasMembersToAdd(null);
         }
-    }, [step]);
+        // _setHasMembersToAdd provient de usePersistentState (useState) :
+        // référence stable.
+    }, [step, _setHasMembersToAdd]);
 
     const formatName = (text) => text.toUpperCase().replace(/\s+/g, " ").trim();
     const formatPrenom = (text) => sanitizeUppercasePrenom(text);
@@ -516,7 +519,7 @@ export default function RegisterFamille({
             const updatedMembres = [...membres];
             updatedMembres[editingMemberIndex] = { ...membreTemp };
             setMembres(updatedMembres);
-            showSuccess("✅ Membre modifié avec succès !");
+            showSuccess("Membre modifié avec succès !");
 
             // Réinitialiser le mode édition
             setEditingMemberIndex(null);
@@ -525,7 +528,7 @@ export default function RegisterFamille({
             setMembres([...membres, { ...membreTemp }]);
             // Afficher toast avec bouton Modifier
             const memberToEdit = { ...membreTemp };
-            showSuccess("✅ Membre ajouté avec succès !", 0, {
+            showSuccess("Membre ajouté avec succès !", 0, {
                 label: "Modifier",
                 onClick: () => {
                     setMembreTemp(memberToEdit);
@@ -564,7 +567,7 @@ export default function RegisterFamille({
         ) {
             const updatedMembres = membres.filter((_, i) => i !== index);
             setMembres(updatedMembres);
-            showSuccess(`✅ ${membreName} a été supprimé(e).`);
+            showSuccess(`${membreName} a été supprimé(e).`);
         }
     };
 
@@ -1100,7 +1103,7 @@ export default function RegisterFamille({
         formData.append("type", "famille");
         formData.append("consentement", consentement ? "1" : "0");
 
-        // 🔐 Récupérer et ajouter le token CSRF au FormData
+        // Récupérer et ajouter le token CSRF au FormData
         let csrfToken = document
             .querySelector('meta[name="csrf-token"]')
             ?.getAttribute("content");
@@ -1113,13 +1116,13 @@ export default function RegisterFamille({
             csrfToken = window.axios.defaults.headers.common["X-CSRF-TOKEN"];
         }
 
-        // ✅ Ajouter le token CSRF au FormData
+        // Ajouter le token CSRF au FormData
         if (csrfToken) {
             formData.append("_token", csrfToken);
         }
 
         try {
-            // ✅ Ne pas définir Content-Type - axios le fera automatiquement
+            // Ne pas définir Content-Type - axios le fera automatiquement
             const headers = {};
 
             // Ajouter le token CSRF au header aussi (double sécurité)
@@ -1233,9 +1236,9 @@ export default function RegisterFamille({
             const apiErrors = err?.response?.data?.errors || {};
             const apiMessage = err?.response?.data?.message;
 
-            // 🔍 LOG: Afficher les erreurs exactes du serveur COMPLÈTEMENT
+            // LOG: Afficher les erreurs exactes du serveur COMPLÈTEMENT
             console.error(
-                "❌ ERREURS DE VALIDATION DU SERVEUR - Status:",
+                "ERREURS DE VALIDATION DU SERVEUR - Status:",
                 err?.response?.status,
             );
             console.error("Message:", apiMessage);
@@ -1252,7 +1255,7 @@ export default function RegisterFamille({
                     },
                 );
 
-                const errorTitle = "⚠️ ERREURS DE VALIDATION";
+                const errorTitle = "ERREURS DE VALIDATION";
                 const errorBody = errorList.join("\n");
                 const fullErrorMessage = `${errorTitle}\n\n${errorBody}`;
 
@@ -1695,7 +1698,7 @@ export default function RegisterFamille({
                                 />
                                 {!responsable.genre && (
                                     <p className="text-amber-600 text-xs mt-1">
-                                        ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                        Veuillez d'abord sélectionner le genre pour activer ce champ.
                                     </p>
                                 )}
                                 {getFieldError("responsable.lienParente") && (
@@ -2535,7 +2538,7 @@ export default function RegisterFamille({
                                         />
                                         {!membreTemp.genre && (
                                             <p className="text-amber-600 text-xs mt-1">
-                                                ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                                Veuillez d'abord sélectionner le genre pour activer ce champ.
                                             </p>
                                         )}
                                         {getFieldError("membre.relation") && (
@@ -3037,8 +3040,8 @@ export default function RegisterFamille({
                                                             </span>{" "}
                                                             {relationLabelFromValue(m.relation)} •{" "}
                                                             {m.genre === "M"
-                                                                ? "♂ Masculin"
-                                                                : "♀ Féminin"}
+                                                                ? "Masculin"
+                                                                : "Féminin"}
                                                         </div>
                                                         {m.email && (
                                                             <div>
@@ -3197,7 +3200,7 @@ export default function RegisterFamille({
                         {hasMembersToAdd === true && membres.length === 0 && (
                             <div className="p-4 bg-yellow-50 border-l-4 border-yellow-400 rounded">
                                 <p className="text-yellow-800 font-medium">
-                                    ⚠️ Veuillez ajouter au moins un membre avant
+                                    Veuillez ajouter au moins un membre avant
                                     de continuer
                                 </p>
                             </div>

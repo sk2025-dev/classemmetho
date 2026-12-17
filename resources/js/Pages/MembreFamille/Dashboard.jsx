@@ -1,8 +1,6 @@
-import React from "react";
-import { Link, router } from "@inertiajs/react";
+import { Link } from "@inertiajs/react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import { withBasePath } from "../../Utils/urlHelper";
-import { DollarSign, Wallet, TrendingUp, CreditCard } from "lucide-react";
 
 // --- COMPOSANT ICÔNE ---
 const Icon = ({ name, className }) => {
@@ -131,12 +129,10 @@ const NotificationBadge = ({ count }) => (
 );
 
 export default function Dashboard({
-    role,
     isClassTresorier = false,
     isClassPresenceMarker = false,
     pendingInscriptions,
     surveyBadgeCount = 0,
-    prayerBadgeCount = 0,
     unreadPrayerMessagesCount = 0,
     auth,
     familyName = null,
@@ -289,11 +285,6 @@ export default function Dashboard({
               ]
             : []),
     ];
-
-    const handleLogout = (e) => {
-        e.preventDefault();
-        router.post(withBasePath("", "/logout"));
-    };
 
     // Utilise uniquement le layout MainLayout qui fournit déjà le header
     return (

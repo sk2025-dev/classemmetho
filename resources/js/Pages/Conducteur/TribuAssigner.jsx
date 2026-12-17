@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, router, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import { EMPLOYMENT_STATUS_OPTIONS } from "../../Helpers/select2SingleOptions";
@@ -215,15 +215,25 @@ export default function TribuAssigner({
         setCurrentPageActuels(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [searchActuels].length ||
+        [searchActuels].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([searchActuels]);
         setCurrentPageActuels(1);
-    }, [searchActuels]);
+    }
 
-    useEffect(() => {
-        if (currentPageActuels > totalPagesActuels) {
-            setCurrentPageActuels(totalPagesActuels);
-        }
-    }, [totalPagesActuels, currentPageActuels]);
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesActuelsClamp1, setprevtotalPagesActuelsClamp1] = useState(totalPagesActuels);
+    if (totalPagesActuels !== prevtotalPagesActuelsClamp1) {
+        setprevtotalPagesActuelsClamp1(totalPagesActuels);
+        if (currentPageActuels > totalPagesActuels) setCurrentPageActuels(totalPagesActuels);
+    }
 
     const [removingMembre, setRemovingMembre] = useState(null);
     const [removing, setRemoving] = useState(false);
@@ -316,13 +326,25 @@ export default function TribuAssigner({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps2, setprevResetDeps2] = useState(null);
+    if (
+        prevResetDeps2 === null ||
+        prevResetDeps2.length !== [search, selectedVilles, selectedProfessions, ageMin, ageMax].length ||
+        [search, selectedVilles, selectedProfessions, ageMin, ageMax].some((d, i) => d !== prevResetDeps2[i])
+    ) {
+        setprevResetDeps2([search, selectedVilles, selectedProfessions, ageMin, ageMax]);
         setCurrentPage(1);
-    }, [search, selectedVilles, selectedProfessions, ageMin, ageMax]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp1, setprevtotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp1) {
+        setprevtotalPagesClamp1(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     const toggleMembre = (id) => {
         setSelectedIds((prev) => {

@@ -323,12 +323,12 @@ export default function BaptemeForm({
                                         />
                                         {currentMember && currentMember.date_naissance && (
                                             <p style={{ fontSize: 12, color: "#16a34a", marginTop: 4 }}>
-                                                ✓ Chargée depuis votre profil
+                                                Chargée depuis votre profil
                                             </p>
                                         )}
                                         {currentMember && !currentMember.date_naissance && (
                                             <p style={{ fontSize: 12, color: "#d97706", marginTop: 4 }}>
-                                                ⚠️ Non renseignée dans votre profil — veuillez la saisir
+                                                Non renseignée dans votre profil — veuillez la saisir
                                             </p>
                                         )}
                                     </Field>

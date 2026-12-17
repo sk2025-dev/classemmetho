@@ -207,27 +207,27 @@ export default function AdminTresorerie({
                         {[
                             {
                                 id: "dashboard",
-                                label: "📊 Paiements",
+                                label: "Paiements",
                                 icon: BarChart3,
                             },
                             {
                                 id: "fimeco",
-                                label: "🏛️ FIMECO",
+                                label: "FIMECO",
                                 icon: Users,
                             },
                             {
                                 id: "don",
-                                label: "🎁 Dons",
+                                label: "Dons",
                                 icon: PieChart,
                             },
                             {
                                 id: "cotisations",
-                                label: "💰 Cotisations",
+                                label: "Cotisations",
                                 icon: DollarSign,
                             },
                             {
                                 id: "rapport",
-                                label: "📈 Rapports",
+                                label: "Rapports",
                                 icon: Download,
                             },
                         ].map((tab) => (
@@ -418,7 +418,7 @@ export default function AdminTresorerie({
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div className="p-4 bg-gray-50 rounded-lg">
                                             <h5 className="font-semibold text-gray-900 mb-2">
-                                                📊 Suivi des paiements
+                                                Suivi des paiements
                                             </h5>
                                             <p className="text-sm text-gray-600">
                                                 Gérez les cotisations mensuelles
@@ -428,7 +428,7 @@ export default function AdminTresorerie({
                                         </div>
                                         <div className="p-4 bg-gray-50 rounded-lg">
                                             <h5 className="font-semibold text-gray-900 mb-2">
-                                                👥 Gestion des familles
+                                                Gestion des familles
                                             </h5>
                                             <p className="text-sm text-gray-600">
                                                 Supervisez l'adhésion des

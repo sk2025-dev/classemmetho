@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from "react";
-import { Download, FileText, History, Info, Paperclip, Users, XCircle } from "lucide-react";
+import { Download, Eye, FileText, History, Info, Paperclip, Users, XCircle } from "lucide-react";
 import ActeStepline from "./ActeStepline";
 import { buildHistorique, buildStepline } from "./acteTimeline";
 import { badgeActe, sectionsDetails } from "./acteInfos";
 import { formatDateHeure, typeLabel } from "./acteFormat";
 import { documentActe, urlFichePriere } from "./acteDocument";
 import { getRefusalInfo } from "../../../Liturgie/helpers/acteTypes";
+import { withBasePath } from "../../../../Utils/urlHelper";
 
 function Section({ icon, titre, lignes }) {
     if (!lignes || lignes.length === 0) return null;
@@ -45,13 +46,21 @@ function taille(octets) {
  * les fiches de prière : utile aux espaces dont le routage diffère (ex. bureau
  * des conducteurs : /president-conducteurs/liturgie/{id}/fiche-priere).
  */
-export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille", sectionExtra = null, fichePriereUrl = null }) {
+export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase = "/responsable-famille", sectionExtra = null, fichePriereUrl = null, canViewPieces = true, canViewHistorique = true }) {
     const steps = useMemo(() => buildStepline(acte), [acte]);
     const historique = useMemo(() => buildHistorique(acte), [acte]);
     const sections = useMemo(() => sectionsDetails(acte), [acte]);
     const refus = getRefusalInfo(acte);
     const doc = documentActe(acte);
-    const pieces = Array.isArray(acte.pieces_jointes) ? acte.pieces_jointes : [];
+    // Deux conventions de payload coexistent dans le projet :
+    // - « pieces_jointes » (snake_case) : mapping explicite côté contrôleurs
+    //   (SacrementController, DashboardController, LiturgieController Pasteur) ;
+    // - « piecesJointes » (camelCase) : sérialisation directe de la relation
+    //   Eloquent (flux Responsable Famille et Conducteur).
+    // On lit les deux clés pour que la section documents apparaisse partout.
+    const pieces = Array.isArray(acte.pieces_jointes)
+        ? acte.pieces_jointes
+        : (Array.isArray(acte.piecesJointes) ? acte.piecesJointes : []);
 
     useEffect(() => {
         const onKey = (e) => e.key === "Escape" && onClose();
@@ -116,23 +125,74 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
 
                     {sectionExtra}
 
-                    {pieces.length > 0 && (
+                    {/* Section masquée si l'utilisateur n'est pas autorisé : le serveur
+                        omet alors les pièces du payload et/ou canViewPieces = false. */}
+                    {pieces.length > 0 && canViewPieces && (
                         <section className="uf-section">
                             <h3 className="uf-section-title">
-                                <Paperclip size={14} /> Pièces jointes
+                                <Paperclip size={14} /> Documents et pièces jointes
                             </h3>
                             <ul className="uf-files">
-                                {pieces.map((p) => (
-                                    <li key={p.id}>
-                                        <a href={p.url} target="_blank" rel="noopener noreferrer">
-                                            <Paperclip size={13} /> {p.original_name || `Pièce ${p.id}`}
-                                        </a>
-                                        <span>
-                                            {[taille(p.size), formatDateHeure(p.created_at)].filter(Boolean).join(" · ")}
-                                        </span>
-                                    </li>
-                                ))}
+                                {pieces.map((p) => {
+                                    // URLs toujours résolues : le mapping serveur fournit
+                                    // url/previewUrl, mais certains payloads (relation brute
+                                    // Eloquent) n'exposent que l'id. On retombe alors sur la
+                                    // route protégée sacrements/pieces/{id} (contrôle d'accès
+                                    // et audit côté serveur).
+                                    const telechargement = p.url
+                                        || (p.id ? withBasePath("", `/sacrements/pieces/${p.id}`) : "");
+                                    const apercu = p.previewUrl
+                                        || (telechargement
+                                            ? (telechargement.includes("?")
+                                                ? `${telechargement}&inline=1`
+                                                : `${telechargement}?inline=1`)
+                                            : (p.id ? withBasePath("", `/sacrements/pieces/${p.id}?inline=1`) : ""));
+                                    return (
+                                        <li key={p.id}>
+                                            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                                <Paperclip size={13} /> {p.original_name || p.nom || `Pièce ${p.id}`}
+                                            </span>
+                                            <span>
+                                                {[taille(p.size ?? p.taille), formatDateHeure(p.created_at)].filter(Boolean).join(" · ")}
+                                            </span>
+                                            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                                                {apercu ? (
+                                                    <a
+                                                        href={apercu}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        title="Aperçu du document"
+                                                        className="uf-file-btn"
+                                                    >
+                                                        <Eye size={13} /> Aperçu
+                                                    </a>
+                                                ) : (
+                                                    <span className="uf-file-disabled" title="Document indisponible">
+                                                        <Eye size={13} /> Aperçu
+                                                    </span>
+                                                )}
+                                                {telechargement ? (
+                                                    <a
+                                                        href={telechargement}
+                                                        download
+                                                        title="Télécharger le document (téléchargement tracé dans l'historique)"
+                                                        className="uf-file-btn"
+                                                    >
+                                                        <Download size={13} /> Télécharger
+                                                    </a>
+                                                ) : (
+                                                    <span className="uf-file-disabled" title="Document indisponible">
+                                                        <Download size={13} /> Télécharger
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
                             </ul>
+                            <p className="rf-empty-details" style={{ marginTop: 6 }}>
+                                Chaque aperçu et chaque téléchargement de document sont tracés dans l'historique complet.
+                            </p>
                         </section>
                     )}
 
@@ -143,29 +203,34 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                         <ActeStepline steps={steps} variante="detail" />
                     </section>
 
-                    <section className="uf-section">
-                        <h3 className="uf-section-title">
-                            <History size={14} /> Historique complet
-                        </h3>
-                        {historique.length === 0 ? (
-                            <p className="rf-empty-details">Aucun événement enregistré.</p>
-                        ) : (
-                            <ol className="uf-journal">
-                                {historique.map((evt) => (
-                                    <li key={evt.key} className={evt.refus ? "is-refus" : ""}>
-                                        <div className="uf-journal-head">
-                                            <strong>{evt.label}</strong>
-                                            <span>{evt.date || "—"}</span>
-                                        </div>
-                                        <div className="uf-journal-who">
-                                            {evt.qui ? `${evt.qui}${evt.role ? ` · ${evt.role}` : ""}` : evt.role || "Exécutant non renseigné"}
-                                        </div>
-                                        {evt.commentaire && <div className="uf-journal-comment">« {evt.commentaire} »</div>}
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                    </section>
+                    {/* Historique complet (y compris les entrées d'audit de
+                        téléchargement) réservé aux personnes autorisées :
+                        canViewHistorique = false masque toute la section. */}
+                    {canViewHistorique && (
+                        <section className="uf-section">
+                            <h3 className="uf-section-title">
+                                <History size={14} /> Historique complet
+                            </h3>
+                            {historique.length === 0 ? (
+                                <p className="rf-empty-details">Aucun événement enregistré.</p>
+                            ) : (
+                                <ol className="uf-journal">
+                                    {historique.map((evt) => (
+                                        <li key={evt.key} className={evt.refus ? "is-refus" : ""}>
+                                            <div className="uf-journal-head">
+                                                <strong>{evt.label}</strong>
+                                                <span>{evt.date || "—"}</span>
+                                            </div>
+                                            <div className="uf-journal-who">
+                                                {evt.qui ? `${evt.qui}${evt.role ? ` · ${evt.role}` : ""}` : evt.role || "Exécutant non renseigné"}
+                                            </div>
+                                            {evt.commentaire && <div className="uf-journal-comment">« {evt.commentaire} »</div>}
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </section>
+                    )}
                 </div>
 
                 <div className="modal-foot">

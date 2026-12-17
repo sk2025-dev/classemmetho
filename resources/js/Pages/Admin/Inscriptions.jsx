@@ -5,6 +5,7 @@ import ConfirmationModal from "@/Components/ConfirmationModal";
 import ProfilePhoto from "@/Components/ProfilePhoto";
 import { ToastContainer } from "@/Components/Toast";
 import { withBasePath } from "../../Utils/urlHelper";
+import { Trash2 } from "lucide-react";
 
 const STATUS_MAP = {
     en_attente: {
@@ -490,7 +491,9 @@ export default function Inscriptions() {
                 {bulkConfirmDelete && (
                     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center">
                         <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4">
-                            <div className="text-4xl text-center mb-4">🗑️</div>
+                            <div className="text-4xl text-center mb-4 flex justify-center text-red-500">
+                                <Trash2 className="w-10 h-10 mx-auto" />
+                            </div>
                             <h3 className="text-lg font-bold text-gray-800 text-center mb-2">
                                 Supprimer {selectedIds.length} inscription(s) ?
                             </h3>

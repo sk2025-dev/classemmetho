@@ -75,6 +75,13 @@ export const unifiedStyles = `
 .uf-files li{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:12.5px;padding:8px 10px;border:1px solid #E8E4DC;border-radius:8px}
 .uf-files a{display:inline-flex;align-items:center;gap:6px;color:#5B3FAF;font-weight:700;text-decoration:none}
 .uf-files span{color:#9C9484;font-size:11.5px}
+/* Boutons de la section documents : apparence explicite de bouton
+   (les simples liens héritaient du reset Tailwind et passaient
+   pour du texte inerte). */
+.uf-files .uf-file-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:7px;border:1px solid #D8CFEF;background:#F4F1FC;color:#5B3FAF;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer;transition:background .15s ease,border-color .15s ease}
+.uf-files .uf-file-btn:hover{background:#E9E3F8;border-color:#B9A9E4}
+.uf-files .uf-file-btn:active{background:#DDD4F3}
+.uf-files .uf-file-disabled{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:7px;border:1px dashed #D9D4C9;color:#B4AC9C;font-size:12px;font-weight:600;opacity:.7;cursor:not-allowed}
 
 /* Stepline verticale (modale) */
 .uf-vline{list-style:none;margin:0;padding:0}

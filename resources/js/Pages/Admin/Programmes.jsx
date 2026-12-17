@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Head, usePage, router } from '@inertiajs/react';
 import html2pdf from 'html2pdf.js';
+import { CheckCircle, XCircle, BarChart3, CalendarDays, History, Star } from 'lucide-react';
 import { withBasePath } from '../../Utils/urlHelper';
 import { exportJsonToExcel } from '../../Utils/excelExport';
 
@@ -940,7 +941,7 @@ const Toast = ({ message, type = 'success', onClose }) => {
   return (
     <div className={`toast-notification ${isExiting ? 'exit' : ''}`}>
       <div className={`toast-content toast-${type}`}>
-        <div className="toast-icon">{type === 'success' ? '✅' : '❌'}</div>
+        <div className="toast-icon">{type === 'success' ? <CheckCircle size={18} /> : <XCircle size={18} />}</div>
         <div className="toast-message">{message}</div>
         <div className="toast-close" onClick={() => {
           setIsExiting(true);
@@ -974,15 +975,19 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
   const [isExporting, setIsExporting] = useState(false);
   const itemsPerPage = 15;
 
-  useEffect(() => {
+  // Retour à la page 1 dès que les filtres changent : ajustement pendant le
+  // rendu (motif officiel React) plutôt qu'un effet, pour éviter les rendus
+  // en cascade.
+  const [prevFilters, setPrevFilters] = useState(filters);
+  if (prevFilters !== filters) {
+    setPrevFilters(filters);
     setCurrentPage(1);
-  }, [filters]);
+  }
 
   if (!isOpen || !classe) return null;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const todayStr = today.toISOString().split('T')[0];
 
   const isToday = (eventDate) => {
     if (!eventDate) return false;
@@ -1169,13 +1174,13 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
         headerDiv.style.textAlign = 'center';
         headerDiv.style.marginBottom = '20px';
         headerDiv.innerHTML = `
-          <h1 style="color: #f59e0b; margin-bottom: 5px;">📋 Programmes d'activités - ${classe.nom}</h1>
+          <h1 style="color: #f59e0b; margin-bottom: 5px;">Programmes d'activités - ${classe.nom}</h1>
           <p style="color: #6b7280;">Généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}</p>
           <div style="display: flex; justify-content: center; gap: 20px; margin-top: 15px; flex-wrap: wrap;">
-            <div><strong>📊 Total:</strong> ${totalCount}</div>
-            <div><strong>📅 À venir:</strong> ${upcomingCount}</div>
-            <div><strong>📜 Passés:</strong> ${pastCount}</div>
-            <div><strong>⭐ Aujourd'hui:</strong> ${todayCount}</div>
+            <div><strong>Total:</strong> ${totalCount}</div>
+            <div><strong>À venir:</strong> ${upcomingCount}</div>
+            <div><strong>Passés:</strong> ${pastCount}</div>
+            <div><strong>Aujourd'hui:</strong> ${todayCount}</div>
           </div>
           <p style="color: #6b7280; font-size: 12px; margin-top: 10px;">Page ${pageNum + 1} sur ${totalPagesPDF}</p>
           <hr style="border: 1px solid #e5e7eb; margin: 15px 0;">
@@ -1347,7 +1352,7 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
         />
       )}
       <div className="modal-fullscreen-header">
-        <h2>📋 Programmes d'activités - {classe.nom}</h2>
+        <h2>Programmes d'activités - {classe.nom}</h2>
         <button className="close-btn" onClick={onClose}>
           <IconX />
         </button>
@@ -1355,28 +1360,28 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
       <div className="modal-fullscreen-body">
         <div className="stats-cards">
           <div className="stat-card">
-            <div className="stat-icon total">📊</div>
+            <div className="stat-icon total"><BarChart3 size={20} /></div>
             <div className="stat-info">
               <h3>{totalCount}</h3>
               <p>Total programmes</p>
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon upcoming">📅</div>
+            <div className="stat-icon upcoming"><CalendarDays size={20} /></div>
             <div className="stat-info">
               <h3>{upcomingCount}</h3>
               <p>À venir</p>
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon past">📜</div>
+            <div className="stat-icon past"><History size={20} /></div>
             <div className="stat-info">
               <h3>{pastCount}</h3>
               <p>Passés</p>
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon today">⭐</div>
+            <div className="stat-icon today"><Star size={20} /></div>
             <div className="stat-info">
               <h3>{todayCount}</h3>
               <p>Aujourd'hui</p>
@@ -1592,7 +1597,7 @@ const ClassProgrammesModal = ({ isOpen, onClose, classe, programmes }) => {
           </>
         ) : (
           <div className="empty-table">
-            <div className="empty-icon">📋</div>
+            <div className="empty-icon"><CalendarDays size={32} /></div>
             <p>Aucun programme trouvé pour cette catégorie</p>
           </div>
         )}
@@ -1685,7 +1690,7 @@ const ClassCard = ({ conducteur, onViewProgrammes }) => {
             <span className="stat-value">{pastProgrammes}</span>
           </div>
           <div className="stat-item">
-            <span>⭐</span>
+            <Star size={16} />
             <span>Aujourd'hui</span>
             <span className="stat-value">{todayProgrammes}</span>
           </div>
@@ -1786,7 +1791,7 @@ export default function Programmes() {
           <button className="btn-back" onClick={handleGoBack}>
             <IconArrowLeft /> Retour
           </button>
-          <h1>📋 Gestion des programmes d'activités des classes</h1>
+          <h1>Gestion des programmes d'activités des classes</h1>
           <div className="stats-badge">
             {totalClasses} classe(s) • {totalConducteurs} conducteur(s)
           </div>
@@ -1796,7 +1801,7 @@ export default function Programmes() {
           <input
             type="text"
             className="search-input"
-            placeholder="🔍 Rechercher (nom, prénom, email, téléphone, classe...)"
+            placeholder="Rechercher (nom, prénom, email, téléphone, classe...)"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />

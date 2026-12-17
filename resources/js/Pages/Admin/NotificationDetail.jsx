@@ -1,18 +1,16 @@
-import React from "react";
 import { Head, Link } from "@inertiajs/react";
+import { Mail, Smartphone, Inbox } from "lucide-react";
 import { withBasePath } from "../../Utils/urlHelper";
 
+// Composant au niveau du module : react-hooks/static-components interdit la
+// creation d'un composant pendant le rendu. Le canal est passe en prop.
+function ChannelIcon({ channel, className }) {
+    if (channel === "email") return <Mail className={className} />;
+    if (channel === "sms") return <Smartphone className={className} />;
+    return <Inbox className={className} />;
+}
+
 export default function NotificationDetail({ notification }) {
-    const getChannelIcon = (channel) => {
-        switch (channel) {
-            case "email":
-                return "📧";
-            case "sms":
-                return "📱";
-            default:
-                return "📬";
-        }
-    };
 
     const getChannelColor = (channel) => {
         switch (channel) {
@@ -49,9 +47,7 @@ export default function NotificationDetail({ notification }) {
                     {/* Status Bar */}
                     <div className="flex items-center justify-between mb-6 pb-6 border-b">
                         <div className="flex items-center gap-3">
-                            <span className="text-4xl">
-                                {getChannelIcon(notification.channel)}
-                            </span>
+                            <ChannelIcon channel={notification.channel} className="w-9 h-9 text-gray-700" />
                             <div>
                                 <span
                                     className={`inline-block px-4 py-2 rounded-full text-sm font-semibold ${getChannelColor(notification.channel)}`}
@@ -60,7 +56,7 @@ export default function NotificationDetail({ notification }) {
                                 </span>
                                 {notification.sent_at && (
                                     <p className="text-green-600 text-sm font-medium mt-2">
-                                        ✓ Envoyé avec succès
+                                        Envoyé avec succès
                                     </p>
                                 )}
                             </div>

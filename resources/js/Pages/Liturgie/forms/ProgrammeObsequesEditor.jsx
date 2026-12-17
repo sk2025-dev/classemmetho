@@ -24,7 +24,8 @@ export default function ProgrammeObsequesEditor({
     errors = {},
     closedNote = "Programme clôturé par le conducteur — modification impossible.",
 }) {
-    const rows = Array.isArray(value) ? value : [];
+    // Mémoïsé pour une référence stable entre les rendus.
+    const rows = useMemo(() => (Array.isArray(value) ? value : []), [value]);
 
     // Validation côté client pour la cohérence des heures (même jour)
     const timeErrors = useMemo(() => {

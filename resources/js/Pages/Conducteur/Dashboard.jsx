@@ -319,7 +319,7 @@ export default function Dashboard({
                                 {item.icon === "inscription" &&
                                     pendingInscriptions > 0 && (
                                         <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-                                            <span>✉</span>
+                                            
                                             {pendingInscriptions > 99 ? "99+" : pendingInscriptions}
                                         </span>
                                     )}
@@ -327,7 +327,7 @@ export default function Dashboard({
                                 {item.icon === "transfert" &&
                                     pendingTransfers > 0 && (
                                         <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-violet-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow animate-pulse">
-                                            <span>⇄</span>
+                                            
                                             {pendingTransfers > 99 ? "99+" : pendingTransfers}
                                         </span>
                                     )}

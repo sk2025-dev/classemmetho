@@ -258,9 +258,17 @@ export default function ConducteurSondageIndex({
         );
     });
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [search, statusFilter, cibleFilter].length ||
+        [search, statusFilter, cibleFilter].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([search, statusFilter, cibleFilter]);
         setCurrentPage(1);
-    }, [search, statusFilter, cibleFilter]);
+    }
 
     const totalSondages = sondagesNormalises.length;
     const sondagesActifs = sondagesNormalises.filter(

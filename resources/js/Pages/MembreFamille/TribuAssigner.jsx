@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, router, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {

@@ -412,7 +412,8 @@ export default function RegisterConducteur({
                 ),
             );
         }
-    }, [churchRoles]);
+        // Setters issue de usePersistentState (useState) : références stables.
+    }, [churchRoles, setSelectedRolesResponsable, setSelectedMembresRoles]);
 
     // Pré-remplir la classe du conducteur si authentifié
     useEffect(() => {
@@ -422,7 +423,8 @@ export default function RegisterConducteur({
                 classe_id: auth.user.classe_id,
             }));
         }
-    }, [auth?.user?.classe_id, famille.classe_id]);
+    // setFamille provient de usePersistentState (useState) : référence stable.
+    }, [auth?.user?.classe_id, famille.classe_id, setFamille]);
 
     // Fermer les dropdowns
     useEffect(() => {
@@ -566,11 +568,11 @@ export default function RegisterConducteur({
             const updatedMembres = [...membres];
             updatedMembres[editingMemberIndex] = { ...membreTemp };
             setMembres(updatedMembres);
-            showSuccess("✅ Membre modifié avec succès !");
+            showSuccess("Membre modifié avec succès !");
             setEditingMemberIndex(null);
         } else {
             setMembres([...membres, { ...membreTemp }]);
-            showSuccess("✅ Membre ajouté avec succès !");
+            showSuccess("Membre ajouté avec succès !");
         }
 
         setTimeout(() => {
@@ -885,16 +887,16 @@ export default function RegisterConducteur({
         // Afficher les erreurs s'il y en a
         if (Object.keys(validationErrors).length > 0) {
             let errorMessage =
-                "❌ Veuillez corriger les erreurs suivantes:\n\n";
+                "Veuillez corriger les erreurs suivantes:\n\n";
             Object.values(validationErrors).forEach((err) => {
                 if (typeof err === "string" && err.includes("\n")) {
                     errorMessage +=
                         err
                             .split("\n")
-                            .map((e) => "• " + e)
+                            .map((e) => "- " + e)
                             .join("\n") + "\n";
                 } else {
-                    errorMessage += "• " + err + "\n";
+                    errorMessage += "- " + err + "\n";
                 }
             });
             showError(errorMessage);
@@ -1032,7 +1034,7 @@ export default function RegisterConducteur({
         formData.append("type", "conducteur");
         formData.append("consentement", consentement ? "1" : "0");
 
-        // 🔐 Récupérer et ajouter le token CSRF au FormData
+        // Récupérer et ajouter le token CSRF au FormData
         let csrfToken = document
             .querySelector('meta[name="csrf-token"]')
             ?.getAttribute("content");
@@ -1045,13 +1047,13 @@ export default function RegisterConducteur({
             csrfToken = window.axios.defaults.headers.common["X-CSRF-TOKEN"];
         }
 
-        // ✅ Ajouter le token CSRF au FormData
+        // Ajouter le token CSRF au FormData
         if (csrfToken) {
             formData.append("_token", csrfToken);
         }
 
         try {
-            // ✅ Ne pas définir Content-Type - axios le fera automatiquement
+            // Ne pas définir Content-Type - axios le fera automatiquement
             const headers = {};
 
             // Ajouter le token CSRF au header aussi (double sécurité)
@@ -1171,7 +1173,7 @@ export default function RegisterConducteur({
                     },
                 );
 
-                const errorTitle = "⚠️ ERREURS DE VALIDATION";
+                const errorTitle = "ERREURS DE VALIDATION";
                 const errorBody = errorList.join("\n");
                 const fullErrorMessage = `${errorTitle}\n\n${errorBody}`;
 
@@ -1198,14 +1200,10 @@ export default function RegisterConducteur({
                 setStep(1);
             } else if (apiMessage) {
                 // Afficher le message d'erreur du serveur directement
-                if (apiMessage.includes("❌")) {
-                    showError(apiMessage);
-                } else {
-                    showError(`❌ ${apiMessage}`);
-                }
+                showError(apiMessage);
             } else {
                 showError(
-                    "❌ Une erreur est survenue lors de la soumission. Veuillez réessayer.",
+                    "Une erreur est survenue lors de la soumission. Veuillez réessayer.",
                 );
             }
         } finally {
@@ -1620,7 +1618,7 @@ export default function RegisterConducteur({
                                 />
                                 {!responsable.genre && (
                                     <p className="text-amber-600 text-xs mt-1">
-                                        ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                        Veuillez d'abord sélectionner le genre pour activer ce champ.
                                     </p>
                                 )}
                                 {getFieldError("responsable.relation") && (
@@ -2487,7 +2485,7 @@ export default function RegisterConducteur({
                                     />
                                     {!membreTemp.genre && (
                                         <p className="text-amber-600 text-xs mt-1">
-                                            ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                            Veuillez d'abord sélectionner le genre pour activer ce champ.
                                         </p>
                                     )}
                                     {getFieldError("membre.relation") && (
@@ -3036,8 +3034,8 @@ export default function RegisterConducteur({
                                                                 </span>{" "}
                                                                 {m.relation} •{" "}
                                                                 {m.genre === "M"
-                                                                    ? "♂ Masculin"
-                                                                    : "♀ Féminin"}
+                                                                    ? "Masculin"
+                                                                    : "Féminin"}
                                                             </div>
                                                             <div>
                                                                 <span className="font-medium">

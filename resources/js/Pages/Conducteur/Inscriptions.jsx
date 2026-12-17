@@ -2,7 +2,6 @@ import React, { useEffect, useState, useRef } from "react";
 import { Link, router, useForm, Head, usePage } from "@inertiajs/react";
 import axios from "axios";
 import { withBasePath } from "../../Utils/urlHelper";
-import Select from "react-select";
 import FormField from "@/Components/FormField";
 import Select2Fonction from "../../Components/Select2Fonction";
 import Select2Single from "../../Components/Select2Single";
@@ -15,7 +14,6 @@ import { sanitizeUppercasePrenom } from "../../Helpers/nameSanitizers";
 import {
     Eye,
     Edit,
-    Pencil,
     Power,
     Trash2,
     User,
@@ -23,9 +21,7 @@ import {
     Plus,
     Check,
     X,
-    Clock,
     UserCheck,
-    UserX,
     CheckCircle,
     Mail,
     Phone,
@@ -38,36 +34,15 @@ import {
     ChevronDown,
     ChevronUp,
     Briefcase,
-    ArrowLeft,
-    FileText,
-    Ban,
-    ToggleLeft,
-    ToggleRight,
-    Archive,
     AlertCircle,
+    AlertTriangle,
     CreditCard,
 } from "lucide-react";
 import CarteVirtuelle from "../../Components/CarteVirtuelle";
-import DeleteConfirmationModal from "../../Components/DeleteConfirmationModal";
 import { normalizePhotoUrl } from "@/Helpers/PhotoUrlHelper";
 import ProfilePhoto from "@/Components/ProfilePhoto";
 import useToast from "../../Hooks/useToast";
 import ToastContainer from "../../Components/ToastContainer";
-
-// Mapping des icônes Lucide pour usage dans les composants
-const lucideIcons = {
-    user: User,
-    users: Users,
-    plus: Plus,
-    check: Check,
-    x: X,
-    clock: Clock,
-    eye: Eye,
-    edit: Edit,
-    trash: Trash2,
-    "toggle-on": Power,
-    "user-check": UserCheck,
-};
 
 // --- KpiCard Component ---
 const KpiCard = ({ icon: Icon, label, value, color }) => {
@@ -225,11 +200,12 @@ const SacrementSection = ({
     children,
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
-
-    // Ouvrir automatiquement si coché
-    useEffect(() => {
+    // Synchroniser isOpen avec la prop checked pendant le rendu (motif officiel React)
+    const [prevChecked, setPrevChecked] = useState(checked);
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -276,9 +252,6 @@ export default function Inscriptions({
     members = [],
     families = [],
     className,
-    pendingCount = 0,
-    approvedCount = 0,
-    rejectedCount = 0,
     userFamilyId = null,
     pendingTransfersCount = 0,
 }) {
@@ -325,12 +298,12 @@ export default function Inscriptions({
     const [successSubtitle, setSuccessSubtitle] = useState(
         "Connectez-vous pour commencer.",
     );
-    const notificationTimeoutRef = useRef(null);
 
-    // Relations filtrées selon le genre (responsable + membres)
-    const [filteredRelationsResponsable, setFilteredRelationsResponsable] = useState([]);
-    const [filteredRelationsMembres, setFilteredRelationsMembres] = useState([]);
+    // Relations filtrées selon le genre (responsable)
+    const [, setFilteredRelationsResponsable] = useState([]);
 
+    // La masquerie automatique après 5 s est gérée par l'effet plus bas,
+    // ce qui évite toute manipulation de ref dans les gestionnaires.
     const triggerSuccessNotification = (
         title = "Inscription validée !",
         subtitle = "Connectez-vous pour commencer.",
@@ -338,19 +311,27 @@ export default function Inscriptions({
         setSuccessTitle(title);
         setSuccessSubtitle(subtitle);
         setShowSuccessNotification(true);
-        if (notificationTimeoutRef.current) {
-            clearTimeout(notificationTimeoutRef.current);
-        }
-        notificationTimeoutRef.current = setTimeout(() => {
-            setShowSuccessNotification(false);
-        }, 5000);
     };
 
+    // Synchroniser la notification de succès avec le flash Inertia pendant le rendu
+    // (motif officiel React : ajuster l'état pendant le rendu plutôt que dans un effet)
+    const [prevFlashSuccess, setPrevFlashSuccess] = useState(null);
+    if (flash?.success && flash.success !== prevFlashSuccess) {
+        setPrevFlashSuccess(flash.success);
+        setSuccessTitle(flash.success);
+        setSuccessSubtitle(null);
+        setShowSuccessNotification(true);
+    }
+
+    // Masquer automatiquement la notification après 5 secondes.
+    // L'effet se reprogramme quand le message change (nouvelle notification).
     useEffect(() => {
-        if (flash?.success) {
-            triggerSuccessNotification(flash.success, null);
-        }
-    }, [flash?.success]);
+        if (!showSuccessNotification) return undefined;
+        const timeout = setTimeout(() => {
+            setShowSuccessNotification(false);
+        }, 5000);
+        return () => clearTimeout(timeout);
+    }, [showSuccessNotification, successTitle, successSubtitle]);
     // --- PAGINATION ---
     const ITEMS_PER_PAGE = 10;
     const [pagination, setPagination] = useState({
@@ -375,14 +356,6 @@ export default function Inscriptions({
         role: "all",
         viewMode: "all",
         familyFilter: "", // Nouveau filtre pour les familles
-    });
-
-    // --- STATISTIQUES CALCULÉES ---
-    const [calculatedStats, setCalculatedStats] = useState({
-        pending: 0,
-        approved: 0,
-        rejected: 0,
-        total: 0,
     });
 
     const tableHeaderClass =
@@ -413,7 +386,7 @@ export default function Inscriptions({
 
     // Modal famille
     const [showFamilyModal, setShowFamilyModal] = useState(false);
-    const [selectedFamily, setSelectedFamily] = useState(null);
+    const [selectedFamily] = useState(null);
     const [showMemberModal, setShowMemberModal] = useState(false);
     const [showDeactivateModal, setShowDeactivateModal] = useState(false);
     const [memberToToggle, setMemberToToggle] = useState(null);
@@ -421,7 +394,7 @@ export default function Inscriptions({
 
     // États pour les données persistantes
     const [fonctions, setFonctions] = useState([]);
-    const [fieldErrors, setFieldErrors] = useState({});
+    const [fieldErrors] = useState({});
     const [emailTaken, setEmailTaken] = useState(false);
     const [emailChecking, setEmailChecking] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -429,7 +402,7 @@ export default function Inscriptions({
     const emailCheckAbortRef = useRef(null);
 
     // --- FORMULAIRE (Add / Edit) ---
-    const { data, setData, post, put, processing, reset, errors } = useForm({
+    const { data, setData, processing, reset, errors } = useForm({
         nom: "",
         prenom: "",
         email: "",
@@ -592,6 +565,9 @@ export default function Inscriptions({
         code_famille_historique: member.code_famille_historique || [],
         code_membre: member.code_membre || null,
         responsable_famille: member.responsable_famille || false,
+        // Rôle responsable_famille OU responsable attitré d'une famille de la classe
+        // (calculé côté serveur) — utilisé par le KPI « Responsables ».
+        is_family_responsible: Boolean(member.is_family_responsible),
         transfer_status: member.transfer_status || null,
         transfer_label: member.transfer_label || null,
         transfer_history_label: member.transfer_history_label || null,
@@ -746,43 +722,6 @@ export default function Inscriptions({
         return matchesSearch && matchesTab;
     });
 
-    // --- CALCUL DES STATISTIQUES DEPUIS LES VRAIES DONNÉES ---
-    useEffect(() => {
-        const pending = inscriptionsOnly.filter(
-            (item) => item.status === "pending",
-        ).length;
-        const approved = inscriptionsOnly.filter(
-            (item) => item.status === "approved",
-        ).length; // Changement
-        const rejected = inscriptionsOnly.filter(
-            (item) => item.status === "rejected",
-        ).length;
-
-        setCalculatedStats({
-            pending,
-            approved,
-            rejected,
-            total: pending + approved + rejected,
-        });
-    }, [inscriptions, members]); // Se recalcule quand les inscriptions/membres changent
-
-
-    // Stats membres pour le nouveau bloc de résumé
-    const memberStats = React.useMemo(() => {
-        const total = membersOnly.length;
-        const hommes = membersOnly.filter(m => String(m.raw?.genre || m.genre || '').toUpperCase() === 'M').length;
-        const femmes = membersOnly.filter(m => String(m.raw?.genre || m.genre || '').toUpperCase() === 'F').length;
-        const actifs = membersOnly.filter(m => m.status === 'actif').length;
-        return {
-            total,
-            hommes,
-            femmes,
-            pctHommes: total > 0 ? Math.round((hommes / total) * 100) : 0,
-            pctFemmes: total > 0 ? Math.round((femmes / total) * 100) : 0,
-            actifs,
-        };
-    }, [membersOnly]);
-
     const resetFilters = () => {
         setFilters({
             search: "",
@@ -798,10 +737,7 @@ export default function Inscriptions({
         setActiveTab(tab);
         // Evite de masquer des éléments (ex: rejets) à cause d'une recherche précédente
         setFilters((prev) => ({ ...prev, search: "" }));
-    };
-
-    // Reset pagination to page 1 when activeTab changes
-    useEffect(() => {
+        // Revenir à la page 1 au changement d'onglet
         setPagination({
             pending: 1,
             approved: 1,
@@ -809,10 +745,17 @@ export default function Inscriptions({
             members: 1,
             families: 1,
         });
-    }, [activeTab]);
+        // Vider la sélection d'inscriptions en attente quand on quitte l'onglet pending
+        if (tab !== "pending") {
+            setSelectedPendingIds([]);
+        }
+    };
 
-    // Reset pagination to page 1 when filters change within current tab
-    useEffect(() => {
+    // Revenir à la page 1 quand les filtres changent dans l'onglet courant
+    // (ajustement pendant le rendu, motif officiel React)
+    const [prevFilters, setPrevFilters] = useState(filters);
+    if (filters !== prevFilters) {
+        setPrevFilters(filters);
         const tabKey =
             activeTab === "pending"
                 ? "pending"
@@ -824,13 +767,7 @@ export default function Inscriptions({
                       ? "members"
                       : "families";
         setPagination((prev) => ({ ...prev, [tabKey]: 1 }));
-    }, [filters]);
-
-    useEffect(() => {
-        if (activeTab !== "pending" && selectedPendingIds.length > 0) {
-            setSelectedPendingIds([]);
-        }
-    }, [activeTab, selectedPendingIds.length]);
+    }
 
     // --- ACTIONS ---
 
@@ -1355,7 +1292,7 @@ setSelectedMember(normalized);
                         },
                     }));
                 }
-            } catch (e) {
+            } catch {
                 // Silencieux — l'affichage reste avec les données disponibles
             }
         }
@@ -1481,7 +1418,7 @@ setSelectedMember(normalized);
             }
             formData.append("_method", "PUT");
 
-            const response = await axios.post(
+            await axios.post(
                 withBasePath("", `/conducteur/members/${memberId}`),
                 formData,
             );
@@ -1500,10 +1437,19 @@ setSelectedMember(normalized);
     };
 
     // Réinitialiser la vérification email quand le modal se ferme
-    useEffect(() => {
+    // (les drapeaux sont remis à zéro pendant le rendu ; le nettoyage des
+    // timers/abort controllers reste dans l'effet)
+    const [prevShowModal, setPrevShowModal] = useState(showModal);
+    if (showModal !== prevShowModal) {
+        setPrevShowModal(showModal);
         if (!showModal) {
             setEmailTaken(false);
             setEmailChecking(false);
+        }
+    }
+
+    useEffect(() => {
+        if (!showModal) {
             if (emailCheckTimerRef.current) clearTimeout(emailCheckTimerRef.current);
             if (emailCheckAbortRef.current) {
                 emailCheckAbortRef.current.abort();
@@ -1513,6 +1459,20 @@ setSelectedMember(normalized);
     }, [showModal]);
 
     // Vérification email en temps réel (debounce 600 ms + AbortController anti race-condition)
+    // Les drapeaux emailTaken/emailChecking sont synchronisés pendant le rendu
+    // (motif officiel React), l'effet ne gère plus que la requête différée.
+    const emailCheckKey = `${data.email?.trim() ?? ""}|${modalMode}|${selectedMember?.id ?? 0}`;
+    const [prevEmailCheckKey, setPrevEmailCheckKey] = useState(null);
+    if (emailCheckKey !== prevEmailCheckKey) {
+        setPrevEmailCheckKey(emailCheckKey);
+        if (!data.email?.trim()) {
+            setEmailTaken(false);
+            setEmailChecking(false);
+        } else {
+            setEmailChecking(true);
+        }
+    }
+
     useEffect(() => {
         const email = data.email?.trim();
 
@@ -1524,18 +1484,13 @@ setSelectedMember(normalized);
         if (emailCheckTimerRef.current) clearTimeout(emailCheckTimerRef.current);
 
         // Champ vide → pas de vérification
-        if (!email) {
-            setEmailTaken(false);
-            setEmailChecking(false);
-            return;
-        }
+        if (!email) return;
 
         // Lire les valeurs courantes ici pour ne pas capturer de closure périmée
         const currentModalMode = modalMode;
         const currentMemberId = selectedMember?.id ?? 0;
         const excludeId = currentModalMode === "edit" && currentMemberId ? currentMemberId : 0;
 
-        setEmailChecking(true);
         emailCheckTimerRef.current = setTimeout(() => {
             const controller = new AbortController();
             emailCheckAbortRef.current = controller;
@@ -1592,6 +1547,10 @@ setSelectedMember(normalized);
                 clearTimeout(autoSaveTimeoutRef.current);
             }
         };
+        // Volontaire : l'auto-save se reprogramme sur chaque frappe
+        // (data). Ajouter autoSaveMember (recréé à chaque rendu)
+        // réarmerait le minuteur sur des rendus sans lien avec la saisie.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data, modalMode, selectedMember]);
 
     const handleSubmit = async (e) => {
@@ -1606,9 +1565,6 @@ setSelectedMember(normalized);
         if (modalMode === "create") {
             // Créer un nouveau membre - code existant
             const conducteur = auth?.user;
-            const currentFamily = familiesList.find(
-                (f) => f.familyId === userFamilyId,
-            );
 
             if (!conducteur) {
                 showError("Erreur: Conducteur non trouvé. Veuillez vous reconnecter.");
@@ -1652,7 +1608,7 @@ setSelectedMember(normalized);
             setIsSubmitting(true);
             axios
                 .post(withBasePath("", "/conducteur/quick-member"), formData)
-                .then((response) => {
+                .then(() => {
                     showSuccessToast("Le membre a bien ete ajoute.", 2500);
                     setShowModal(false);
                     setTimeout(() => {
@@ -1715,7 +1671,7 @@ setSelectedMember(normalized);
                 formData.append("_method", "PUT");
 
                 await axios.post(withBasePath("", `/conducteur/members/${memberId}`), formData);
-                showSuccessToast("✅ Modifications enregistrées avec succès.", 3000);
+                showSuccessToast("Modifications enregistrées avec succès.", 3000);
                 setShowModal(false);
                 setTimeout(() => router.reload(), 600);
             } catch (err) {
@@ -1799,7 +1755,7 @@ setSelectedMember(normalized);
                     <div className="pointer-events-auto bg-white border border-gray-200 rounded-2xl shadow-2xl p-5 max-w-sm w-full animate-scale-in">
                         <div className="flex items-start gap-3 mb-4">
                             <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
-                                <span className="text-amber-600 text-lg">⚠️</span>
+                                <AlertTriangle className="w-5 h-5 text-amber-600" />
                             </div>
                             <div>
                                 <p className="font-bold text-gray-900 text-sm">Confirmer l'approbation</p>
@@ -1817,7 +1773,7 @@ setSelectedMember(normalized);
                                 onClick={() => doApprove(confirmApprove)}
                                 className="px-4 py-2 text-sm font-semibold text-white bg-green-600 hover:bg-green-700 rounded-xl transition-colors"
                             >
-                                ✓ Approuver
+                                Approuver
                             </button>
                         </div>
                     </div>
@@ -1858,7 +1814,7 @@ setSelectedMember(normalized);
                                 disabled={!rejectReason.trim()}
                                 className="px-4 py-2 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             >
-                                ✗ Confirmer le rejet
+                                Confirmer le rejet
                             </button>
                         </div>
                     </div>
@@ -2318,11 +2274,6 @@ setSelectedMember(normalized);
                                                     }
 
                                                     // Pagination for families tab
-                                                    const totalPagesFamilies =
-                                                        Math.ceil(
-                                                            allMembers.length /
-                                                                ITEMS_PER_PAGE,
-                                                        );
                                                     const currentPageFamilies =
                                                         pagination.families;
                                                     const startIndex =
@@ -2381,7 +2332,7 @@ setSelectedMember(normalized);
                                                                             </div>
                                                                             {member.is_deceased ? (
                                                                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-300 text-gray-600 border border-gray-400">
-                                                                                    ✝ Décédé
+                                                                                    Décédé
                                                                                 </span>
                                                                             ) : renderTransferBadge(member)}
                                                                         </div>
@@ -2675,11 +2626,6 @@ setSelectedMember(normalized);
                                         ) : (
                                             (() => {
                                                 // Pagination for members tab
-                                                const totalPagesMembers =
-                                                    Math.ceil(
-                                                        filteredItems.length /
-                                                            ITEMS_PER_PAGE,
-                                                    );
                                                 const currentPageMembers =
                                                     pagination.members;
                                                 const startIndex =
@@ -2742,7 +2688,7 @@ setSelectedMember(normalized);
                                                                             </div>
                                                                             {member.is_deceased ? (
                                                                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-300 text-gray-600 border border-gray-400">
-                                                                                    ✝ Décédé
+                                                                                    Décédé
                                                                                 </span>
                                                                             ) : renderTransferBadge(member)}
                                                                         </div>
@@ -3096,11 +3042,6 @@ setSelectedMember(normalized);
                                         ) : (
                                             (() => {
                                                 // Pagination for inscriptions tab
-                                                const totalPagesInscriptions =
-                                                    Math.ceil(
-                                                        filteredItems.length /
-                                                            ITEMS_PER_PAGE,
-                                                    );
                                                 const currentPageInscriptions =
                                                     activeTab === "pending"
                                                         ? pagination.pending
@@ -3769,7 +3710,7 @@ setSelectedMember(normalized);
                                                             </div>
                                                             {emailTaken && (
                                                                 <p className="text-red-600 text-xs mt-1 font-medium">
-                                                                    ⚠ Cette adresse email est déjà utilisée. Veuillez en saisir une autre.
+                                                                    Cette adresse email est déjà utilisée. Veuillez en saisir une autre.
                                                                 </p>
                                                             )}
                                                             {!emailTaken && (fieldErrors.email || errors.email) && (
@@ -4991,7 +4932,7 @@ setSelectedMember(normalized);
                                     if (dejaTraite) {
                                         return (
                                             <span className={`px-4 py-2 rounded-xl text-sm font-semibold border ${isApproved ? "bg-green-50 text-green-700 border-green-200" : "bg-red-50 text-red-700 border-red-200"}`}>
-                                                {isApproved ? "✓ Déjà approuvée" : "✗ Déjà rejetée"}
+                                                {isApproved ? "Déjà approuvée" : "Déjà rejetée"}
                                             </span>
                                         );
                                     }
@@ -5180,14 +5121,14 @@ setSelectedMember(normalized);
                                     <div className="space-y-4">
                                         {/* Badges */}
                                         <div className="flex flex-wrap gap-2 mb-2">
-                                            {(selectedMember.sacrements?.baptise || selectedMember.raw?.baptise) && <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">✓ Baptisé(e)</span>}
-                                            {(selectedMember.sacrements?.premiere_communion || selectedMember.raw?.premiere_communion) && <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">✓ 1re Communion</span>}
-                                            {(selectedMember.sacrements?.marie_religieusement || selectedMember.raw?.mariage_religieux || selectedMember.raw?.marie_religieusement) && <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">✓ Mariage Religieux</span>}
+                                            {(selectedMember.sacrements?.baptise || selectedMember.raw?.baptise) && <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">Baptisé(e)</span>}
+                                            {(selectedMember.sacrements?.premiere_communion || selectedMember.raw?.premiere_communion) && <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">1re Communion</span>}
+                                            {(selectedMember.sacrements?.marie_religieusement || selectedMember.raw?.mariage_religieux || selectedMember.raw?.marie_religieusement) && <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">Mariage Religieux</span>}
                                         </div>
                                         {/* Détails Baptême */}
                                         {(selectedMember.sacrements?.baptise || selectedMember.raw?.baptise) && (selectedMember.sacrements?.bapteme_date || selectedMember.raw?.date_bapteme || selectedMember.sacrements?.bapteme_lieu || selectedMember.raw?.lieu_bapteme) && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-slate-600 mb-3">💧 Baptême</p>
+                                                <p className="text-xs font-bold text-slate-600 mb-3">Baptême</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {(selectedMember.sacrements?.bapteme_date || selectedMember.raw?.date_bapteme) && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements?.bapteme_date || selectedMember.raw?.date_bapteme, '—')}</p></div>}
                                                     {(selectedMember.sacrements?.bapteme_lieu || selectedMember.raw?.lieu_bapteme) && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements?.bapteme_lieu || selectedMember.raw?.lieu_bapteme}</p></div>}
@@ -5197,7 +5138,7 @@ setSelectedMember(normalized);
                                         {/* Détails Communion */}
                                         {(selectedMember.sacrements?.premiere_communion || selectedMember.raw?.premiere_communion) && (selectedMember.sacrements?.premiere_communion_date || selectedMember.raw?.date_premiere_communion || selectedMember.sacrements?.premiere_communion_lieu) && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-slate-600 mb-3">🍞 1re Communion</p>
+                                                <p className="text-xs font-bold text-slate-600 mb-3">1re Communion</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {(selectedMember.sacrements?.premiere_communion_date || selectedMember.raw?.date_premiere_communion) && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements?.premiere_communion_date || selectedMember.raw?.date_premiere_communion, '—')}</p></div>}
                                                     {selectedMember.sacrements?.premiere_communion_lieu && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements.premiere_communion_lieu}</p></div>}
@@ -5207,7 +5148,7 @@ setSelectedMember(normalized);
                                         {/* Détails Mariage Religieux */}
                                         {(selectedMember.sacrements?.marie_religieusement || selectedMember.raw?.mariage_religieux || selectedMember.raw?.marie_religieusement) && (selectedMember.sacrements?.mariage_religieux_date || selectedMember.raw?.date_mariage_religieux || selectedMember.sacrements?.mariage_religieux_lieu || selectedMember.raw?.lieu_mariage_religieux) && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-slate-600 mb-3">💍 Mariage Religieux</p>
+                                                <p className="text-xs font-bold text-slate-600 mb-3">Mariage Religieux</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {(selectedMember.sacrements?.mariage_religieux_date || selectedMember.raw?.date_mariage_religieux) && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements?.mariage_religieux_date || selectedMember.raw?.date_mariage_religieux, '—')}</p></div>}
                                                     {(selectedMember.sacrements?.mariage_religieux_lieu || selectedMember.raw?.lieu_mariage_religieux) && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements?.mariage_religieux_lieu || selectedMember.raw?.lieu_mariage_religieux}</p></div>}
@@ -5222,13 +5163,13 @@ setSelectedMember(normalized);
                                 {(selectedMember.sacrements?.est_marie || selectedMember.sacrements?.est_divorce || selectedMember.sacrements?.est_veuf || selectedMember.sacrements?.dot_effectue) && (
                                 <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                                     <div className="flex items-center gap-2 mb-4 text-rose-600 font-bold uppercase text-xs tracking-wider">
-                                        <span>❤️</span>
+                                        <Heart className="w-4 h-4" />
                                         <span>État Civil</span>
                                     </div>
                                     <div className="space-y-4">
                                         {selectedMember.sacrements?.est_marie && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-rose-600 mb-3">💒 Mariage Civil</p>
+                                                <p className="text-xs font-bold text-rose-600 mb-3">Mariage Civil</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {selectedMember.sacrements?.mariage_civil_date && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements.mariage_civil_date, '—')}</p></div>}
                                                     {selectedMember.sacrements?.mariage_civil_lieu && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements.mariage_civil_lieu}</p></div>}
@@ -5239,7 +5180,7 @@ setSelectedMember(normalized);
                                         )}
                                         {selectedMember.sacrements?.est_divorce && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-rose-600 mb-3">📋 Divorce</p>
+                                                <p className="text-xs font-bold text-rose-600 mb-3">Divorce</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {selectedMember.sacrements?.divorce_date && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements.divorce_date, '—')}</p></div>}
                                                     {selectedMember.sacrements?.divorce_lieu && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements.divorce_lieu}</p></div>}
@@ -5248,7 +5189,7 @@ setSelectedMember(normalized);
                                         )}
                                         {selectedMember.sacrements?.est_veuf && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-rose-600 mb-3">🕯️ Veuvage</p>
+                                                <p className="text-xs font-bold text-rose-600 mb-3">Veuvage</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {selectedMember.sacrements?.deces_conjoint_date && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date décès conjoint</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements.deces_conjoint_date, '—')}</p></div>}
                                                     {selectedMember.sacrements?.deces_conjoint_lieu && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements.deces_conjoint_lieu}</p></div>}
@@ -5257,7 +5198,7 @@ setSelectedMember(normalized);
                                         )}
                                         {selectedMember.sacrements?.dot_effectue && (
                                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                                                <p className="text-xs font-bold text-rose-600 mb-3">🎁 Dot</p>
+                                                <p className="text-xs font-bold text-rose-600 mb-3">Dot</p>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     {selectedMember.sacrements?.dot_date && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Date</label><p className="text-slate-800 font-medium text-sm">{formatDateDisplay(selectedMember.sacrements.dot_date, '—')}</p></div>}
                                                     {selectedMember.sacrements?.dot_lieu && <div><label className="block text-xs font-semibold text-slate-400 uppercase mb-1">Lieu</label><p className="text-slate-800 font-medium text-sm">{selectedMember.sacrements.dot_lieu}</p></div>}
@@ -5424,7 +5365,7 @@ setSelectedMember(normalized);
                                                         return false;
                                                     return true;
                                                 })
-                                                .map((member, index) => (
+                                                .map((member) => (
                                                     <div
                                                         key={`${member.kind}-${member.id}`}
                                                         className="bg-white border border-slate-200 rounded-xl p-4 hover:shadow-md transition flex items-center gap-4"

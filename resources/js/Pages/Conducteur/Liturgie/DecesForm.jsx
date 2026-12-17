@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2, HeartHandshake, Info } from "lucide-react";
@@ -19,7 +19,6 @@ export default function DecesForm({
     submitUrl: submitUrlProp,
     familyMembers = [],
     classes = [],
-    canSelectMember = false,
 }) {
     const backHref = withBasePath("", backHrefProp);
     const submitUrl = withBasePath("", submitUrlProp);
@@ -33,7 +32,6 @@ export default function DecesForm({
         toasts,
         removeToast,
         success: showSuccess,
-        error: showError,
         handleApiError,
     } = useToastWithErrorHandling();
 
@@ -61,8 +59,17 @@ export default function DecesForm({
     });
     const [programmeRows, setProgrammeRows] = useState([emptyProgrammeRow()]);
 
-    // Pré-remplir les infos du défunt quand un membre inscrit est sélectionné
-    useEffect(() => {
+    // Pré-remplir les infos du défunt quand un membre inscrit est sélectionné.
+    // Ajustement pendant le rendu (même sémantique que l'effet précédent).
+    const [memberSync, setMemberSync] = useState({
+        membreId: null,
+        members: null,
+    });
+    if (
+        form.membre_id !== memberSync.membreId ||
+        familyMembers !== memberSync.members
+    ) {
+        setMemberSync({ membreId: form.membre_id, members: familyMembers });
         if (form.membre_id && form.membre_id !== "autre") {
             const selectedMember = familyMembers.find(
                 (m) => String(m.id) === String(form.membre_id),
@@ -107,7 +114,7 @@ export default function DecesForm({
                 },
             }));
         }
-    }, [form.membre_id, familyMembers]);
+    }
 
     const recap = useMemo(() => {
         const lienText = form.details.dec_lien || "-";
@@ -390,7 +397,7 @@ export default function DecesForm({
                                                 })),
                                                 {
                                                     value: "autre",
-                                                    label: "➕ Autre membre / Personne non inscrite",
+                                                    label: "Autre membre / Personne non inscrite",
                                                 },
                                             ]}
                                             placeholder="-- Sélectionner un membre --"
@@ -410,7 +417,7 @@ export default function DecesForm({
                                         <>
                                             <div className="bg-blue-50 border border-blue-200 rounded-sm p-4 mb-6">
                                                 <p className="text-sm text-blue-800 font-medium mb-2">
-                                                    ✓ Informations du membre
+                                                    Informations du membre
                                                     préremplies automatiquement
                                                 </p>
                                                 <p className="text-xs text-blue-700">
@@ -510,7 +517,7 @@ export default function DecesForm({
                                 {form.membre_id && form.membre_id !== "autre" && (
                                     <div className="bg-blue-50 border border-blue-200 rounded-sm p-4 mb-6">
                                         <p className="text-sm text-blue-800 font-medium mb-2">
-                                            ✓ Informations du membre préremplies automatiquement
+                                            Informations du membre préremplies automatiquement
                                         </p>
                                         <p className="text-xs text-blue-700 mb-3">
                                             Les informations ci-dessous proviennent du profil du membre.
@@ -923,7 +930,7 @@ export default function DecesForm({
                                     </p>
                                     <ul className="text-sm text-blue-800 space-y-2">
                                         <li>
-                                            ✓ <strong>Soumis</strong> - Votre
+                                            <strong>Soumis</strong> - Votre
                                             declaration
                                         </li>
                                         <li>

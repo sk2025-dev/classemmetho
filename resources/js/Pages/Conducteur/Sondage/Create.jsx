@@ -7,21 +7,16 @@ import {
     CalendarDays,
     CheckSquare,
     ChevronDown,
-    ClipboardList,
     Copy,
     Eye,
-    FileText,
     GripVertical,
     ListChecks,
     MessageSquare,
     Plus,
-    Settings2,
     Share2,
     Sparkles,
     Star,
-    Target,
     Trash2,
-    Users,
 } from "lucide-react";
 import Select2Single from "../../../Components/Select2Single";
 import { ToastContainer } from "../../../Components/Toast";
@@ -94,26 +89,70 @@ function createQuestion(type = "multiple", title = "") {
     };
 }
 
-function fieldClasses() {
-    return "w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100";
+// Lit (une seule fois) le brouillon d'apercu enregistre en localStorage et
+// nettoie l'URL (?restorePreview=1). Retourne null si rien a restaurer.
+function readRestoredPreviewDraft(existingSurvey, isEditing) {
+    if (typeof window === "undefined") {
+        return null;
+    }
+
+    const currentUrl = new URL(window.location.href);
+    const shouldRestorePreview =
+        currentUrl.searchParams.get("restorePreview") === "1";
+
+    if (!shouldRestorePreview) {
+        return null;
+    }
+
+    const cleanupUrl = () => {
+        currentUrl.searchParams.delete("restorePreview");
+        window.history.replaceState(
+            window.history.state,
+            "",
+            `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+        );
+    };
+
+    const rawDraft = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
+
+    if (!rawDraft) {
+        cleanupUrl();
+        return null;
+    }
+
+    try {
+        const parsedDraft = JSON.parse(rawDraft);
+        const expectedBackHref = isEditing
+            ? `/conducteur/sondages/${existingSurvey?.id}/edit?restorePreview=1`
+            : "/conducteur/sondages/create?restorePreview=1";
+
+        if (parsedDraft?.previewBackHref !== expectedBackHref) {
+            return null;
+        }
+
+        const survey =
+            parsedDraft?.survey && typeof parsedDraft.survey === "object"
+                ? {
+                      ...buildInitialSurvey(existingSurvey),
+                      ...parsedDraft.survey,
+                  }
+                : buildInitialSurvey(existingSurvey);
+
+        const questions = Array.isArray(parsedDraft?.questions)
+            ? parsedDraft.questions
+            : buildInitialQuestions(existingSurvey);
+
+        return { survey, questions, activeId: questions[0]?.id || null };
+    } catch {
+        window.localStorage.removeItem(PREVIEW_STORAGE_KEY);
+        return null;
+    } finally {
+        cleanupUrl();
+    }
 }
 
-function formatDate(dateString) {
-    if (!dateString) {
-        return "Non definie";
-    }
-
-    const date = new Date(dateString);
-
-    if (Number.isNaN(date.getTime())) {
-        return dateString;
-    }
-
-    return new Intl.DateTimeFormat("fr-FR", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    }).format(date);
+function fieldClasses() {
+    return "w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100";
 }
 
 function buildInitialSurvey(existingSurvey = null) {
@@ -142,11 +181,18 @@ export default function ConducteurSondageCreate({
     const isEditing = mode === "edit" && existingSurvey?.id;
     const isDraftSurvey = existingSurvey?.statut === "draft";
 
-    const [survey, setSurvey] = useState(() => buildInitialSurvey(existingSurvey));
-    const [questions, setQuestions] = useState(() =>
-        buildInitialQuestions(existingSurvey),
+    // Brouillon de l'apercu restaure une seule fois via un initialiseur paresseux
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [restoredDraft] = useState(() =>
+        readRestoredPreviewDraft(existingSurvey, isEditing),
     );
-    const [activeId, setActiveId] = useState(null);
+    const [survey, setSurvey] = useState(
+        () => restoredDraft?.survey ?? buildInitialSurvey(existingSurvey),
+    );
+    const [questions, setQuestions] = useState(() =>
+        restoredDraft ? restoredDraft.questions : buildInitialQuestions(existingSurvey),
+    );
+    const [activeId, setActiveId] = useState(() => restoredDraft?.activeId ?? null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formErrors, setFormErrors] = useState({});
     const { toasts, removeToast, error: showError } = useToast();
@@ -187,69 +233,6 @@ export default function ConducteurSondageCreate({
             );
         }
     }, [formErrors, showError]);
-
-    useEffect(() => {
-        if (typeof window === "undefined") {
-            return;
-        }
-
-        const currentUrl = new URL(window.location.href);
-        const shouldRestorePreview =
-            currentUrl.searchParams.get("restorePreview") === "1";
-
-        if (!shouldRestorePreview) {
-            return;
-        }
-
-        const rawDraft = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
-
-        if (!rawDraft) {
-            currentUrl.searchParams.delete("restorePreview");
-            window.history.replaceState(
-                window.history.state,
-                "",
-                `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
-            );
-            return;
-        }
-
-        try {
-            const parsedDraft = JSON.parse(rawDraft);
-            const expectedBackHref = isEditing
-                ? `/conducteur/sondages/${existingSurvey?.id}/edit?restorePreview=1`
-                : "/conducteur/sondages/create?restorePreview=1";
-
-            if (parsedDraft?.previewBackHref !== expectedBackHref) {
-                return;
-            }
-
-            const restoredSurvey =
-                parsedDraft?.survey && typeof parsedDraft.survey === "object"
-                    ? {
-                          ...buildInitialSurvey(existingSurvey),
-                          ...parsedDraft.survey,
-                      }
-                    : buildInitialSurvey(existingSurvey);
-
-            const restoredQuestions = Array.isArray(parsedDraft?.questions)
-                ? parsedDraft.questions
-                : buildInitialQuestions(existingSurvey);
-
-            setSurvey(restoredSurvey);
-            setQuestions(restoredQuestions);
-            setActiveId(restoredQuestions[0]?.id || null);
-            setFormErrors({});
-        } catch {
-            window.localStorage.removeItem(PREVIEW_STORAGE_KEY);
-        } finally {
-            currentUrl.searchParams.delete("restorePreview");
-            window.history.replaceState(
-                window.history.state,
-                "",
-                `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
-            );
-        }
-    }, [existingSurvey, isEditing]);
 
     const addQuestion = (type = "multiple", title = "") => {
         const question = createQuestion(type, title);

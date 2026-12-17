@@ -23,7 +23,7 @@ export default function ChangePassword({ mustChange }) {
                 </h1>
                 {mustChange && (
                     <p className="text-sm text-amber-600 mb-6 bg-amber-50 p-3 rounded">
-                        ⚠️ Vous devez modifier votre mot de passe lors de la première connexion.
+                        Vous devez modifier votre mot de passe lors de la première connexion.
                     </p>
                 )}
 

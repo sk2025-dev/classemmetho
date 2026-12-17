@@ -1,7 +1,8 @@
 import { Head, Link, router } from "@inertiajs/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowLeft, CheckCircle2, MessageSquare, Send } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 function PrayerList({
     title,
@@ -12,6 +13,9 @@ function PrayerList({
     routeBase,
     readOnly = false,
 }) {
+    // Pagination globale : 10 prières par page.
+    const pagRequests = useClientPagination(requests, 10);
+
     return (
         <section className="rounded-[28px] border border-white/70 bg-white/95 p-4 shadow-[0_24px_70px_rgba(15,23,42,0.14)]">
             <h2 className="text-xl font-bold tracking-tight text-slate-900">
@@ -25,7 +29,7 @@ function PrayerList({
                 </div>
             ) : (
                 <div className="mt-4 grid gap-4">
-                    {requests.map((request) => (
+                    {pagRequests.pageItems.map((request) => (
                         <article
                             key={request.id}
                             className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
@@ -137,6 +141,15 @@ function PrayerList({
                     ))}
                 </div>
             )}
+            <Pagination
+                page={pagRequests.page}
+                totalPages={pagRequests.totalPages}
+                totalItems={requests.length}
+                from={(pagRequests.page - 1) * pagRequests.perPage + 1}
+                to={Math.min(pagRequests.page * pagRequests.perPage, requests.length)}
+                onChange={pagRequests.setPage}
+                noun="prières"
+            />
         </section>
     );
 }
@@ -152,11 +165,20 @@ export default function ConducteurPrieresInboxIndex({
     const [message, setMessage] = useState("");
     const [commentDrafts, setCommentDrafts] = useState({});
 
-    useEffect(() => setOwnRequests(prayerRequests), [prayerRequests]);
-    useEffect(
-        () => setInboxRequests(receivedPrayerRequests),
-        [receivedPrayerRequests],
+    // Synchronisation état ← props : ajustement pendant le rendu (même
+    // sémantique que les deux effets précédents).
+    const [prevPrayerRequests, setPrevPrayerRequests] = useState(prayerRequests);
+    if (prayerRequests !== prevPrayerRequests) {
+        setPrevPrayerRequests(prayerRequests);
+        setOwnRequests(prayerRequests);
+    }
+    const [prevReceivedRequests, setPrevReceivedRequests] = useState(
+        receivedPrayerRequests,
     );
+    if (receivedPrayerRequests !== prevReceivedRequests) {
+        setPrevReceivedRequests(receivedPrayerRequests);
+        setInboxRequests(receivedPrayerRequests);
+    }
 
     return (
         <>

@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Head, Link, router } from "@inertiajs/react";
-import { QRCodeCanvas } from "qrcode.react";
 import axios from "axios";
 import { withBasePath } from "../../../Utils/urlHelper";
 import { jsPDF } from "jspdf";
@@ -11,12 +10,32 @@ import {
     getBadgeClass,
     getKpiCategorie,
     KPI_CATEGORIES,
-    KPI_LABELS,
-    STATUS_LABELS,
-    isPendingStatus,
-    isValidatedStatus,
-    isRejectedStatus
+    KPI_LABELS
 } from "../../Liturgie/constants/workflowLabels";
+import ActeDetailsModalPartagee from "../../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
+import AnnonceDetailsModal from "../../Liturgie/components/AnnonceDetailsModal";
+import { unifiedStyles } from "../../ResponsableFamille/Liturgie/partials/unifiedStyles";
+
+/* Styles embarqués de la modale de détails partagée (ActeDetailsModal du
+   Responsable Famille) : mêmes règles que l'espace Bureau des Conducteurs.
+   La page Admin fournit déjà .modal-overlay (flex, fixed) via GLOBAL_STYLES,
+   donc la règle « display:none » par défaut est omise ici. */
+const DETAIL_MODAL_CSS = `
+.modal-overlay.open{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:18px;z-index:1200;backdrop-filter:blur(6px)}
+.modal{width:100%;max-width:760px;max-height:90vh;overflow:auto;background:#fff;border:1px solid #E8E4DC;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.3);animation:mIn .28s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes mIn{from{opacity:0;transform:scale(.97) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #E8E4DC}
+.modal-title{font-size:18px;font-weight:800;color:#1E1B16}
+.modal-sub{font-size:12px;color:#9C9484;margin-top:3px}
+.modal-close{width:30px;height:30px;border-radius:7px;border:1px solid #D6D1C7;background:#F5F4F0;color:#5C5748;cursor:pointer;font-size:18px;line-height:1}
+.modal-body{padding:18px 22px}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid #E8E4DC;background:#FBFAF8}
+.btn-mghost{padding:9px 18px;border-radius:8px;background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.btn-msubmit{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;border-radius:8px;background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(124,58,237,.3);transition:all .2s}
+.btn-msubmit:disabled{opacity:.5;cursor:not-allowed}
+.btn-msubmit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px rgba(124,58,237,.35)}
+.rf-empty-details{font-size:12px;color:#9C9484;padding:10px 0}
+`;
 
 const GLOBAL_STYLES = `
     :root {
@@ -207,50 +226,6 @@ const ActeStatusBadge = ({ status }) => {
     );
 };
 
-function formatLongDate(dateString) { if (!dateString) return "—"; const d = new Date(dateString); if (isNaN(d.getTime())) return dateString; return d.toLocaleDateString("fr-FR", {weekday:"long",year:"numeric",month:"long",day:"numeric"}); }
-function formatLongTime(dateString) { if (!dateString) return "—"; const d = new Date(dateString); if (isNaN(d.getTime())) return dateString; return `${d.getHours().toString().padStart(2,"0")}h${d.getMinutes().toString().padStart(2,"0")}`; }
-function formatDate(dateString) { if (!dateString) return "—"; const d = new Date(dateString); if (isNaN(d.getTime())) return dateString; return d.toLocaleDateString("fr-FR"); }
-function formatTime(dateString) { if (!dateString) return "—"; const d = new Date(dateString); if (isNaN(d.getTime())) return dateString; return d.toLocaleTimeString("fr-FR", {hour:"2-digit",minute:"2-digit"}); }
-
-function generateRequestTextHTML(acte) {
-    const type = acte.type || "Acte liturgique", personne = acte.member || "—", dateLong = acte.date ? formatLongDate(acte.date) : "—", heureLong = acte.date ? formatLongTime(acte.date) : "—", lieu = "—", ville = "Abidjan", conducteur = acte.conductor || "—", pasteur = acte.pastor || "—";
-    return `<p><strong>Objet : <strong><em>${type}</em></strong></strong></p><p>Madame(s) / Monsieur(s) les Responsables de la communauté,</p><p>Par la présente, je viens respectueusement solliciter auprès de la communauté l'annonce de <strong><em>${type}</em></strong> concernant <strong><em>${personne}</em></strong>.</p><p>Nous souhaiterions que cette annonce soit faite auprès de la communauté afin d'informer les fidèles et de les inviter à s'associer à cet événement par leur présence et leurs prières. Pour le : <strong><em>${dateLong}</em></strong> à <strong><em>${heureLong}</em></strong> à <strong><em>${lieu}</em></strong>.</p><p>Dans l'attente d'une suite favorable à notre demande, nous vous prions d'agréer, Madame(s) / Monsieur(s) les Responsables, l'expression de nos salutations respectueuses et fraternelles en Christ.</p><p>Fait à : <strong><em>${ville}</em></strong>.</p><div class="fiche-conductor-row"><div class="fiche-conductor-left"><strong class="fiche-conductor-title">Conducteur de la Classe :</strong></div><div class="fiche-conductor-right"><strong class="fiche-conductor-title">Bureau des Conducteurs / Pasteur</strong></div></div><div class="fiche-conductor-name"><span><strong><em>${conducteur}</em></strong></span><span><strong><em>${pasteur}</em></strong></span></div>`;
-}
-
-const CertificateDisplay = ({ acte }) => {
-    const contentData = {
-        Baptême: {title:"Certificat de Baptême",text:"Pour avoir reçu le sacrement saint du baptême au sein de notre communauté paroissiale, marquant son entrée dans la famille de Dieu."},
-        Mariage: {title:"Certificat de Mariage",text:"Pour avoir uni leurs liens par le sacrement du mariage, témoignant de leur amour et de leur engagement devant Dieu et l'Assemblée."},
-        Décès: {title:"Certificat de Funérailles",text:"Pour avoir accompagné avec dignité et prière le défunt vers la maison du Père, en présence de ses proches et de la communauté."},
-        "1ère Communion": {title:"Certificat de 1ère Communion",text:"Pour avoir reçu pour la première fois le sacrement de l'Eucharistie, scellant son union avec le Christ et l'Église."},
-        Naissance: {title:"Certificat de Naissance",text:"Pour célébrer et bénir la naissance de cet enfant au sein de notre communauté, signe d'espérance et de vie."},
-    };
-    const data = contentData[acte.type] || {title:`Certificat de ${acte.type}`,text:acte.description||"Acte liturgique célébré selon la tradition de notre Église."};
-    let bodyText = data.text;
-    if (acte.type === "Décès") bodyText = `Pour avoir accompagné avec dignité et prière le défunt ${acte.member} vers la maison du Père, en présence de ses proches et de la communauté.`;
-    const formattedDate = new Date(acte.date).toLocaleDateString("fr-FR", {day:"2-digit",month:"2-digit",year:"numeric"});
-    return (
-        <div className="certificate-full"><div className="border-frame"><div className="border-inner">
-            <div className="cert-header"><div className="logo-container"><img src={withBasePath("","/images/image.png")} alt="Logo Jubilé" className="logo-img"/></div><div className="title-container"><h1>{data.title}</h1></div><div className="qr-container"><QRCodeCanvas value={`Verification-ACT-${acte.id}`} size={60} bgColor="#ffffff" fgColor="#000000" level="L" includeMargin={false} className="qr-img"/></div></div>
-            <div className="subtitle-cert">Ce certificat est fièrement décerné à</div>
-            <div className="recipient-name">{acte.member}</div>
-            <div className={`body-text ${acte.type === "Décès" ? "body-text-italic" : ""}`}>{bodyText}</div>
-            <div className="cert-footer"><div className="footer-left"><div className="date-display">Fait le : {formattedDate} à Abidjan</div></div><div className="footer-center"></div><div className="footer-right"><div className="signature-label">signature et cachet du Pasteur</div><div className="signature-block"><img src={withBasePath("","/images/signature.jpg")} alt="Cachet" className="stamp-img"/><span className="signature-name-plain">{acte.pastor}</span></div></div></div>
-        </div></div></div>
-    );
-};
-
-const ActeDetailsModal = ({ acte }) => {
-    const printRef = useRef(); if (!acte) return null;
-    const showCertificate = acte.status === "validated";
-    const handleDownload = () => { const docMeta = getDocumentMeta(acte); if (docMeta.url && docMeta.available) window.open(docMeta.url, "_blank"); else if (printRef.current) window.print(); };
-    return (
-        <div className="letter-paper">
-            <div className="modal-header"><div><h2>Détails de la Demande</h2><div className="subtitle">Réf : ACT-{acte.id} • <ActeStatusBadge status={acte.status}/></div></div>{acte.status === "validated" && (<button onClick={handleDownload} className="btn btn-download-paper" title="Télécharger le PDF"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>Télécharger</span></button>)}</div>
-            <div className="acte-details" ref={printRef}>{showCertificate ? <CertificateDisplay acte={acte}/> : (<div className="fiche-a4"><header className="fiche-header"><div className="fiche-logo"><img src={withBasePath("","/images/image.png")} alt="Logo Jubilé" className="w-full h-full object-contain"/></div><div className="fiche-church-info"><div className="fiche-church-name">Eglise Méthodiste de Côte d'Ivoire</div><div className="fiche-district-name">District Abidjan Nord</div><div className="fiche-temple-name">Temple du Jubilé de Cocody</div></div></header><div className="fiche-main-title"><h2>Fiche d'Acte Liturgique</h2></div><div className="fiche-section"><div className="fiche-field-row"><span className="fiche-label">DEMANDEUR :</span><span className="fiche-value">{acte.member}</span></div><div className="fiche-field-row"><span className="fiche-label">FAMILLE :</span><span className="fiche-value">{acte.family||"—"}</span></div><div className="fiche-field-row"><span className="fiche-label">CLASSE :</span><span className="fiche-value">{acte.class||"—"}</span></div><div className="fiche-field-row"><span className="fiche-label">DATE D'ANNONCE :</span><span className="fiche-value">{acte.date?formatDate(acte.date):"—"}</span></div><div className="fiche-field-row"><span className="fiche-label">HEURE :</span><span className="fiche-value">{acte.date?formatTime(acte.date):"—"}</span></div><div className="fiche-plain-text" dangerouslySetInnerHTML={{__html:generateRequestTextHTML(acte)}}/><div className="fiche-quotes-mini"><p>Psaume 65 : 3 « O toi qui écoutes la prière ! Tous les hommes viendront à toi. »</p><p>Jean 14 : 13-14 « …tout ce que vous demanderez en mon nom, je le ferai afin que le Père soit glorifié dans le Fils. Si vous demandez quelque chose en mon nom, je le ferai. »</p></div></div></div>)}</div>
-        </div>
-    );
-};
 
 function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange, openModal, deleteAct, getDocumentMeta, loading }) {
     const [localPage, setLocalPage] = useState(currentPage);
@@ -330,7 +305,7 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                         </svg>
-                                        Voir
+                                        Voir détails
                                     </button>
                                     <button onClick={() => deleteAct(acte.id)} className="btn btn-danger text-xs px-3 py-1.5" disabled={loading} title="Supprimer">
                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -417,10 +392,10 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
                             <div style={{textAlign:"center",fontSize:11,color:"#9ca3af",fontStyle:"italic"}}>Document non disponible</div>
                         ) : documentUrl ? (
                             <div style={{textAlign:"center",fontSize:11,color:"#15803d",fontWeight:600}}>
-                                {isFicheType ? "📄 Cliquer pour la fiche" : "📜 Cliquer pour le certificat"}
+                                {isFicheType ? "Cliquer pour la fiche" : "Cliquer pour le certificat"}
                             </div>
                         ) : isAnnonce ? (
-                            <div style={{textAlign:"center",fontSize:11,color:"#7c3aed",fontWeight:600}}>🙏 Demande de prière liturgique</div>
+                            <div style={{textAlign:"center",fontSize:11,color:"#7c3aed",fontWeight:600}}>Demande de prière liturgique</div>
                         ) : null}
                     </div>
                 );
@@ -431,7 +406,7 @@ function TableSection({ acts, viewMode, itemsPerPage, currentPage, onPageChange,
 
 export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesFlash = [], demandesPriereFamille = [] }) {
     const { success, error } = useToast();
-    const mapActe = (acte) => ({id:acte.id,type:normalizeActeType(acte.type_acte),date:acte.date_souhaitee||acte.created_at,member:acte.membre?`${acte.membre.prenom} ${acte.membre.nom}`:"—",memberPhoto:acte.membre?.profile_photo_url||null,family:acte.family?.nom||acte.classe?.nom||"—",class:acte.classe?.nom||"—",conductor:acte.conducteur?`${acte.conducteur.prenom} ${acte.conducteur.nom}`:"À assigner",pastor:acte.pasteur?`${acte.pasteur.prenom} ${acte.pasteur.nom}`:"À assigner",description:acte.details?.notes||"Sans description",attachment:null,status:acte.statut?.toLowerCase().replace("_"," ")||"pending",reference:acte.reference,role:acte.membre?.role||"",raw:acte,});
+    const mapActe = (acte) => ({id:acte.id,type:normalizeActeType(acte.type_acte),date:acte.date_souhaitee||acte.created_at,member:acte.membre?`${acte.membre.prenom} ${acte.membre.nom}`:"—",memberPhoto:acte.membre?.profile_photo_url||null,family:acte.family?.nom||acte.classe?.nom||"—",class:acte.classe?.nom||"—",conductor:acte.conducteur?`${acte.conducteur.prenom} ${acte.conducteur.nom}`:"À assigner",pastor:acte.pasteur?`${acte.pasteur.prenom} ${acte.pasteur.nom}`:"À assigner",description:acte.details?.notes||"Sans description",attachment:null,pieces_jointes:Array.isArray(acte.pieces_jointes)?acte.pieces_jointes:[],status:acte.statut?.toLowerCase().replace("_"," ")||"pending",reference:acte.reference,role:acte.membre?.role||"",raw:acte,});
     const initialActs = [...actesClassiques.map(mapActe),...annoncesFlash.map(mapActe),...demandesPriereFamille.map(mapActe)];
     const [allActs, setAllActs] = useState(initialActs);
     const [filteredActs, setFilteredActs] = useState(initialActs);
@@ -444,7 +419,6 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
     const [classeFilter, setClasseFilter] = useState("");
     const [selectedAct, setSelectedAct] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [isExiting, setIsExiting] = useState(false);
     const [currentPageClassique, setCurrentPageClassique] = useState(1);
     const [currentPageAnnonce, setCurrentPageAnnonce] = useState(1);
     const [currentPagePriere, setCurrentPagePriere] = useState(1);
@@ -472,6 +446,9 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
             pastor: acte.pasteur ? `${acte.pasteur.prenom} ${acte.pasteur.nom}` : "À assigner",
             description: acte.details?.notes || "Sans description",
             attachment: null,
+            // Pièces jointes : transmises à la modale partagée ActeDetailsModal
+            // (clé snake_case « pieces_jointes », mapping serveur protégé).
+            pieces_jointes: Array.isArray(acte.pieces_jointes) ? acte.pieces_jointes : [],
             status: acte.statut?.toLowerCase().replace("_", " ") || "pending",
             reference: acte.reference,
             raw: acte,
@@ -504,11 +481,11 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
     const uniqueClasses = [...new Set(allActs.map((a)=>a.class).filter((c)=>c&&c!=="—"))].sort();
 
     const refreshActs = useCallback(async()=>{setLoading(true);try{await router.get(withBasePath("","/admin/liturgie"),{},{preserveScroll:true});}catch(e){console.warn("Erreur:",e);}finally{setLoading(false);}},[]);
-    const deleteAct = useCallback(async(id)=>{if(!window.confirm("Supprimer cet acte?"))return;try{setLoading(true);await axios.delete(withBasePath("",`/admin/liturgie/${id}`));setAllActs(p=>p.filter(a=>a.id!==id));success("Acte supprimé");}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[]);
-    const _updateActStatus = useCallback(async(id,newStatus)=>{try{setLoading(true);await axios.post(withBasePath("",`/admin/liturgie/${id}/transition`),{statut:newStatus,commentaire:""});setAllActs(p=>p.map(a=>a.id===id?{...a,status:newStatus.toLowerCase().replace(/_/g," ")}:a));}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[]);
+    const deleteAct = useCallback(async(id)=>{if(!window.confirm("Supprimer cet acte?"))return;try{setLoading(true);await axios.delete(withBasePath("",`/admin/liturgie/${id}`));setAllActs(p=>p.filter(a=>a.id!==id));success("Acte supprimé");}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[success,error]);
+    const _updateActStatus = useCallback(async(id,newStatus)=>{try{setLoading(true);await axios.post(withBasePath("",`/admin/liturgie/${id}/transition`),{statut:newStatus,commentaire:""});setAllActs(p=>p.map(a=>a.id===id?{...a,status:newStatus.toLowerCase().replace(/_/g," ")}:a));}catch(e){error("Erreur: "+(e.response?.data?.message||e.message));}finally{setLoading(false);}},[error]);
 
-    const openModal = (acte)=>{setSelectedAct(acte);setIsExiting(false);setIsModalOpen(true);};
-    const closeModal = ()=>{setIsExiting(true);setTimeout(()=>{setIsExiting(false);setIsModalOpen(false);setSelectedAct(null);},200);};
+    const openModal = (acte)=>{setSelectedAct(acte);setIsModalOpen(true);};
+    const closeModal = ()=>{setIsModalOpen(false);setSelectedAct(null);};
     const [showRefuseModal, setShowRefuseModal] = useState(false);
     const [refuseComment, setRefuseComment] = useState("");
     const [refuseProcessing, setRefuseProcessing] = useState(false);
@@ -530,7 +507,31 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
         <>
             <Head title="Actes Liturgiques"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Great+Vibes&family=Lato:wght@300;400;700&display=swap" rel="stylesheet"/></Head>
             <style>{GLOBAL_STYLES}</style>
-            {isModalOpen&&selectedAct&&(<div className={`modal-overlay ${isExiting?"closing":""}`} onClick={closeModal}><div className={`modal-content ${isExiting?"closing":""}`} onClick={e=>e.stopPropagation()}><button className="modal-close-btn" onClick={closeModal} title="Fermer"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg></button><ActeDetailsModal acte={selectedAct} getDocumentMeta={getDocumentMeta}/></div></div>)}
+            {isModalOpen&&selectedAct&&(()=>{
+                /* Aiguillage : annonces → modale détaillée des annonces ;
+                   actes et demandes de prière → modale partagée ActeDetailsModal
+                   (même modale que le Responsable Famille, avec pièces jointes,
+                   historique complet et avancement). */
+                if (getCategory(selectedAct.raw?.type_acte) === "annonce") {
+                    return <AnnonceDetailsModal annonce={selectedAct.raw} onClose={closeModal} />;
+                }
+                return (
+                    <>
+                        <style>{DETAIL_MODAL_CSS}{unifiedStyles}</style>
+                        <ActeDetailsModalPartagee
+                            acte={selectedAct.raw}
+                            onClose={closeModal}
+                            onPreview={() => {
+                                const docMeta = getDocumentMeta(selectedAct);
+                                if (docMeta.url) window.open(docMeta.url, "_blank", "noopener");
+                            }}
+                            fichePriereUrl={["grace", "priere"].includes(String(selectedAct.raw?.type_acte || "").toLowerCase())
+                                ? withBasePath("", `/admin/liturgie/${selectedAct.raw.id}/fiche`)
+                                : null}
+                        />
+                    </>
+                );
+            })()}
             {showRefuseModal&&(<div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={closeRefuseModal}><div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e=>e.stopPropagation()}><h3 className="text-xl font-bold text-gray-900 mb-4">Refuser l'acte</h3><p className="text-gray-600 mb-4">Acte : {selectedAct?.type} — {selectedAct?.member}</p><textarea value={refuseComment} onChange={e=>setRefuseComment(e.target.value)} placeholder="Motif du refus (obligatoire)" className="w-full p-3 border border-gray-300 rounded-lg mb-4 min-h-[100px]" rows={4}/><div className="flex justify-end gap-3"><button onClick={closeRefuseModal} className="btn btn-secondary" disabled={refuseProcessing}>Annuler</button><button onClick={handleRefuse} className="btn btn-danger" disabled={refuseProcessing||!refuseComment.trim()}>{refuseProcessing?"Traitement...":"Confirmer le refus"}</button></div></div></div>)}
             <div className="min-h-screen py-8 px-4 animate-fade-in-up" style={{background:"linear-gradient(135deg, #6B46C1 0%, #1E40AF 50%, #B6C01A 100%)"}}><div className="w-full max-w-[1800px] mx-auto">
                 <div className="flex flex-col md:flex-row items-center justify-between mb-6 gap-4 w-full"><div className="w-full md:w-auto flex-shrink-0"><Link href={withBasePath("","/dashboard")} className="btn btn-secondary gap-2 w-full md:w-auto justify-center"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>Retour</Link></div><h1 className="text-xl md:text-2xl font-bold text-white text-center flex-1 order-first md:order-none">Gestion des Actes Liturgiques</h1><div className="w-full md:w-auto flex-shrink-0"><Link href={withBasePath("","/admin/annonces")} className="btn btn-primary gap-2 w-full md:w-auto justify-center" style={{background:"#7c3aed",borderColor:"#7c3aed"}}><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>Faire une annonce</Link></div></div>
@@ -541,8 +542,8 @@ export default function ActesLiturgique({ _auth, actesClassiques = [], annoncesF
                     <div className="bg-white/90 backdrop-blur-sm border border-white/50 p-6 rounded-xl shadow-lg flex items-center justify-between hover:transform hover:-translate-y-1 transition-transform duration-200"><div><p className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{KPI_LABELS.echec}</p><p className="text-3xl font-bold text-red-600 mt-1">{stats.rejected}</p></div><div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div></div>
                 </div>
                 <div className="glass-panel filters-bar">
-                    <div className="filter-group"><div className="input-search-wrapper"><svg className="input-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input type="text" placeholder="Rechercher (type, membre, famille...)" className="input-control input-search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/></div><select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Toutes catégories</option><option value="classique">📜 Actes liturgiques</option><option value="annonce">📢 Annonces</option><option value="priere">🙏 Demandes de prière</option></select><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Tous statuts</option><option value="pending">En cours</option><option value="validated">Succès</option><option value="rejected">Échec</option><option value="SOUMISE">Soumise</option><option value="EN_ATTENTE_CONDUCTEUR">En attente du conducteur</option><option value="TRANSMISE_AU_BUREAU_CONDUCTEUR">Transmise au Bureau des Conducteurs</option><option value="TRANSMISE_AU_PASTEUR">Transmise au pasteur</option><option value="VALIDEE">Validée</option><option value="PUBLIEE">Publiée</option><option value="CELEBRE">Célébré</option><option value="TERMINE">Terminé</option><option value="ARCHIVEE">Archivée</option><option value="REFUSEE_PAR_CONDUCTEUR">Refusée par le conducteur</option><option value="REFUSEE_PAR_BUREAU_CONDUCTEUR">Refusée par le Bureau des Conducteurs</option><option value="REFUSEE_PAR_PASTEUR">Refusée par le pasteur</option><option value="REFUSEE_PAR_ADMIN">Refusée par l'admin</option><option value="ANNULEE">Annulée</option></select><select value={classeFilter} onChange={e=>setClasseFilter(e.target.value)} className="input-control" style={{minWidth:"160px"}}><option value="">Toutes les classes</option>{uniqueClasses.map(c=>(<option key={c} value={c}>{c}</option>))}</select><button onClick={()=>{setSearchTerm("");setTypeFilter("");setStatusFilter("");setPastorFilter("");setClasseFilter("");}} className="btn btn-success"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>Réinitialiser</button></div>
-                    <div className="filter-second-row"><div className="filter-nav"><button onClick={()=>setTypeFilter("")} className={`filter-nav-btn ${typeFilter===""?"active":""}`}>Tous</button><button onClick={()=>setTypeFilter("classique")} className={`filter-nav-btn ${typeFilter==="classique"?"active":""}`}>📜 Actes liturgiques</button><button onClick={()=>setTypeFilter("annonce")} className={`filter-nav-btn ${typeFilter==="annonce"?"active":""}`}>📢 Annonces</button><button onClick={()=>setTypeFilter("priere")} className={`filter-nav-btn ${typeFilter==="priere"?"active":""}`}>🙏 Demandes de prière</button></div><div className="filter-actions"><button onClick={()=>setViewMode(viewMode==="table"?"grid":"table")} className={`btn ${viewMode==="grid"?"btn-primary":"btn-secondary"}`}>{viewMode==="table"?"Vue Fichier":"Vue Table"}</button><button onClick={exportToExcel} className="btn btn-excel">Excel</button><button onClick={exportToPDF} className="btn btn-pdf">PDF</button></div></div>
+                    <div className="filter-group"><div className="input-search-wrapper"><svg className="input-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input type="text" placeholder="Rechercher (type, membre, famille...)" className="input-control input-search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/></div><select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Toutes catégories</option><option value="classique">Actes liturgiques</option><option value="annonce">Annonces</option><option value="priere">Demandes de prière</option></select><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="input-control" style={{minWidth:"140px"}}><option value="">Tous statuts</option><option value="pending">En cours</option><option value="validated">Succès</option><option value="rejected">Échec</option><option value="SOUMISE">Soumise</option><option value="EN_ATTENTE_CONDUCTEUR">En attente du conducteur</option><option value="TRANSMISE_AU_BUREAU_CONDUCTEUR">Transmise au Bureau des Conducteurs</option><option value="TRANSMISE_AU_PASTEUR">Transmise au pasteur</option><option value="VALIDEE">Validée</option><option value="PUBLIEE">Publiée</option><option value="CELEBRE">Célébré</option><option value="TERMINE">Terminé</option><option value="ARCHIVEE">Archivée</option><option value="REFUSEE_PAR_CONDUCTEUR">Refusée par le conducteur</option><option value="REFUSEE_PAR_BUREAU_CONDUCTEUR">Refusée par le Bureau des Conducteurs</option><option value="REFUSEE_PAR_PASTEUR">Refusée par le pasteur</option><option value="REFUSEE_PAR_ADMIN">Refusée par l'admin</option><option value="ANNULEE">Annulée</option></select><select value={classeFilter} onChange={e=>setClasseFilter(e.target.value)} className="input-control" style={{minWidth:"160px"}}><option value="">Toutes les classes</option>{uniqueClasses.map(c=>(<option key={c} value={c}>{c}</option>))}</select><button onClick={()=>{setSearchTerm("");setTypeFilter("");setStatusFilter("");setPastorFilter("");setClasseFilter("");}} className="btn btn-success"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>Réinitialiser</button></div>
+                    <div className="filter-second-row"><div className="filter-nav"><button onClick={()=>setTypeFilter("")} className={`filter-nav-btn ${typeFilter===""?"active":""}`}>Tous</button><button onClick={()=>setTypeFilter("classique")} className={`filter-nav-btn ${typeFilter==="classique"?"active":""}`}>Actes liturgiques</button><button onClick={()=>setTypeFilter("annonce")} className={`filter-nav-btn ${typeFilter==="annonce"?"active":""}`}>Annonces</button><button onClick={()=>setTypeFilter("priere")} className={`filter-nav-btn ${typeFilter==="priere"?"active":""}`}>Demandes de prière</button></div><div className="filter-actions"><button onClick={()=>setViewMode(viewMode==="table"?"grid":"table")} className={`btn ${viewMode==="grid"?"btn-primary":"btn-secondary"}`}>{viewMode==="table"?"Vue Fichier":"Vue Table"}</button><button onClick={exportToExcel} className="btn btn-excel">Excel</button><button onClick={exportToPDF} className="btn btn-pdf">PDF</button></div></div>
                 </div>
                 <div className="space-y-8">
                     {/* MODE "TOUS" : un seul tableau unifié */}

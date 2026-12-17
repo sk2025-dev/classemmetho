@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {
@@ -148,9 +148,13 @@ export default function TribuHistoriqueTransferts({
         setCurrentPage(1);
     };
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp1, setprevtotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp1) {
+        setprevtotalPagesClamp1(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     // --- Onglet "Membres accueillis" ---
     const [draftSearchAccueil, setDraftSearchAccueil] = useState("");
@@ -185,9 +189,13 @@ export default function TribuHistoriqueTransferts({
         setAccueilPage(1);
     };
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevaccueilTotalPagesClamp2, setprevaccueilTotalPagesClamp2] = useState(accueilTotalPages);
+    if (accueilTotalPages !== prevaccueilTotalPagesClamp2) {
+        setprevaccueilTotalPagesClamp2(accueilTotalPages);
         if (accueilPage > accueilTotalPages) setAccueilPage(accueilTotalPages);
-    }, [accueilTotalPages, accueilPage]);
+    }
 
     return (
         <>

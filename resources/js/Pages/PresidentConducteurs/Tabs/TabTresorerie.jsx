@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { router, usePage } from "@inertiajs/react";
 import { BarChart3, Globe, TrendingUp, Users, Send, Clock, CheckCircle } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "@/Components/Pagination";
 
 export default function TabTresorerie({
     globalStats: globalStatsProp,
@@ -21,6 +22,7 @@ export default function TabTresorerie({
         useState(null);
     const [selectedCotisationModal, setSelectedCotisationModal] =
         useState(null);
+    const pagEncouragements = useClientPagination(encouragementsProp, 10);
 
     const asNumber = (value) => {
         const parsed = Number(value);
@@ -45,9 +47,12 @@ export default function TabTresorerie({
 
     const globalStats = globalStatsProp || {};
     const classes = Array.isArray(classesProp) ? classesProp : [];
-    const cotisationsParClasse = Array.isArray(cotisationsParClasseProp)
-        ? cotisationsParClasseProp
-        : [];
+    // Mémoïsé : le conditionnel produisait un nouveau tableau à chaque
+    // rendu et invalideait les useMemo en aval.
+    const cotisationsParClasse = useMemo(
+        () => (Array.isArray(cotisationsParClasseProp) ? cotisationsParClasseProp : []),
+        [cotisationsParClasseProp],
+    );
 
     const cotisationsTotales = asNumber(globalStats.cotisationsTotales);
     const cotisationsPayees = asNumber(globalStats.cotisationsPayees);
@@ -605,7 +610,7 @@ export default function TabTresorerie({
                                     <p className="text-sm text-gray-400 italic">Aucun encouragement publié pour le moment.</p>
                                 ) : (
                                     <div className="space-y-2">
-                                        {encouragementsProp.map((enc) => (
+                                        {pagEncouragements.pageItems.map((enc) => (
                                             <div key={enc.id} className="flex items-start gap-3 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl">
                                                 <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0 mt-1.5" />
                                                 <div className="flex-1 min-w-0">
@@ -619,6 +624,15 @@ export default function TabTresorerie({
                                         ))}
                                     </div>
                                 )}
+                                <Pagination
+                                    page={pagEncouragements.page}
+                                    totalPages={pagEncouragements.totalPages}
+                                    totalItems={encouragementsProp.length}
+                                    from={(pagEncouragements.page - 1) * pagEncouragements.perPage + 1}
+                                    to={Math.min(pagEncouragements.page * pagEncouragements.perPage, encouragementsProp.length)}
+                                    onChange={pagEncouragements.setPage}
+                                    noun="encouragements"
+                                />
                             </div>
                         </div>
                     )}
@@ -699,7 +713,7 @@ export default function TabTresorerie({
                                             <div className="flex items-center gap-3 flex-shrink-0 ml-3">
                                                 <span className="text-xs text-gray-500">{formatAmount(famille.montant_paye)} F</span>
                                                 <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${famille.solde ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
-                                                    {famille.solde ? '✓ Soldé' : '✗ Impayé'}
+                                                    {famille.solde ? 'Soldé' : 'Impayé'}
                                                 </span>
                                             </div>
                                         </div>

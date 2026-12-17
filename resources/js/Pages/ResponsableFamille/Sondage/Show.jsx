@@ -11,7 +11,6 @@ import {
 import { ToastContainer } from "../../../Components/Toast";
 import useToast from "../../../Hooks/useToast";
 import { withBasePath } from "../../../Utils/urlHelper";
-import { GENDER_OPTIONS, EMPLOYMENT_STATUS_OPTIONS } from "../../../Helpers/select2SingleOptions";
 
 function formatDate(dateString) {
     if (!dateString) {
@@ -177,9 +176,12 @@ export default function ResponsableFamilleSondageShow({
         }
     }, [flash?.success, showSuccess]);
 
-    useEffect(() => {
+    // Ajustement pendant le rendu : reinitialiser les reponses quand previousAnswers change
+    const [prevPreviousAnswers, setPrevPreviousAnswers] = useState(previousAnswers);
+    if (previousAnswers !== prevPreviousAnswers) {
+        setPrevPreviousAnswers(previousAnswers);
         setAnswers(previousAnswers || {});
-    }, [previousAnswers]);
+    }
 
     const updateCheckboxAnswer = (questionId, option, checked) => {
         setAnswers((current) => {

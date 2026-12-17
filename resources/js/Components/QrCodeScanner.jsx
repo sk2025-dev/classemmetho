@@ -49,8 +49,15 @@ export default function QrCodeScanner({ onScan, active = true }) {
                         );
                     }
                 });
-        } catch (err) {
-            setError("Erreur lors de l'initialisation du scanner.");
+        } catch {
+            // Initialisation impossible : setError est différé d'une microtâche
+            // pour respecter la règle react-hooks (pas de setState synchrone
+            // dans le corps de l'effet) sans changer le comportement visible.
+            Promise.resolve().then(() => {
+                if (!cancelled) {
+                    setError("Erreur lors de l'initialisation du scanner.");
+                }
+            });
         }
 
         return () => {
@@ -61,7 +68,7 @@ export default function QrCodeScanner({ onScan, active = true }) {
                         .stop()
                         .then(() => scanner.clear())
                         .catch(() => {});
-                } catch (e) {
+                } catch {
                     // Ignorer les erreurs lors du stop
                 }
             }

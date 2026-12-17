@@ -174,9 +174,12 @@ export default function MembreFamilleSondageShow({
         }
     }, [flash?.success, showSuccess]);
 
-    useEffect(() => {
+    // Resynchronise les réponses quand la prop change (ajustement pendant le rendu, motif officiel React)
+    const [prevPreviousAnswers, setPrevPreviousAnswers] = useState(previousAnswers);
+    if (previousAnswers !== prevPreviousAnswers) {
+        setPrevPreviousAnswers(previousAnswers);
         setAnswers(previousAnswers || {});
-    }, [previousAnswers]);
+    }
 
     const updateCheckboxAnswer = (questionId, option, checked) => {
         setAnswers((current) => {

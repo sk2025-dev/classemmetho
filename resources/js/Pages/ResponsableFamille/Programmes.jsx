@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Head, usePage, router } from '@inertiajs/react';
 import axios from 'axios';
+import { X } from 'lucide-react';
 import { withBasePath } from '../../Utils/urlHelper';
 
 // Configuration d'axios avec le token CSRF
@@ -1576,7 +1577,6 @@ const IconClock = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" heig
 const IconUser = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>);
 const IconLocation = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>);
 const IconArrowLeft = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>);
-const IconArrowRight = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>);
 const IconMic = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>);
 const IconActivity = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>);
 const IconHistory = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline><path d="M4 4L8 8M20 4L16 8M4 20L8 16M20 20L16 16"></path></svg>);
@@ -1654,7 +1654,7 @@ const Toast = ({ message, type = 'success', onClose }) => {
       <div className={`toast-content toast-${type}`}>
         <div className="toast-icon">{getIcon()}</div>
         <div className="toast-message">{message}</div>
-        <div className="toast-close" onClick={() => { setIsExiting(true); setTimeout(onClose, 300); }}>✕</div>
+        <div className="toast-close" onClick={() => { setIsExiting(true); setTimeout(onClose, 300); }}><X size={16} /></div>
       </div>
     </div>
   );
@@ -1666,18 +1666,19 @@ const HeroCarousel = ({ mediaImages, pastEvents = [] }) => {
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const autoPlayIntervalRef = useRef(null);
 
-  const defaultSlides = [
+  // Mémoïsés pour garder des références stables dans le useMemo `slides`.
+  const defaultSlides = useMemo(() => [
     { id: 1, image: 'https://images.unsplash.com/photo-1438232992991-995b7058bbb3?w=1200&h=500&fit=crop', title: 'Bienvenue', description: 'Consultez les activités de votre classe', date: new Date().toISOString() },
     { id: 2, image: 'https://images.unsplash.com/photo-1504052434569-70ad5836ab61?w=1200&h=500&fit=crop', title: 'Programmes', description: 'Découvrez les activités à venir', date: new Date().toISOString() },
     { id: 3, image: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=1200&h=500&fit=crop', title: 'Galerie', description: 'Revivez les moments forts', date: new Date().toISOString() },
-  ];
+  ], []);
 
-  const getActivityMedia = (activityId) => {
+  const getActivityMedia = useCallback((activityId) => {
     if (!mediaImages) return null;
     const featured = mediaImages.find(m => m.special_event_id === activityId && m.type === 'photo' && m.is_featured === true);
     if (featured) return featured;
     return mediaImages.find(m => m.special_event_id === activityId && m.type === 'photo') || null;
-  };
+  }, [mediaImages]);
 
   const slides = useMemo(() => {
     if (!pastEvents || pastEvents.length === 0) return defaultSlides;
@@ -1704,11 +1705,15 @@ const HeroCarousel = ({ mediaImages, pastEvents = [] }) => {
       }
     }
     return activitySlides.length > 0 ? activitySlides : defaultSlides;
-  }, [pastEvents, mediaImages]);
+  }, [pastEvents, defaultSlides, getActivityMedia]);
 
-  useEffect(() => {
-    setCurrentSlide(prev => (prev >= slides.length ? 0 : prev));
-  }, [slides.length]);
+  // Recalage du slide courant pendant le rendu si la liste change
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const [prevSlidesLength, setPrevSlidesLength] = useState(slides.length);
+  if (prevSlidesLength !== slides.length) {
+    setPrevSlidesLength(slides.length);
+    if (currentSlide >= slides.length) setCurrentSlide(0);
+  }
 
   useEffect(() => {
     if (isAutoPlaying && slides.length > 1) {
@@ -1760,7 +1765,7 @@ const HeroCarousel = ({ mediaImages, pastEvents = [] }) => {
 };
 
 // --- MINI CALENDAR COMPONENT ---
-const MiniCalendar = ({ eventsDates = [], eventsData = [], onDateClick, activeDate }) => {
+const MiniCalendar = ({ eventsData = [], onDateClick, activeDate }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 
@@ -1886,7 +1891,7 @@ const PastEventContentModal = ({ isOpen, onClose, date, events, mediaData }) => 
     <>
       <div className="modal-overlay past-event-modal" onClick={onClose}>
         <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-          <div className="modal-header"><h2>📅 {formattedDate}</h2><button onClick={onClose}>✕</button></div>
+          <div className="modal-header"><h2>{formattedDate}</h2><button onClick={onClose}><X size={16} /></button></div>
           <div className="modal-body">
             {eventsOnDate.length === 0 ? (
               <div className="no-media"><p>Aucune activité programmée à cette date.</p></div>
@@ -1906,7 +1911,7 @@ const PastEventContentModal = ({ isOpen, onClose, date, events, mediaData }) => 
                     {event.moderateur && <p style={{ fontSize: '0.85rem' }}><strong>Modérateur :</strong> {event.moderateur}</p>}
                     {eventMedia.length > 0 && (
                       <div className="past-event-media">
-                        <h4>📸 Médias associés</h4>
+                        <h4>Médias associés</h4>
                         <div className="media-gallery">
                           {eventMedia.map(media => (
                             <div key={media.id} className="media-gallery-item" onClick={() => openMediaViewer(media, eventMedia)}>
@@ -1980,7 +1985,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
       <div className="modal-content modal-content-media" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{currentMedia.title}</h2>
-          <button onClick={onClose}>✕</button>
+          <button onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
           <div className="media-viewer">
@@ -1992,7 +1997,7 @@ const MediaViewerModal = ({ isOpen, onClose, media, mediaList = [], currentIndex
               ) : (
                 <div className="text-center p-8 bg-gray-100 rounded-lg cursor-pointer" onClick={() => window.open(currentMedia.video_url || currentMedia.url, '_blank')}>
                   <img src={currentMedia.thumbnail || '/default-video-thumb.jpg'} alt={currentMedia.title} className="max-h-64 mx-auto rounded-lg mb-4" />
-                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">▶️ Regarder sur {getPlatformName(currentMedia.video_url || currentMedia.url)}</div>
+                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">Regarder sur {getPlatformName(currentMedia.video_url || currentMedia.url)}</div>
                 </div>
               )
             ) : (
@@ -2029,25 +2034,15 @@ const GalleryScrollNav = ({ onScrollLeft, onScrollRight, hasLeftScroll, hasRight
   );
 };
 
-// Composant de pagination
-const Pagination = ({ currentPage, totalPages, onPageChange }) => {
-  return (
-    <div className="pagination">
-      <button className="pagination-btn" onClick={() => onPageChange(currentPage - 1)} disabled={currentPage === 1}>‹</button>
-      <span className="pagination-info">Page {currentPage} sur {totalPages}</span>
-      <button className="pagination-btn" onClick={() => onPageChange(currentPage + 1)} disabled={currentPage === totalPages}>›</button>
-    </div>
-  );
-};
-
 // --- MAIN PAGE ---
 export default function Programmes() {
   const { props } = usePage();
-  const { initialClassList = [], initialClassHistory = [], currentClass = null, galleryMedia = [] } = props;
+  const { initialClassList = [], initialClassHistory = [], galleryMedia = [] } = props;
 
-  const [classList, setClassList] = useState(initialClassList || []);
-  const [classHistory, setClassHistory] = useState(initialClassHistory || []);
-  const [mediaData, setMediaData] = useState(galleryMedia || []);
+  // Props Inertia en lecture seule : aucun setState n'est requis ici.
+  const classList = initialClassList || [];
+  const classHistory = initialClassHistory || [];
+  const mediaData = galleryMedia || [];
 
   const [activeTab, setActiveTab] = useState('programmes');
   const [selectedMedia, setSelectedMedia] = useState(null);
@@ -2174,93 +2169,115 @@ export default function Programmes() {
   }, [galleryData]);
 
   // Charger l'historique depuis le backend
-  const loadHistoryProgrammes = useCallback(async () => {
+  // Bascule du mode chargement pendant le rendu quand les critères changent
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const historyFetchKey = JSON.stringify([historyFilters, historySortOrder, historyCurrentPage, historyItemsPerPage]);
+  const [prevHistoryFetchKey, setPrevHistoryFetchKey] = useState(historyFetchKey);
+  if (prevHistoryFetchKey !== historyFetchKey) {
+    setPrevHistoryFetchKey(historyFetchKey);
     setHistoryLoading(true);
-    try {
-      const params = {};
-      if (historyFilters.search && historyFilters.search.trim() !== '') {
-        params.search = historyFilters.search.trim();
-      }
-      if (historyFilters.year && historyFilters.year !== 'all') {
-        params.year = historyFilters.year;
-      }
-      if (historyFilters.month && historyFilters.month !== 'all') {
-        params.month = historyFilters.month;
-      }
-      params.sort_order = historySortOrder;
-      params.page = historyCurrentPage;
-      params.per_page = historyItemsPerPage;
-      
-      const response = await axios.get(withBasePath("", '/responsable-famille/programmes/history/filter'), { params });
-      
-      if (response.data.success) {
-        setHistoryData(response.data.data);
-        setHistoryPagination(response.data.pagination);
-      } else {
-        showToast(response.data.message || 'Erreur lors du chargement', 'error');
-      }
-    } catch (error) {
-      console.error('Erreur chargement historique:', error);
-      showToast('Erreur lors du chargement des données', 'error');
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, [historyFilters, historySortOrder, historyCurrentPage, historyItemsPerPage]);
+  }
 
-  // Charger la galerie depuis le backend
-  const loadGalleryMedia = useCallback(async () => {
-    setGalleryLoading(true);
-    try {
-      const params = {};
-      if (galleryFilters.search && galleryFilters.search.trim() !== '') {
-        params.search = galleryFilters.search.trim();
-      }
-      if (galleryFilters.month && galleryFilters.month !== '') {
-        params.month = galleryFilters.month;
-      }
-      if (galleryFilters.year && galleryFilters.year !== '') {
-        params.year = galleryFilters.year;
-      }
-      if (galleryFilters.type && galleryFilters.type !== 'all') {
-        params.type = galleryFilters.type;
-      }
-      params.sort_order = galleryFilters.sort_order;
-      params.page = galleryCurrentPage;
-      params.per_page = galleryItemsPerPage;
-      
-      const response = await axios.get(withBasePath("", '/responsable-famille/galerie/filter'), { params });
-      
-      if (response.data.success) {
-        setGalleryData(response.data.data);
-        setGalleryPagination(response.data.pagination);
-      } else {
-        showToast(response.data.message || 'Erreur lors du chargement', 'error');
-      }
-    } catch (error) {
-      console.error('Erreur chargement galerie:', error);
-      showToast('Erreur lors du chargement de la galerie', 'error');
-    } finally {
-      setGalleryLoading(false);
-    }
-  }, [galleryFilters, galleryCurrentPage, galleryItemsPerPage]);
-
-  // Recharger quand les filtres ou la page changent
+  // Chargement de l'historique : setState uniquement dans les callbacks de
+  // promesse (pattern propre react-hooks/set-state-in-effect).
   useEffect(() => {
-    loadHistoryProgrammes();
+    const params = {};
+    if (historyFilters.search && historyFilters.search.trim() !== '') {
+      params.search = historyFilters.search.trim();
+    }
+    if (historyFilters.year && historyFilters.year !== 'all') {
+      params.year = historyFilters.year;
+    }
+    if (historyFilters.month && historyFilters.month !== 'all') {
+      params.month = historyFilters.month;
+    }
+    params.sort_order = historySortOrder;
+    params.page = historyCurrentPage;
+    params.per_page = historyItemsPerPage;
+
+    axios.get(withBasePath("", '/responsable-famille/programmes/history/filter'), { params })
+      .then((response) => {
+        if (response.data.success) {
+          setHistoryData(response.data.data);
+          setHistoryPagination(response.data.pagination);
+        } else {
+          showToast(response.data.message || 'Erreur lors du chargement', 'error');
+        }
+      })
+      .catch((error) => {
+        console.error('Erreur chargement historique:', error);
+        showToast('Erreur lors du chargement des données', 'error');
+      })
+      .finally(() => setHistoryLoading(false));
   }, [historyFilters, historySortOrder, historyCurrentPage]);
 
+  // Idem pour la galerie : chargement activé pendant le rendu, fetch dans l'effet.
+  const galleryFetchKey = JSON.stringify([galleryFilters, galleryCurrentPage, galleryItemsPerPage]);
+  const [prevGalleryFetchKey, setPrevGalleryFetchKey] = useState(galleryFetchKey);
+  if (prevGalleryFetchKey !== galleryFetchKey) {
+    setPrevGalleryFetchKey(galleryFetchKey);
+    setGalleryLoading(true);
+  }
+
+  // Chargement de la galerie : même pattern que l'historique.
   useEffect(() => {
-    loadGalleryMedia();
+    const params = {};
+    if (galleryFilters.search && galleryFilters.search.trim() !== '') {
+      params.search = galleryFilters.search.trim();
+    }
+    if (galleryFilters.month && galleryFilters.month !== '') {
+      params.month = galleryFilters.month;
+    }
+    if (galleryFilters.year && galleryFilters.year !== '') {
+      params.year = galleryFilters.year;
+    }
+    if (galleryFilters.type && galleryFilters.type !== 'all') {
+      params.type = galleryFilters.type;
+    }
+    params.sort_order = galleryFilters.sort_order;
+    params.page = galleryCurrentPage;
+    params.per_page = galleryItemsPerPage;
+
+    axios.get(withBasePath("", '/responsable-famille/galerie/filter'), { params })
+      .then((response) => {
+        if (response.data.success) {
+          setGalleryData(response.data.data);
+          setGalleryPagination(response.data.pagination);
+        } else {
+          showToast(response.data.message || 'Erreur lors du chargement', 'error');
+        }
+      })
+      .catch((error) => {
+        console.error('Erreur chargement galerie:', error);
+        showToast('Erreur lors du chargement de la galerie', 'error');
+      })
+      .finally(() => setGalleryLoading(false));
   }, [galleryFilters, galleryCurrentPage]);
 
   // Réinitialiser la page quand les filtres changent
-  useEffect(() => {
-    setHistoryCurrentPage(1);
-  }, [historyFilters, historySortOrder]);
+    // Réinitialisation pendant le rendu quand les dépendances changent
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const [prevResetDeps1, setprevResetDeps1] = useState(null);
+  if (
+      prevResetDeps1 === null ||
+      prevResetDeps1.length !== [historyFilters, historySortOrder].length ||
+      [historyFilters, historySortOrder].some((d, i) => d !== prevResetDeps1[i])
+  ) {
+      setprevResetDeps1([historyFilters, historySortOrder]);
+      setHistoryCurrentPage(1);
+  }
 
-  useEffect(() => {
-    setGalleryCurrentPage(1);
-  }, [galleryFilters]);
+    // Réinitialisation pendant le rendu quand les dépendances changent
+  // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+  const [prevResetDeps2, setprevResetDeps2] = useState(null);
+  if (
+      prevResetDeps2 === null ||
+      prevResetDeps2.length !== [galleryFilters].length ||
+      [galleryFilters].some((d, i) => d !== prevResetDeps2[i])
+  ) {
+      setprevResetDeps2([galleryFilters]);
+      setGalleryCurrentPage(1);
+  }
 
   const resetHistoryFilters = () => {
     setHistoryFilters({ search: '', year: 'all', month: 'all' });
@@ -2294,28 +2311,9 @@ export default function Programmes() {
 
   const filteredEvents = getFilteredEventsByActiveDate();
 
-  const getAllEventDates = () => {
-    const dates = [];
-    allEvents.forEach(event => {
-      const startDate = getLocalDateString(event.start_date);
-      dates.push(startDate);
-      if (event.end_date) {
-        const endDate = new Date(event.end_date);
-        const start = new Date(event.start_date);
-        let current = new Date(start);
-        while (current < endDate) {
-          current.setDate(current.getDate() + 1);
-          dates.push(getLocalDateString(current));
-        }
-      }
-    });
-    return [...new Set(dates)];
-  };
-  
   const handleDateClick = (date) => { setActiveCalendarDate(date); setSelectedDate(date); setIsDateContentModalOpen(true); };
   const handleHistoricalCardClick = (event) => { setSelectedDate(new Date(event.start_date)); setIsDateContentModalOpen(true); };
   const closeDateContentModal = () => { setIsDateContentModalOpen(false); setSelectedDate(null); setActiveCalendarDate(null); };
-  const handleClearDateFilter = () => setActiveCalendarDate(null);
   
   const openMediaViewer = (media, mediaArray = null) => {
     const list = mediaArray || galleryData;
@@ -2331,7 +2329,6 @@ export default function Programmes() {
 
   const handleGoBack = () => router.visit(withBasePath("", '/responsable-famille/dashboard'));
   const handleViewAllProgrammes = () => router.visit(withBasePath("", '/responsable-famille/programmes/all'));
-  const handleViewAllHistory = () => router.visit(withBasePath("", '/responsable-famille/programmes/history'));
 
   // Fonctions de défilement horizontal pour chaque groupe
   const handleScrollLeft = (groupId) => {
@@ -2367,7 +2364,6 @@ export default function Programmes() {
 
   // Pagination des groupes
   const itemsPerPage = 6;
-  const totalPages = Math.ceil(groupedGalleryMedia.length / itemsPerPage);
   const paginatedGroups = groupedGalleryMedia.slice((galleryCurrentPage - 1) * itemsPerPage, galleryCurrentPage * itemsPerPage);
 
   useEffect(() => {
@@ -2379,6 +2375,9 @@ export default function Programmes() {
     return () => {
       Object.values(intervals).forEach(interval => clearInterval(interval));
     };
+    // Volontaire : les intervalles ne se recréent que quand les groupes
+    // paginés changent ; updateScrollState lit le DOM via des refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paginatedGroups]);
 
   // Composant EmptyDialog
@@ -2388,8 +2387,8 @@ export default function Programmes() {
     
     return (
       <div className="empty-dialog">
-        <div className="empty-dialog-icon">📋</div>
-        <div className="empty-dialog-title">✨ Programme de la classe</div>
+        <div className="empty-dialog-icon"></div>
+        <div className="empty-dialog-title">Programme de la classe</div>
         <div className="empty-dialog-message">
           {activeCalendarDate 
             ? `Aucun programme pour le ${formatDateFrench(activeCalendarDate)}.`
@@ -2412,7 +2411,7 @@ export default function Programmes() {
             <HeroCarousel mediaImages={mediaData} pastEvents={pastEvents} />
             
             <div className="action-bar">
-              <h2>🔥 ACTIVITÉS EN COURS
+              <h2>ACTIVITÉS EN COURS
                 <span className="badge-count">
                   {filteredEvents.length} activité(s)
                   {!activeCalendarDate && ` - ${currentMonthCapitalized} ${new Date().getFullYear()}`}
@@ -2473,7 +2472,6 @@ export default function Programmes() {
                 </div>
                 <div className="calendar-container">
                   <MiniCalendar 
-                    eventsDates={getAllEventDates()} 
                     eventsData={allEventsData} 
                     onDateClick={handleDateClick}
                     activeDate={activeCalendarDate}
@@ -2496,7 +2494,7 @@ export default function Programmes() {
         return (
           <>
             <div className="action-bar">
-              <h2>📜 DERNIÈRES ACTIVITÉS</h2>
+              <h2>DERNIÈRES ACTIVITÉS</h2>
             </div>
             
             <div className="history-filters">
@@ -2624,7 +2622,7 @@ export default function Programmes() {
                     </>
                   ) : (
                     <div className="empty-state">
-                      <div className="empty-icon">📜</div>
+                      <div className="empty-icon"></div>
                       <div className="empty-title">Aucune activité trouvée</div>
                       <div className="empty-message">Aucune activité ne correspond à vos critères de recherche.</div>
                       <button className="btn-clear" onClick={resetHistoryFilters} style={{ marginTop: '20px' }}>Réinitialiser les filtres</button>
@@ -2644,7 +2642,7 @@ export default function Programmes() {
                 <input 
                   type="text" 
                   className="filter-input" 
-                  placeholder="🔍 Rechercher par titre ou description..." 
+                  placeholder="Rechercher par titre ou description..." 
                   value={galleryFilters.search} 
                   onChange={(e) => setGalleryFilters(prev => ({ ...prev, search: e.target.value }))} 
                 />
@@ -2673,9 +2671,9 @@ export default function Programmes() {
                   value={galleryFilters.type} 
                   onChange={(e) => setGalleryFilters(prev => ({ ...prev, type: e.target.value }))}
                 >
-                  <option value="all">📷 Tous les types</option>
-                  <option value="photo">🖼️ Photos uniquement</option>
-                  <option value="video">🎬 Vidéos uniquement</option>
+                  <option value="all">Tous les types</option>
+                  <option value="photo">Photos uniquement</option>
+                  <option value="video">Vidéos uniquement</option>
                 </select>
                 <select 
                   className="gallery-filter-select" 
@@ -2721,7 +2719,7 @@ export default function Programmes() {
                               </span>
                             )}
                             <span className="text-xs text-gray-500 ml-2">
-                              📷 {imagesCount} | 🎬 {videosCount}
+                              {imagesCount} | {videosCount}
                             </span>
                           </div>
                         </div>
@@ -2778,7 +2776,7 @@ export default function Programmes() {
                 })
               ) : (
                 <div className="empty-state" style={{ margin: 0 }}>
-                  <div className="empty-icon">📸</div>
+                  <div className="empty-icon"></div>
                   <div className="empty-title">Aucun média trouvé</div>
                   <div className="empty-message">
                     {galleryPagination.total === 0 && !galleryFilters.search && !galleryFilters.month && !galleryFilters.year && galleryFilters.type === 'all'

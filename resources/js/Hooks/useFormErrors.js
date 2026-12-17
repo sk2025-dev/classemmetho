@@ -56,7 +56,7 @@ export function useFormErrors() {
      * @param {object} apiErrorsData - Les erreurs du serveur (format Laravel)
      * @param {string} customMessage - Message personnalisé (optionnel)
      */
-    const handleServerErrors = (apiErrorsData, customMessage = "⚠️ Veuillez corriger les erreurs ci-dessous.") => {
+    const handleServerErrors = (apiErrorsData, customMessage = "Veuillez corriger les erreurs ci-dessous.") => {
         if (Object.keys(apiErrorsData).length > 0) {
             setServerErrors(apiErrorsData);
             setGlobalError(customMessage);
@@ -68,7 +68,7 @@ export function useFormErrors() {
      * @param {string} message - Message d'erreur
      */
     const showError = (message) => {
-        setGlobalError(`❌ ${message}`);
+        setGlobalError(`${message}`);
     };
 
     return {

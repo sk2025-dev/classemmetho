@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "@inertiajs/react";
 import PhotoUploadInput from "../../../Components/PhotoUploadInput";
 import {
@@ -14,7 +14,6 @@ import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
-    RELATION_OPTIONS,
     getRelationsByGender,
 } from "../../../Helpers/select2SingleOptions";
 import { validateBusinessRules } from "../../../Helpers/validationRules";
@@ -52,10 +51,12 @@ const SacrementSection = ({
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
 
-    // Ouvrir automatiquement si coché
-    useEffect(() => {
+    // Ajustement pendant le rendu : ouvrir automatiquement si coché
+    const [prevChecked, setPrevChecked] = useState(checked);
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -170,20 +171,7 @@ export default function CreateMember({ family, errors, sacrementRetour = null, f
         fetchData();
     }, []);
 
-    const formatName = (text) => text.toUpperCase().replace(/\s+/g, " ").trim();
     const formatPrenom = (text) => sanitizeUppercasePrenom(text);
-
-    /**
-     * Valider le format téléphone
-     * UNIQUEMENT 10 chiffres exactement
-     * Pas de caractères spéciaux
-     */
-    const isValidPhoneFormat = (phone) => {
-        if (!phone) return false;
-        const cleaned = phone.replace(/\D/g, "");
-        // UNIQUEMENT 10 chiffres exactement
-        return cleaned.length === 10;
-    };
 
     /**
      * Formatter le numéro de téléphone
@@ -401,9 +389,7 @@ export default function CreateMember({ family, errors, sacrementRetour = null, f
             }
 
             // Succès - Afficher toast avec bouton Modifier
-            const addedMemberData = res.data?.data || data; // Récupérer les données du membre depuis la réponse API
-
-            showSuccess("✅ Membre ajouté avec succès !", 3000);
+            showSuccess("Membre ajouté avec succès !", 3000);
 
             // Reset du formulaire après 2 secondes
             setTimeout(() => {

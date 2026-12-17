@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 
 const DAY_NAMES = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
@@ -357,14 +358,14 @@ export default function MiniCalendar({
                             style={STYLES.navButton}
                             onClick={() => handleMonthChange(-1)}
                         >
-                            ←
+                            <ChevronLeft size={16} />
                         </button>
                         <button
                             type="button"
                             style={STYLES.navButton}
                             onClick={() => handleMonthChange(1)}
                         >
-                            →
+                            <ChevronRight size={16} />
                         </button>
                     </div>
                 )}
@@ -478,14 +479,14 @@ export default function MiniCalendar({
                                     </div>
                                     {/* Conjoint */}
                                     <div style={{ display: "flex", gap: 6 }}>
-                                        <span style={{ color: "#9ca3af", minWidth: 70 }}>💍 Conjoint(e)</span>
+                                        <span style={{ color: "#9ca3af", minWidth: 70 }}>Conjoint(e)</span>
                                         <span style={{ fontWeight: 600, color: "#374151" }}>
                                             {conjoint}
                                         </span>
                                     </div>
                                     {/* Lieu */}
                                     <div style={{ display: "flex", gap: 6 }}>
-                                        <span style={{ color: "#9ca3af", minWidth: 70 }}>📍 Lieu</span>
+                                        <span style={{ color: "#9ca3af", minWidth: 70 }}>Lieu</span>
                                         <span style={{ fontWeight: 600, color: "#374151" }}>
                                             {lieu}
                                         </span>
@@ -503,13 +504,13 @@ export default function MiniCalendar({
                                             background: ["CELEBRE", "TERMINE"].includes(event.statut) ? "#dcfce7" : "#f1f5f9",
                                             color: ["CELEBRE", "TERMINE"].includes(event.statut) ? "#15803d" : "#475569",
                                         }}>
-                                            {["CELEBRE", "TERMINE"].includes(event.statut) ? "✅" : "🕐"}{" "}
+                                            {["CELEBRE", "TERMINE"].includes(event.statut) ? "Terminé" : "En attente"}{" "}
                                             {formatStatus(event.statut)}
                                         </span>
                                     </div>
                                     {onEventClick && (
                                         <div style={{ marginTop: 6, fontSize: 11, fontWeight: 700, color: "#5B3FAF" }}>
-                                            Voir les détails →
+                                            Voir les détails <ArrowRight size={14} style={{ display: 'inline', verticalAlign: '-2px' }} />
                                         </div>
                                     )}
                                 </div>

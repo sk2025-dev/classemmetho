@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
-import { router, useForm } from "@inertiajs/react";
+import { useState, useEffect } from "react";
+import { router } from "@inertiajs/react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import axios from "axios";
@@ -68,7 +68,7 @@ const ROLE_FILTER_OPTIONS = [
 // ------------------------------------------------------------------
 // Fonction d'export PDF Professionnelle
 // ------------------------------------------------------------------
-const exportToPDF = (membres, filters = {}) => {
+const exportToPDF = (membres, _filters = {}) => {
     const doc = new jsPDF({ orientation: "landscape" });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
@@ -86,7 +86,7 @@ const exportToPDF = (membres, filters = {}) => {
             250,
             250,
         );
-    } catch (e) {
+    } catch {
         console.warn("Logo filigrane introuvable");
     }
     doc.setGState(new doc.GState({ opacity: 1.0 }));
@@ -185,7 +185,7 @@ const exportToPDF = (membres, filters = {}) => {
         },
         margin: { top: startYTable, left: margin, right: margin },
         theme: "striped",
-        didDrawPage: function (data) {
+        didDrawPage: function () {
             const footerY = pageHeight - 10;
             doc.setFontSize(9);
             doc.setTextColor(150);
@@ -326,14 +326,6 @@ const AlertModal = ({
 // ------------------------------------------------------------------
 // Composants Helpers
 // ------------------------------------------------------------------
-const StatusBadge = ({ isActive }) => (
-    <span
-        className={`px-2.5 py-1 rounded-md text-xs font-bold ${isActive ? "bg-emerald-100 text-emerald-700 border border-emerald-200" : "bg-gray-100 text-gray-700 border border-gray-200"}`}
-    >
-        {isActive ? "Actif" : "Inactif"}
-    </span>
-);
-
 const InfoItem = ({ label, value, icon, className = "", blur = false }) => {
     const hasValue =
         value && value !== "-" && value !== null && value !== undefined;
@@ -405,7 +397,7 @@ const formatDate = (dateString) => {
         const year = date.getFullYear();
 
         return `${day}/${month}/${year}`;
-    } catch (e) {
+    } catch {
         return "-";
     }
 };
@@ -452,26 +444,6 @@ const StatusBadgeValue = ({ value, type = "boolean" }) => {
             }`}
         >
             {isTrue ? "Oui" : "Non"}
-        </span>
-    );
-};
-
-const renderTransferBadge = (member) => {
-    if (!member) return null;
-    const archived = member.transfer_status === "completed";
-    const historyOnly = !member?.transfer_locked && member?.transfer_history_label;
-
-    return (
-        <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                historyOnly
-                    ? "bg-blue-100 text-blue-700 border border-blue-200"
-                    : archived
-                      ? "bg-slate-200 text-slate-700 border border-slate-300"
-                      : "bg-orange-100 text-orange-700 border border-orange-300"
-            }`}
-        >
-            {member.transfer_history_label || member.transfer_label || (archived ? "Ancien membre" : "Transfert en cours")}
         </span>
     );
 };
@@ -549,8 +521,8 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                                     >
                                         {member.consentement_statut ===
                                         "valide"
-                                            ? "✓ "
-                                            : "🔒 "}
+                                            ? ""
+                                            : ""}
                                         {member.consentement_statut_label}
                                     </span>
                                 )}
@@ -622,9 +594,9 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                                 label="Genre"
                                 value={
                                     member.genre === "M"
-                                        ? "👨 Masculin"
+                                        ? "Masculin"
                                         : member.genre === "F"
-                                          ? "👩 Féminin"
+                                          ? "Féminin"
                                           : "-"
                                 }
                             />
@@ -920,9 +892,13 @@ const SacrementSection = ({
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
 
-    useEffect(() => {
+    // Synchroniser l'ouverture avec `checked` : ajustement pendant le rendu
+    // (motif officiel React) plutôt que dans un effet.
+    const [prevChecked, setPrevChecked] = useState(checked);
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -966,7 +942,7 @@ const SacrementSection = ({
 
 // Modal d'édition d'un membre
 // ------------------------------------------------------------------
-const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate, villes = [] }) => {
+const EditMemberModal = ({ isOpen, onClose, memberData, _onUpdate, villes = [] }) => {
     const [fonctions, setFonctions] = useState([]);
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState({});
@@ -1378,7 +1354,7 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate, villes = [] })
                             ? "bg-green-600 text-white"
                             : "bg-red-600 text-white"
                     }`}>
-                        {toast.type === "success" ? "✅" : "⚠️"} {toast.message}
+                        {toast.message}
                     </div>
                 )}
 
@@ -2178,14 +2154,16 @@ const TabUtilisateurs = ({
         }
     }, [availableClasses, availableFonctions, availableVilles]);
 
-    // ✅ Recharger les données si elles sont vides
+    // Recharger les données si elles sont vides
     useEffect(() => {
         if (!membres || membres.length === 0) {
              
             console.warn("Membres vides - rechargement des données...");
             router.reload({ only: ["membres", "dataByType"] });
         }
-    }, [membres.length]);
+        // Dépendance sur `membres` entier (et non .length) : l'effet ne
+        // recharge que si la liste change, seulement quand elle est vide.
+    }, [membres]);
 
     // --- Exclure les admins de tous les calculs statistiques ---
     const membresNonAdmin = membres.filter(
@@ -2321,9 +2299,6 @@ const TabUtilisateurs = ({
 
     // Vérifie si un membre est au Bureau des conducteurs (rôle bureau_conducteur)
     const isBureauConducteur = (member) => member?.role === 'bureau_conducteur';
-
-    // Détecter les membres actuels du Bureau des conducteurs
-    const currentBureauMembers = membresNonAdmin.filter((m) => isBureauConducteur(m));
 
     // État pour le type de modale Bureau : 'designate' | 'revoke'
     const [bureauAlertType, setBureauAlertType] = useState('designate');
@@ -2986,7 +2961,7 @@ const TabUtilisateurs = ({
                                                     <div className="font-mono text-sm">{m.code_membre || "-"}</div>
                                                     {m.is_deceased && (
                                                         <span className="mt-1 inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold bg-gray-300 text-gray-600 border border-gray-400">
-                                                            ✝ Décédé
+                                                            Décédé
                                                         </span>
                                                     )}
                                                     {!m.is_deceased && m.transfer_status === 'completed' && (
@@ -3035,7 +3010,7 @@ const TabUtilisateurs = ({
                                                 {formatRole(m.role)}
                                                 {isSecretariat(m) && (
                                                     <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
-                                                        🗂️ Secrétariat
+                                                        Secrétariat
                                                     </span>
                                                 )}
                                             </td>

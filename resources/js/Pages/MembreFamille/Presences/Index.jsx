@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import PresenceSelfScan from "../../../Components/PresenceSelfScan";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "@/Components/Pagination";
 
 const STATUT_CONFIG = {
     present: {
@@ -186,7 +188,7 @@ function ActiviteRow({ titre, date_debut, date_fin, heure, lieu, statut }) {
             <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 15, fontWeight: 600, color: "#1e2070" }}>{titre}</div>
                 <div style={{ fontSize: 12, color: "#aaa", marginTop: 2 }}>
-                    {date_debut}{date_fin && date_fin !== date_debut ? ` → ${date_fin}` : ""}{heure ? ` · ${heure}` : ""}{lieu ? ` · ${lieu}` : ""}
+                    {date_debut}{date_fin && date_fin !== date_debut ? ` au ${date_fin}` : ""}{heure ? ` · ${heure}` : ""}{lieu ? ` · ${lieu}` : ""}
                 </div>
             </div>
             <span style={{ background: cfg.bg, color: cfg.color, borderRadius: 20, padding: "5px 14px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>
@@ -198,7 +200,6 @@ function ActiviteRow({ titre, date_debut, date_fin, heure, lieu, statut }) {
 
 // ─── Composant principal ─────────────────────────────────────────────────────
 export default function MembreFamilleView({ membre = {}, historique = [], activites = [], isPresenceMarker = false }) {
-    const [showAll, setShowAll] = useState(false);
     const [activeTab, setActiveTab] = useState("presences");
     const [activiteFilter, setActiviteFilter] = useState("a_venir");
     const historiqueFiltree = useMemo(() => historique, [historique]);
@@ -243,12 +244,14 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
     );
 
     const listeActive = activeTab === "presences" ? listePresences : listeAbsences;
-    const displayed = showAll ? listeActive : listeActive.slice(0, 5);
 
     const activitesFiltrees = useMemo(
         () => activites.filter((a) => a.statut === activiteFilter),
         [activites, activiteFilter],
     );
+
+    const pagPresences = useClientPagination(listeActive, 10);
+    const pagActivites = useClientPagination(activitesFiltrees, 10);
 
     return (
         <div
@@ -292,7 +295,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                         }}
                         onClick={() => window.history.back()}
                     >
-                        <span aria-hidden="true">←</span>
+                        <span aria-hidden="true"><ArrowLeft size={16} /></span>
                         <span>Retour</span>
                     </button>
                     <div>
@@ -394,7 +397,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                 }}
             >
                 <KpiCard
-                    icon="📅"
+                    icon=""
                     iconBg="#e8f0fe"
                     value={historique.length}
                     label={"Activités auxquelles\nj'ai participé"}
@@ -403,7 +406,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                     badgeColor="#1d4ed8"
                 />
                 <KpiCard
-                    icon="✔️"
+                    icon=""
                     iconBg="#dcfce7"
                     value={ceMonthPres}
                     label="Présences ce mois-ci"
@@ -418,7 +421,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                     barColor="#22c55e"
                 />
                 <KpiCard
-                    icon="📈"
+                    icon=""
                     iconBg="#fef9c3"
                     value={`${taux}%`}
                     label="Mon taux d'assiduité"
@@ -524,7 +527,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                         return (
                             <button
                                 key={tab.key}
-                                onClick={() => { setActiveTab(tab.key); setShowAll(false); }}
+                                onClick={() => { setActiveTab(tab.key); pagPresences.setPage(1); }}
                                 style={{
                                     flex: 1,
                                     padding: "16px 12px",
@@ -584,10 +587,19 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                                 Aucune activité dans cette catégorie.
                             </div>
                         ) : (
-                            activitesFiltrees.map((a) => (
+                            pagActivites.pageItems.map((a) => (
                                 <ActiviteRow key={`${a.type}-${a.id}`} {...a} />
                             ))
                         )}
+                        <Pagination
+                            page={pagActivites.page}
+                            totalPages={pagActivites.totalPages}
+                            totalItems={activitesFiltrees.length}
+                            from={(pagActivites.page - 1) * pagActivites.perPage + 1}
+                            to={Math.min(pagActivites.page * pagActivites.perPage, activitesFiltrees.length)}
+                            onChange={pagActivites.setPage}
+                            noun="activités"
+                        />
                     </div>
                 )}
 
@@ -600,7 +612,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                         </div>
                     ) : (
                         <>
-                            {displayed.map((h) => (
+                            {pagPresences.pageItems.map((h) => (
                                 <HistoriqueRow
                                     key={h.id}
                                     activite={h.activite}
@@ -609,31 +621,15 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                                     statut={h.statut}
                                 />
                             ))}
-                            {listeActive.length > 5 && (
-                                <div style={{ display: "flex", justifyContent: "center", marginTop: 18 }}>
-                                    <button
-                                        onClick={() => setShowAll((p) => !p)}
-                                        style={{
-                                            background: "#f5f6ff",
-                                            border: "1.5px solid #e0e0f0",
-                                            borderRadius: 20,
-                                            padding: "8px 24px",
-                                            fontSize: 13,
-                                            color: "#2d2f8f",
-                                            fontWeight: 600,
-                                            cursor: "pointer",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: 8,
-                                        }}
-                                    >
-                                        <span style={{ width: 24, height: 24, borderRadius: "50%", background: "#e8f0fe", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#2d2f8f" }}>
-                                            {showAll ? "↑" : "↓"}
-                                        </span>
-                                        {showAll ? "Voir moins" : `Voir tout (${listeActive.length})`}
-                                    </button>
-                                </div>
-                            )}
+                            <Pagination
+                                page={pagPresences.page}
+                                totalPages={pagPresences.totalPages}
+                                totalItems={listeActive.length}
+                                from={(pagPresences.page - 1) * pagPresences.perPage + 1}
+                                to={Math.min(pagPresences.page * pagPresences.perPage, listeActive.length)}
+                                onChange={pagPresences.setPage}
+                                noun="présences"
+                            />
                         </>
                     )}
                 </div>
@@ -658,7 +654,7 @@ export default function MembreFamilleView({ membre = {}, historique = [], activi
                 }}
             >
                 <span style={{ fontSize: 22 }}>
-                    {taux >= 80 ? "🌟" : taux >= 60 ? "💪" : "🙏"}
+                    {taux >= 80 ? "Élevé" : taux >= 60 ? "Moyen" : "Faible"}
                 </span>
                 <div>
                     <div style={{ fontSize: 14, fontWeight: 600 }}>

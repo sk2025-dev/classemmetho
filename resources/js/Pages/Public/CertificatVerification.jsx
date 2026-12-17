@@ -1,4 +1,3 @@
-import React from "react";
 import { Link } from "@inertiajs/react";
 import { CheckCircle, XCircle, AlertCircle, Award, Calendar, User, MapPin, Shield } from "lucide-react";
 
@@ -49,8 +48,8 @@ const STATUSES = {
 };
 
 const TYPE_COLORS = {
-    bapteme: { bg: "#dbeafe", border: "#bfdbfe", text: "#1d4ed8", icon: "💧" },
-    mariage: { bg: "#fce7f3", border: "#fbcfe8", text: "#be185d", icon: "💍" },
+    bapteme: { bg: "#dbeafe", border: "#bfdbfe", text: "#1d4ed8", icon: "" },
+    mariage: { bg: "#fce7f3", border: "#fbcfe8", text: "#be185d", icon: "" },
 };
 
 export default function CertificatVerification({ found, verifiable, reference, type_acte, type_label, statut, statut_label, membre, date_souhaitee, date_ceremonie, pasteur, conducteur, lieu_ceremonie, created_at, not_verifiable_reason }) {
@@ -87,7 +86,7 @@ export default function CertificatVerification({ found, verifiable, reference, t
 
     // Cas : trouvé mais pas vérifiable
     if (!verifiable) {
-        const typeConfig = TYPE_COLORS[type_acte] || { bg: "#f3f4f6", border: "#d1d5db", text: "#374151", icon: "📋" };
+        const typeConfig = TYPE_COLORS[type_acte] || { bg: "#f3f4f6", border: "#d1d5db", text: "#374151", icon: "" };
         return (
             <div className="min-h-screen flex items-center justify-center px-4"
                 style={{ background: "linear-gradient(135deg, #6B46C1 0%, #1E40AF 50%, #B6C01A 100%)" }}>
@@ -147,7 +146,7 @@ export default function CertificatVerification({ found, verifiable, reference, t
     }
 
     // Cas : vérifiable (succès)
-    const typeConfig = TYPE_COLORS[type_acte] || { bg: "#dcfce7", border: "#86efac", text: "#166534", icon: "📜" };
+    const typeConfig = TYPE_COLORS[type_acte] || { bg: "#dcfce7", border: "#86efac", text: "#166534", icon: "" };
 
     return (
         <div className="min-h-screen flex items-center justify-center px-4 py-12"
@@ -178,7 +177,7 @@ export default function CertificatVerification({ found, verifiable, reference, t
                             <CheckCircle className="w-6 h-6 text-green-500" />
                         </div>
                         <div>
-                            <h3 className="text-xl font-bold text-green-700">✅ Certificat Authentique</h3>
+                            <h3 className="text-xl font-bold text-green-700">Certificat Authentique</h3>
                             <p className="text-green-600 mt-1">
                                 Ce certificat a été validé par le pasteur et est officiellement enregistré dans les registres paroissiaux.
                             </p>

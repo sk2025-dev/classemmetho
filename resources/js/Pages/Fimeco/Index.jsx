@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import axios from "axios";
 import {
@@ -36,6 +36,7 @@ import {
 import FimecoImportPanel from "../../Components/Fimeco/FimecoImportPanel";
 import Select2Single from "../../Components/Select2Single";
 import { withBasePath } from "../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "@/Components/Pagination";
 
 const formatAmount = (value) =>
     `${new Intl.NumberFormat("fr-FR").format(Number(value) || 0)} F CFA`;
@@ -199,7 +200,6 @@ export default function FimecoIndex({
     familles = [],
     classes = [],
     versements = { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 },
-    optionsFamilles = [],
     cotisationsFimeco = [],
     importLogs = [],
 }) {
@@ -210,8 +210,6 @@ export default function FimecoIndex({
     const [classeFilter, setClasseFilter] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
     const [page, setPage] = useState(1);
-    const [savingSubscription, setSavingSubscription] = useState(false);
-    const [savingPayment, setSavingPayment] = useState(false);
     const [activatingCotisation, setActivatingCotisation] = useState(false);
     const [feedback, setFeedback] = useState(null);
     const [panels, setPanels] = useState({
@@ -232,17 +230,7 @@ export default function FimecoIndex({
     const [versementSearch, setVersementSearch] = useState("");
     const [versementClasseId, setVersementClasseId] = useState("");
     const [versementMode, setVersementMode] = useState("");
-    const [subscriptionForm, setSubscriptionForm] = useState({
-        family_id: "",
-        montant_souscrit: "",
-    });
-    const [paymentForm, setPaymentForm] = useState({
-        family_id: "",
-        montant: "",
-        date_paiement: new Date().toISOString().slice(0, 10),
-        mode_paiement: "ESPECES",
-        note: "",
-    });
+    const pagLogs = useClientPagination(importLogs, 10);
 
     const classOptions = useMemo(() => {
         const map = new Map();
@@ -255,16 +243,6 @@ export default function FimecoIndex({
     const anneeOptions = useMemo(
         () => annees.map((year) => ({ value: String(year), label: String(year) })),
         [annees],
-    );
-
-    const familleSelectOptions = useMemo(
-        () =>
-            optionsFamilles.map((family) => ({
-                value: String(family.id),
-                label: family.label,
-                description: family.classe,
-            })),
-        [optionsFamilles],
     );
 
     const classeFilterOptions = useMemo(
@@ -409,45 +387,6 @@ export default function FimecoIndex({
         Object.values(error.response?.data?.errors || {})?.[0]?.[0] ||
         fallback;
 
-    const saveSubscription = async (event) => {
-        event.preventDefault();
-        setSavingSubscription(true);
-        try {
-            const response = await axios.post(withBasePath("", "/fimeco/souscriptions"), {
-                family_id: Number(subscriptionForm.family_id),
-                annee: Number(annee),
-                montant_souscrit: Number(subscriptionForm.montant_souscrit),
-            });
-            showFeedback("success", response.data?.message || "Souscription enregistrée.");
-            setSubscriptionForm({ family_id: "", montant_souscrit: "" });
-            router.reload({ only: ["stats", "familles", "classes"] });
-        } catch (error) {
-            showFeedback("error", apiError(error, "Impossible d'enregistrer la souscription."));
-        } finally {
-            setSavingSubscription(false);
-        }
-    };
-
-    const savePayment = async (event) => {
-        event.preventDefault();
-        setSavingPayment(true);
-        try {
-            const response = await axios.post(withBasePath("", "/fimeco/versements"), {
-                ...paymentForm,
-                family_id: Number(paymentForm.family_id),
-                annee: Number(annee),
-                montant: Number(paymentForm.montant),
-            });
-            showFeedback("success", response.data?.message || "Versement enregistré.");
-            setPaymentForm((current) => ({ ...current, montant: "", note: "" }));
-            router.reload({ only: ["stats", "familles", "classes", "versements"] });
-        } catch (error) {
-            showFeedback("error", apiError(error, "Impossible d'enregistrer le versement."));
-        } finally {
-            setSavingPayment(false);
-        }
-    };
-
     const activateCotisation = async () => {
         setActivatingCotisation(true);
         try {
@@ -471,7 +410,7 @@ export default function FimecoIndex({
                 { params: { annee, page } },
             );
             setFamilyDetails(response.data);
-        } catch (error) {
+        } catch {
             setFamilyDetails((current) =>
                 current
                     ? {
@@ -714,7 +653,7 @@ export default function FimecoIndex({
                                 </p>
                             ) : (
                                 <ul className="space-y-3">
-                                    {importLogs.map((log) => {
+                                    {pagLogs.pageItems.map((log) => {
                                         const errors = log.errors || [];
                                         const hasErrors = errors.length > 0 || (log.errors_count || 0) > 0;
                                         const isOpen = !!openLogErrors[log.id];
@@ -837,6 +776,15 @@ export default function FimecoIndex({
                                     })}
                                 </ul>
                             )}
+                            <Pagination
+                                page={pagLogs.page}
+                                totalPages={pagLogs.totalPages}
+                                totalItems={importLogs.length}
+                                from={(pagLogs.page - 1) * pagLogs.perPage + 1}
+                                to={Math.min(pagLogs.page * pagLogs.perPage, importLogs.length)}
+                                onChange={pagLogs.setPage}
+                                noun="imports"
+                            />
                         </CollapsibleCard>
                     </div>
                     )}

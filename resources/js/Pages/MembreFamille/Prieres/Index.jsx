@@ -1,5 +1,5 @@
 ﻿import { Head, Link, router } from "@inertiajs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Select2Single from "../../../Components/Select2Single";
 import {
     ArrowLeft,
@@ -17,6 +17,7 @@ import {
     X,
 } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 const NotificationBadge = ({ count }) => (
     <span className="absolute top-4 right-4 inline-flex animate-pulse items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white shadow-[0_10px_24px_rgba(220,38,38,0.28)]">
@@ -180,9 +181,6 @@ export default function MembreFamillePrieresIndex({
     const [subject, setSubject] = useState("");
     const [message, setMessage] = useState("");
     const [identityMode, setIdentityMode] = useState("anonymous");
-    const [visibleName, setVisibleName] = useState(
-        [authUser?.prenom, authUser?.nom].filter(Boolean).join(" ").trim(),
-    );
 
     // Le nom affiché réel (non modifiable par l'utilisateur)
     const realVisibleName = [authUser?.prenom, authUser?.nom].filter(Boolean).join(" ").trim();
@@ -197,24 +195,37 @@ export default function MembreFamillePrieresIndex({
     );
     const [targetUserId, setTargetUserId] = useState("");
 
-    useEffect(() => {
+    // Synchronisation état←props et resets effectués pendant le rendu
+    // (motif officiel React « adjusting state when a prop changes »)
+    const [prevPrayerRequests, setPrevPrayerRequests] = useState(prayerRequests);
+    if (prayerRequests !== prevPrayerRequests) {
+        setPrevPrayerRequests(prayerRequests);
         setRequests(prayerRequests.map(normalizeRequest));
-    }, [prayerRequests]);
-    useEffect(() => {
-        setReceivedRequests(receivedPrayerRequests.map(normalizeRequest));
-    }, [receivedPrayerRequests]);
-    useEffect(() => {
-        if (!targeting?.targetModes?.length) {
-            return;
-        }
+    }
 
-        setTargetType((current) =>
-            current || targeting.targetModes[0]?.value || "all_pasteurs",
-        );
-    }, [targeting]);
-    useEffect(() => {
+    const [prevReceivedRequests, setPrevReceivedRequests] =
+        useState(receivedPrayerRequests);
+    if (receivedPrayerRequests !== prevReceivedRequests) {
+        setPrevReceivedRequests(receivedPrayerRequests);
+        setReceivedRequests(receivedPrayerRequests.map(normalizeRequest));
+    }
+
+    const [prevTargeting, setPrevTargeting] = useState(targeting);
+    if (targeting !== prevTargeting) {
+        setPrevTargeting(targeting);
+        if (targeting?.targetModes?.length) {
+            setTargetType(
+                (current) =>
+                    current || targeting.targetModes[0]?.value || "all_pasteurs",
+            );
+        }
+    }
+
+    const [prevOpenThread, setPrevOpenThread] = useState(openThread);
+    if (openThread !== prevOpenThread) {
+        setPrevOpenThread(openThread);
         setVisibleComments(5);
-    }, [openThread]);
+    }
 
     const isAnonymous = identityMode === "anonymous";
     const visibleIdentity = requestIdentityLabel(authUser, false);
@@ -365,6 +376,9 @@ export default function MembreFamillePrieresIndex({
         return scopedRequests;
     }, [activeTab, scopedRequests]);
 
+    // Pagination globale : 10 demandes par page.
+    const pagRequests = useClientPagination(filteredRequests, 10);
+
     const activeTabContent = useMemo(() => {
         if (activeTab === "in_prayer") {
             return {
@@ -445,7 +459,6 @@ export default function MembreFamillePrieresIndex({
         setSubject("");
         setMessage("");
         setIdentityMode("anonymous");
-        setVisibleName([authUser?.prenom, authUser?.nom].filter(Boolean).join(" ").trim());
         setTargetType(targeting?.targetModes?.[0]?.value ?? "all_pasteurs");
         setTargetUserId("");
     };
@@ -706,7 +719,7 @@ export default function MembreFamillePrieresIndex({
                                 </div>
                             ) : (
                                 <div className="grid gap-4">
-                                    {filteredRequests.map((request) => (
+                                    {pagRequests.pageItems.map((request) => (
                                         <article
                                             key={request.id}
                                             className="rounded-[20px] border border-slate-200/90 bg-white shadow-[0_12px_24px_rgba(15,23,42,0.06)]"
@@ -932,6 +945,15 @@ export default function MembreFamillePrieresIndex({
                                     ))}
                                 </div>
                             )}
+                            <Pagination
+                                page={pagRequests.page}
+                                totalPages={pagRequests.totalPages}
+                                totalItems={filteredRequests.length}
+                                from={(pagRequests.page - 1) * pagRequests.perPage + 1}
+                                to={Math.min(pagRequests.page * pagRequests.perPage, filteredRequests.length)}
+                                onChange={pagRequests.setPage}
+                                noun="demandes"
+                            />
                         </div>
                     </section>
                 </div>

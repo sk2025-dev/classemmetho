@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, router, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {
@@ -108,9 +108,9 @@ const buildRelanceTexte = (membre, message) => {
         "",
         message,
         "",
-        `💰 Payé : ${(membre.totalPaye || 0).toLocaleString()} F`,
+        `Payé : ${(membre.totalPaye || 0).toLocaleString()} F`,
         `⏳ Reste à payer : ${(membre.totalDu || 0).toLocaleString()} F`,
-        `📊 Total attendu : ${totalAttendu.toLocaleString()} F`,
+        `Total attendu : ${totalAttendu.toLocaleString()} F`,
         "",
         "Merci de régulariser votre situation auprès du trésorier de votre classe.",
     ].join("\n");
@@ -263,13 +263,25 @@ export default function TribuFinances({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [search, tribuFiltre, statutFiltre].length ||
+        [search, tribuFiltre, statutFiltre].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([search, tribuFiltre, statutFiltre]);
         setCurrentPage(1);
-    }, [search, tribuFiltre, statutFiltre]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp1, setprevtotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp1) {
+        setprevtotalPagesClamp1(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     return (
         <>

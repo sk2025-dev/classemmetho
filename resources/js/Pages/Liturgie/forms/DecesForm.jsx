@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link, usePage } from "@inertiajs/react";
-import { ArrowLeft, CheckCircle2, HeartHandshake } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, HeartHandshake } from "lucide-react";
 import { useToastWithErrorHandling } from "../../../Hooks/useToastWithErrorHandling";
 import ToastContainer from "../../../Components/ToastContainer";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
@@ -381,7 +381,7 @@ export default function DecesForm({
                                                               : "bg-slate-200 text-slate-500"
                                                     }`}
                                                 >
-                                                    {done ? "✓" : sn}
+                                                    {done ? <Check size={14} /> : sn}
                                                 </span>
                                                 {label}
                                             </div>
@@ -429,7 +429,7 @@ export default function DecesForm({
                                                 </option>
                                             ))}
                                             <option value="autre">
-                                                ➕ Autre membre / Personne non
+                                                Autre membre / Personne non
                                                 inscrite
                                             </option>
                                         </select>
@@ -447,7 +447,7 @@ export default function DecesForm({
                                         <>
                                             <div className="bg-blue-50 border border-blue-200 rounded-sm p-4 mb-6">
                                                 <p className="text-sm text-blue-800 font-medium mb-2">
-                                                    ✓ Informations du membre
+                                                    Informations du membre
                                                     préremplies automatiquement
                                                 </p>
                                                 <p className="text-xs text-blue-700">
@@ -620,7 +620,7 @@ export default function DecesForm({
                                     <>
                                         <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded">
                                             <p className="text-xs text-amber-800">
-                                                ℹ️ Complétez les informations de
+                                                Complétez les informations de
                                                 la personne décédée
                                             </p>
                                         </div>
@@ -973,7 +973,7 @@ export default function DecesForm({
                                         Processus de validation :
                                     </p>
                                     <ul className="text-sm text-blue-800 space-y-2">
-                                        <li>✓ <strong>Soumis</strong> — Votre déclaration</li>
+                                        <li><strong>Soumis</strong> — Votre déclaration</li>
                                         <li>⏳ <strong>Validation Conducteur</strong> — En attente</li>
                                         <li>⏳ <strong>Validation Pasteur</strong> — En attente</li>
                                     </ul>

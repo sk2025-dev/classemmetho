@@ -30,7 +30,7 @@ export function migrateCorruptedStorageData() {
                         );
                         // Remplacer par la valeur initiale
                         localStorage.setItem(key, JSON.stringify(initialValue));
-                        console.warn(`[Migration] ✓ ${key} réinitialisé à`, initialValue);
+                        console.warn(`[Migration] ${key} réinitialisé à`, initialValue);
                     }
                 } catch (parseError) {
                     console.warn(`[Migration] Erreur parsing ${key}:`, parseError.message);

@@ -102,7 +102,7 @@ export default function MarqueurDePresence({
     const [programmeSummary, setProgrammeSummary] = useState(null);
     const [programmeActivites, setProgrammeActivites] = useState([]);
     const [loadingProgrammeActivites, setLoadingProgrammeActivites] = useState(false);
-    const [marquages, setMarquages] = useState(initialPresences);
+    const [, setMarquages] = useState(initialPresences);
     const [summaryReloadKey, setSummaryReloadKey] = useState(0);
     const [toast, setToast] = useState(null);
     const [markingMemberId, setMarkingMemberId] = useState(null);
@@ -178,11 +178,21 @@ export default function MarqueurDePresence({
         window.setTimeout(() => setToast(null), 2500);
     }
 
-    useEffect(() => {
+    // Réinitialisation des pages : ajustement pendant le rendu quand
+    // l'activité ou l'onglet change (même sémantique que l'effet précédent).
+    const [pageResetSync, setPageResetSync] = useState({
+        activite: selectedActiviteId,
+        tab: activeTab,
+    });
+    if (
+        selectedActiviteId !== pageResetSync.activite ||
+        activeTab !== pageResetSync.tab
+    ) {
+        setPageResetSync({ activite: selectedActiviteId, tab: activeTab });
         setPresencePage(1);
         setMarquerPage(1);
         setActivitesPage(1);
-    }, [selectedActiviteId, activeTab]);
+    }
 
     useEffect(() => {
         let cancelled = false;
@@ -238,6 +248,9 @@ export default function MarqueurDePresence({
         run();
         const timer = window.setInterval(run, 10000);
         return () => { window.clearInterval(timer); };
+        // Volontaire : l'intervalle ne se recrée que sur ces déclencheurs ;
+        // loadProgrammeSummary lit les valeurs courantes via sa closure.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedActiviteId, programmeSummaryTemplate, summaryReloadKey]);
 
     const [scanFeedback, setScanFeedback] = useState(null);
@@ -331,7 +344,7 @@ export default function MarqueurDePresence({
                             ? "bg-red-50 text-red-700 border-red-200"
                             : "bg-emerald-50 text-emerald-700 border-emerald-200"
                     }`}>
-                        {toast.type === "error" ? "⚠" : "✓"} {toast.message}
+                        {toast.type === "error" ? "!" : "✓"} {toast.message}
                     </div>
                 )}
 

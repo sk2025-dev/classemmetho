@@ -1,6 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { Head } from "@inertiajs/react";
-import { UserCheck, Search, ShieldCheck } from "lucide-react";
+import {
+    UserCheck,
+    Search,
+    ShieldCheck,
+    Users,
+    Check,
+    X,
+    AlertTriangle,
+    Trophy,
+    Medal,
+    Award,
+    ClipboardList,
+    CalendarDays,
+    BarChart3,
+    Clock,
+    BookOpen,
+    PartyPopper,
+    Calendar,
+} from "lucide-react";
 import AppLayout from "@/Layouts/AppLayout";
 import { withBasePath } from "@/Utils/urlHelper";
 
@@ -75,13 +93,22 @@ export default function Presences({
     const activiteSelectionnee = activites.find(
         (a) => a.id === selectedActiviteId,
     );
-    const marquagesActivite = marquages[selectedActiviteId] ?? {};
+    // Mémoïsé : `?? {}` créait un nouvel objet à chaque rendu et
+    // désynchronisait les useMemo en aval.
+    const marquagesActivite = useMemo(
+        () => marquages[selectedActiviteId] ?? {},
+        [marquages, selectedActiviteId],
+    );
     const activitesOnglet =
         programmeActivites.length > 0 ? programmeActivites : activites;
 
-    useEffect(() => {
+    // Synchronisation état ← prop : ajustement pendant le rendu (même
+    // sémantique que l'effet précédent).
+    const [prevMarkerProp, setPrevMarkerProp] = useState(presenceMarkerClasse);
+    if (presenceMarkerClasse !== prevMarkerProp) {
+        setPrevMarkerProp(presenceMarkerClasse);
         setMarqueurPresenceActuel(presenceMarkerClasse ?? null);
-    }, [presenceMarkerClasse]);
+    }
 
     const isInCurrentMonth = (dateStr) => {
         if (!dateStr) return false;
@@ -198,9 +225,28 @@ export default function Presences({
         return membresFiltres.slice(start, start + membresParPage);
     }, [membresFiltres, marquagePageSafe]);
 
-    useEffect(() => {
+    // Réinitialisation de la pagination : ajustement pendant le rendu quand
+    // les filtres changent (même sémantique que l'effet précédent).
+    const [marquageFilterSync, setMarquageFilterSync] = useState({
+        search: searchQuery,
+        filter: filterMembre,
+        activite: selectedActiviteId,
+        tab: activeTab,
+    });
+    if (
+        searchQuery !== marquageFilterSync.search ||
+        filterMembre !== marquageFilterSync.filter ||
+        selectedActiviteId !== marquageFilterSync.activite ||
+        activeTab !== marquageFilterSync.tab
+    ) {
+        setMarquageFilterSync({
+            search: searchQuery,
+            filter: filterMembre,
+            activite: selectedActiviteId,
+            tab: activeTab,
+        });
         setMarquagePage(1);
-    }, [searchQuery, filterMembre, selectedActiviteId, activeTab]);
+    }
 
     const nbPresents = Object.values(marquagesActivite).filter(
         (v) => v === "present",
@@ -231,8 +277,6 @@ export default function Presences({
     const tauxMois = totalPossibleMois > 0
         ? Math.round((nbPresentsMois / totalPossibleMois) * 100)
         : 0;
-    const now = new Date();
-    const moisLabel = now.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
 
     function showToast(message, type = "success") {
         setToast({ message, type });
@@ -375,12 +419,19 @@ export default function Presences({
     useEffect(() => {
         if (!selectedActiviteId) return;
 
-        loadProgrammeSummary();
+        // Premier chargement différé d'un microtask : le setState initial de
+        // loadProgrammeSummary a lieu en asynchrone (règle
+        // react-hooks/set-state-in-effect), comportement inchangé.
+        Promise.resolve().then(loadProgrammeSummary);
         const timer = window.setInterval(loadProgrammeSummary, 10000);
 
         return () => {
             window.clearInterval(timer);
         };
+        // Volontaire : l'intervalle ne doit se recréer que quand
+        // l'activité change. loadProgrammeSummary est recréé à chaque
+        // rendu mais lit toujours les dernières valeurs via sa closure.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedActiviteId]);
 
     function formatDate(dateStr) {
@@ -461,7 +512,7 @@ export default function Presences({
                 {/* ── Stats mois en cours ── */}
                 <div style={S.statsGrid}>
                     <StatCard
-                        icon="👥"
+                        icon={<Users size={22} />}
                         value={stats.total_membres ?? membres.length}
                         label="Membres dans la classe"
                         badge="Total"
@@ -470,7 +521,7 @@ export default function Presences({
                         barColor="#1a237e"
                     />
                     <StatCard
-                        icon="✔"
+                        icon={<Check size={22} />}
                         value={<span>{nbPresentsMois} <span style={{ fontSize: 14, fontWeight: 500, color: tauxMois >= 70 ? "#2e7d32" : "#e65100" }}>· {tauxMois}%</span></span>}
                         label="Présences ce mois"
                         badge={`${tauxMois}%`}
@@ -483,7 +534,7 @@ export default function Presences({
                         barColor={tauxMois >= 70 ? "#43a047" : "#ff9800"}
                     />
                     <StatCard
-                        icon="✗"
+                        icon={<X size={22} />}
                         value={<span>{nbAbsentsMois} <span style={{ fontSize: 14, fontWeight: 500, color: "#c62828" }}>· {totalPossibleMois > 0 ? Math.round((nbAbsentsMois / totalPossibleMois) * 100) : 0}%</span></span>}
                         label="Absences ce mois"
                         badge={`${totalPossibleMois > 0 ? Math.round((nbAbsentsMois / totalPossibleMois) * 100) : 0}%`}
@@ -492,7 +543,7 @@ export default function Presences({
                         barColor="#e53935"
                     />
                     <StatCard
-                        icon="⚠"
+                        icon={<AlertTriangle size={22} />}
                         value={stats.absences_recurrentes ?? 0}
                         label="Absences répétées (3+)"
                         badge="Alerte"
@@ -519,13 +570,22 @@ export default function Presences({
                         .sort((a, b) => b.nbPresents - a.nbPresents)
                         .slice(0, 3);
 
-                    const medals = ["🥇", "🥈", "🥉"];
+                    const medals = [
+                        <Trophy key="medal-1" size={18} color="#f59e0b" />,
+                        <Medal key="medal-2" size={18} color="#9ca3af" />,
+                        <Award key="medal-3" size={18} color="#b45309" />,
+                    ];
                     const maxPresents = Math.max(top3[0]?.nbPresents ?? 1, 1);
 
                     return (
                         <div style={{ background: "#fff", borderRadius: 14, border: "1px solid #e8eaf6", padding: "16px 20px", marginBottom: 16 }}>
                             <p style={{ margin: "0 0 14px", fontWeight: 700, fontSize: 14, color: "#1a237e" }}>
-                                🏆 Top activités du mois
+                                <Trophy
+                                    size={15}
+                                    color="#f59e0b"
+                                    style={{ verticalAlign: "-2px", marginRight: 6 }}
+                                />{" "}
+                                Top activités du mois
                             </p>
                             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                 {top3.map((a, i) => {
@@ -1368,7 +1428,7 @@ export default function Presences({
 
                                 {absentsRepetes.length === 0 && (
                                     <p style={{ color: "#888", textAlign: "center", padding: "24px 0" }}>
-                                        Aucune absence répétée détectée 🎉
+                                        Aucune absence répétée détectée
                                     </p>
                                 )}
 
@@ -1600,10 +1660,6 @@ export default function Presences({
                     !term ||
                     `${m.prenom} ${m.nom}`.toLowerCase().includes(term),
                 );
-                const selected = candidats.find(
-                    (m) => String(m.id) === String(selectedMemberMarqueur),
-                );
-
                 return (
                     <div
                         style={S.modalBackdrop}
@@ -1983,27 +2039,6 @@ function MiniCounter({ val, label, color, bg }) {
     );
 }
 
-function PresenceBtn({ active, color, bg, label, onClick }) {
-    return (
-        <button
-            onClick={onClick}
-            style={{
-                padding: "5px 11px",
-                borderRadius: 20,
-                fontSize: 12,
-                border: `1px solid ${active ? color : "#e0e0e0"}`,
-                cursor: "pointer",
-                background: active ? bg : "white",
-                color: active ? color : "#999",
-                fontWeight: active ? 500 : 400,
-                transition: "all 0.15s",
-            }}
-        >
-            {label}
-        </button>
-    );
-}
-
 function StatutBadge({ statut }) {
     const map = {
         planifiee: { bg: "#e3f2fd", color: "#1565c0", label: "Planifiée" },
@@ -2031,7 +2066,12 @@ function StatutBadge({ statut }) {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function typeIcon(type) {
-    return { reunion: "👥", formation: "📚", evenement: "🎉" }[type] ?? "📅";
+    const icons = {
+        reunion: <Users size={14} />,
+        formation: <BookOpen size={14} />,
+        evenement: <PartyPopper size={14} />,
+    };
+    return icons[type] ?? <Calendar size={14} />;
 }
 
 function statutColor(statut) {
@@ -2048,11 +2088,11 @@ function statutColor(statut) {
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
 const TABS = [
-    { key: "marquer", label: "Marquer", icon: "📋" },
-    { key: "activites", label: "Activités", icon: "📅" },
-    { key: "statistiques", label: "Statistiques", icon: "📊" },
-    { key: "absences", label: "Absences", icon: "⚠" },
-    { key: "historique", label: "Historique", icon: "🕐" },
+    { key: "marquer", label: "Marquer", icon: <ClipboardList size={15} style={{ verticalAlign: "-2px" }} /> },
+    { key: "activites", label: "Activités", icon: <CalendarDays size={15} style={{ verticalAlign: "-2px" }} /> },
+    { key: "statistiques", label: "Statistiques", icon: <BarChart3 size={15} style={{ verticalAlign: "-2px" }} /> },
+    { key: "absences", label: "Absences", icon: <AlertTriangle size={15} style={{ verticalAlign: "-2px" }} /> },
+    { key: "historique", label: "Historique", icon: <Clock size={15} style={{ verticalAlign: "-2px" }} /> },
 ];
 
 const FILTRES = [

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
-import { useForm, Link, router, usePage } from "@inertiajs/react";
+import { useState, useEffect, useRef } from "react";
+import { useForm, Link, usePage } from "@inertiajs/react";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import WelcomeLoader from "../Components/WelcomeLoader";
 import { withBasePath } from "../Utils/urlHelper";
@@ -16,7 +16,10 @@ export default function Login() {
     const [welcomeUserName, setWelcomeUserName] = useState("");
     const [welcomePhotoUrl, setWelcomePhotoUrl] = useState(null);
     const [redirectUrl, setRedirectUrl] = useState("");
-    const [postLoginRedirect, setPostLoginRedirect] = useState("");
+    const [postLoginRedirect] = useState(() => {
+        const query = new URLSearchParams(window.location.search);
+        return query.get("redirect_to") || "";
+    });
 
     // Countdown state for rate limiting
     const [retryAfter, setRetryAfter] = useState(0);
@@ -27,12 +30,6 @@ export default function Login() {
         code_membre: "",
         password: "",
     });
-
-    useEffect(() => {
-        const query = new URLSearchParams(window.location.search);
-        const redirectTo = query.get("redirect_to") || "";
-        setPostLoginRedirect(redirectTo);
-    }, []);
 
     // Countdown effect for rate limiting
     useEffect(() => {

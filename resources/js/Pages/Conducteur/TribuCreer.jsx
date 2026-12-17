@@ -1,4 +1,3 @@
-import React from "react";
 import { Link, useForm, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import { ArrowLeft, Users } from "lucide-react";

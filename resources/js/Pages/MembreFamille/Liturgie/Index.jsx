@@ -638,6 +638,10 @@ export default function Index({
                         onClose={() => setSelectedActe(null)}
                         onPreview={setPreviewActe}
                         ficheBase="/membre-famille"
+                        // Espace lecture seule : pièces jointes et historique
+                        // complet réservés aux personnes autorisées.
+                        canViewPieces={false}
+                        canViewHistorique={false}
                     />
                 )}
 

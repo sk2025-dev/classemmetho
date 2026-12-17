@@ -1,6 +1,7 @@
 // pages/ResponsableFamille/AllProgrammes.jsx
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
+import { BarChart3, Calendar, ScrollText, ClipboardList } from 'lucide-react';
 import { Head, usePage, router } from '@inertiajs/react';
 import html2pdf from 'html2pdf.js';
 import { withBasePath } from '../../Utils/urlHelper';
@@ -526,7 +527,7 @@ const Toast = ({ message, type = 'success', onClose }) => {
           setIsExiting(true);
           setTimeout(onClose, 300);
         }}>
-          ✕
+          
         </div>
       </div>
     </div>
@@ -671,10 +672,12 @@ export default function AllProgrammes() {
     currentPage * itemsPerPage
   );
 
-  // Réinitialiser la page quand les filtres changent
-  useEffect(() => {
+  // Ajustement pendant le rendu : réinitialiser la page quand les filtres changent
+  const [prevFilters, setPrevFilters] = useState(filters);
+  if (filters !== prevFilters) {
+    setPrevFilters(filters);
     setCurrentPage(1);
-  }, [filters]);
+  }
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -702,7 +705,7 @@ export default function AllProgrammes() {
       
       pdfElement.innerHTML = `
         <div style="text-align: center; margin-bottom: 20px;">
-          <h1 style="color: #f59e0b; margin-bottom: 5px;">📋 Tous les programmes d'activités</h1>
+          <h1 style="color: #f59e0b; margin-bottom: 5px;">Tous les programmes d'activités</h1>
           ${classDisplay ? `<h2 style="color: #6b7280; margin-bottom: 10px; font-size: 1.2rem;">${classDisplay}</h2>` : ''}
           <p style="color: #6b7280;">Généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}</p>
           <hr style="border: 1px solid #e5e7eb; margin: 15px 0;">
@@ -954,7 +957,7 @@ export default function AllProgrammes() {
               <IconArrowLeft /> Retour
             </button>
             <div className="page-title">
-              📋 Tous les programmes d'activités
+              Tous les programmes d'activités
             </div>
             <div className="header-buttons">
               <button 
@@ -979,28 +982,28 @@ export default function AllProgrammes() {
           {/* Cartes statistiques */}
           <div className="stats-cards">
             <div className="stat-card">
-              <div className="stat-icon total">📊</div>
+              <div className="stat-icon total"><BarChart3 size={22} /></div>
               <div className="stat-info">
                 <h3>{totalCount}</h3>
                 <p>Total programmes</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon upcoming">📅</div>
+              <div className="stat-icon upcoming"><Calendar size={22} /></div>
               <div className="stat-info">
                 <h3>{upcomingCount}</h3>
                 <p>À venir</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon past">📜</div>
+              <div className="stat-icon past"><ScrollText size={22} /></div>
               <div className="stat-info">
                 <h3>{pastCount}</h3>
                 <p>Passés</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon today">⭐</div>
+              <div className="stat-icon today"></div>
               <div className="stat-info">
                 <h3>{todayCount}</h3>
                 <p>Aujourd'hui</p>
@@ -1155,7 +1158,7 @@ export default function AllProgrammes() {
                 ) : (
                   <tr>
                     <td colSpan="9" style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>
-                      <div style={{ fontSize: '4rem', marginBottom: '1rem', opacity: 0.5 }}>📋</div>
+                      <div style={{ marginBottom: '1rem', opacity: 0.5, display: 'flex', justifyContent: 'center' }}><ClipboardList size={64} strokeWidth={1.5} /></div>
                       <p style={{ fontSize: '1rem' }}>Aucun programme d'activité ne correspond à vos critères.</p>
                     </td>
                   </tr>

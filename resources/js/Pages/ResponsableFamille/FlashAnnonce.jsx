@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, usePage } from "@inertiajs/react";
 import axios from "axios";
 import { withBasePath } from "../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../Components/Pagination";
 import {
     Megaphone,
     Plus,
@@ -66,8 +67,15 @@ function formatDateTime(val) {
 }
 
 function Toast({ message, type, onClose }) {
+    // onClose peut être recréé à chaque rendu du parent : on le fige dans
+    // un ref (synchronisé dans un effet, jamais pendant le rendu) pour que
+    // le minuteur ne soit pas réarmé inutilement.
+    const onCloseRef = React.useRef(onClose);
     React.useEffect(() => {
-        const t = setTimeout(onClose, 4500);
+        onCloseRef.current = onClose;
+    }, [onClose]);
+    React.useEffect(() => {
+        const t = setTimeout(() => onCloseRef.current(), 4500);
         return () => clearTimeout(t);
     }, []);
     return (
@@ -220,6 +228,8 @@ export default function FlashAnnonce({ annonces = [] }) {
     const currentUser = auth?.user || {};
 
     const [list, setList] = useState(() => annonces.map(normalizeAnnonce));
+    // Pagination globale : 10 annonces par page.
+    const pagList = useClientPagination(list, 10);
     const [showModal, setShowModal]       = useState(false);
     const [selectedDetail, setSelectedDetail] = useState(null);
     const [form, setForm] = useState({ type_demande: "", titre: "", contenu: "", date_expiration: "", heure_culte: "", cible: "all" });
@@ -319,7 +329,7 @@ export default function FlashAnnonce({ annonces = [] }) {
                             </button>
                         </div>
                     ) : (
-                        list.map((a) => {
+                        pagList.pageItems.map((a) => {
                             const titre     = a.details?.titre   || "(Sans titre)";
                             const contenu   = a.details?.contenu || "";
                             const statut    = a.statut || "SOUMISE";
@@ -367,6 +377,15 @@ export default function FlashAnnonce({ annonces = [] }) {
                             );
                         })
                     )}
+                    <Pagination
+                        page={pagList.page}
+                        totalPages={pagList.totalPages}
+                        totalItems={list.length}
+                        from={(pagList.page - 1) * pagList.perPage + 1}
+                        to={Math.min(pagList.page * pagList.perPage, list.length)}
+                        onChange={pagList.setPage}
+                        noun="annonces"
+                    />
                 </div>
             </div>
 

@@ -1,5 +1,5 @@
 import { Head, Link, router } from "@inertiajs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Select2Single from "../../../Components/Select2Single";
 import {
     ArrowLeft,
@@ -15,7 +15,6 @@ import {
     MessageSquare,
     PlusCircle,
     Send,
-    ShieldCheck,
     UserRound,
     X,
 } from "lucide-react";
@@ -179,24 +178,34 @@ export default function ConducteurPrieresIndex({
     );
     const [targetUserId, setTargetUserId] = useState("");
 
-    useEffect(() => {
+    // Synchronisations pendant le rendu quand les props changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevPrayerRequests, setPrevPrayerRequests] = useState(prayerRequests);
+    if (prevPrayerRequests !== prayerRequests) {
+        setPrevPrayerRequests(prayerRequests);
         setRequests(prayerRequests.map(normalizeRequest));
-    }, [prayerRequests]);
-    useEffect(() => {
+    }
+    const [prevReceivedPrayerRequests, setPrevReceivedPrayerRequests] =
+        useState(receivedPrayerRequests);
+    if (prevReceivedPrayerRequests !== receivedPrayerRequests) {
+        setPrevReceivedPrayerRequests(receivedPrayerRequests);
         setReceivedRequests(receivedPrayerRequests.map(normalizeRequest));
-    }, [receivedPrayerRequests]);
-    useEffect(() => {
-        if (!targeting?.targetModes?.length) {
-            return;
+    }
+    const [prevTargeting, setPrevTargeting] = useState(targeting);
+    if (prevTargeting !== targeting) {
+        setPrevTargeting(targeting);
+        if (targeting?.targetModes?.length) {
+            setTargetType(
+                (current) =>
+                    current || targeting.targetModes[0]?.value || "all_pasteurs",
+            );
         }
-
-        setTargetType((current) =>
-            current || targeting.targetModes[0]?.value || "all_pasteurs",
-        );
-    }, [targeting]);
-    useEffect(() => {
+    }
+    const [prevOpenThread, setPrevOpenThread] = useState(openThread);
+    if (prevOpenThread !== openThread) {
+        setPrevOpenThread(openThread);
         setVisibleComments(5);
-    }, [openThread]);
+    }
 
     const isAnonymous = identityMode === "anonymous";
     const visibleIdentity = requestIdentityLabel(authUser, false);
@@ -350,17 +359,27 @@ export default function ConducteurPrieresIndex({
     const REQUESTS_PER_PAGE = 5;
     const [currentPage, setCurrentPage] = useState(1);
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [activeTab, scopeTab].length ||
+        [activeTab, scopeTab].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([activeTab, scopeTab]);
         setCurrentPage(1);
-    }, [activeTab, scopeTab]);
+    }
 
     const totalPages = Math.max(1, Math.ceil(filteredRequests.length / REQUESTS_PER_PAGE));
 
-    useEffect(() => {
-        if (currentPage > totalPages) {
-            setCurrentPage(totalPages);
-        }
-    }, [currentPage, totalPages]);
+    // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevTotalPagesClamp1, setPrevTotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevTotalPagesClamp1) {
+        setPrevTotalPagesClamp1(totalPages);
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }
 
     const paginatedRequests = useMemo(() => {
         const start = (currentPage - 1) * REQUESTS_PER_PAGE;

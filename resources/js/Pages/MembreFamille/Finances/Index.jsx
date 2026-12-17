@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import { DollarSign, Heart, ArrowLeft } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 const fmt = (n) => new Intl.NumberFormat("fr-FR").format(n);
 const fmtCurrency = (n) => `${fmt(n)} F`;
@@ -60,6 +61,10 @@ export default function MembreFamilleFinances({
             : fallbackCotisations;
     const historiquePaiements = Array.isArray(historiquePaiementsProp) ? historiquePaiementsProp : [];
     const donsFamille = Array.isArray(donsFamilleProp) ? donsFamilleProp : [];
+
+    // Pagination globale : 10 lignes par tableau.
+    const pagDons = useClientPagination(donsFamille, 10);
+    const pagPaiements = useClientPagination(historiquePaiements, 10);
 
     const cotisations = cotisationsRaw.map((c) => ({
         ...c,
@@ -266,7 +271,7 @@ export default function MembreFamilleFinances({
                         <p className="text-xs text-gray-600 mt-3">
                             {totalCotisations > 0
                                 ? "Action requise"
-                                : "Tout payé ✓"}
+                                : "Tout payé"}
                         </p>
                     </div>
 
@@ -297,10 +302,10 @@ export default function MembreFamilleFinances({
                 <div className="bg-white rounded-lg shadow-md overflow-hidden">
                     <div className="flex border-b border-gray-200">
                         {[
-                            { id: "fimeco", label: "🏦 FIMECO" },
-                            { id: "cotisations", label: "📋 Mes cotisations" },
-                            { id: "dons", label: "❤️ Dons" },
-                            { id: "historique", label: "📜 Historique" },
+                            { id: "fimeco", label: "FIMECO" },
+                            { id: "cotisations", label: "Mes cotisations" },
+                            { id: "dons", label: "Dons" },
+                            { id: "historique", label: "Historique" },
                         ].map((tab) => (
                             <button
                                 key={tab.id}
@@ -363,7 +368,7 @@ export default function MembreFamilleFinances({
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-200">
-                                                {donsFamille.map((don) => (
+                                                {pagDons.pageItems.map((don) => (
                                                     <tr key={don.id} className="hover:bg-gray-50">
                                                         <td className="px-4 py-3 text-gray-600">{don.date}</td>
                                                         <td className="px-4 py-3 font-semibold text-gray-900">{don.campagne}</td>
@@ -372,6 +377,15 @@ export default function MembreFamilleFinances({
                                                 ))}
                                             </tbody>
                                         </table>
+                                        <Pagination
+                                            page={pagDons.page}
+                                            totalPages={pagDons.totalPages}
+                                            totalItems={donsFamille.length}
+                                            from={(pagDons.page - 1) * pagDons.perPage + 1}
+                                            to={Math.min(pagDons.page * pagDons.perPage, donsFamille.length)}
+                                            onChange={pagDons.setPage}
+                                            noun="dons"
+                                        />
                                     </div>
                                 )}
                             </div>
@@ -399,7 +413,7 @@ export default function MembreFamilleFinances({
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-200">
-                                                {historiquePaiements.map((paiement) => (
+                                                {pagPaiements.pageItems.map((paiement) => (
                                                     <tr key={paiement.id} className="hover:bg-gray-50">
                                                         <td className="px-4 py-3 font-semibold text-gray-900">{paiement.type}</td>
                                                         <td className="px-4 py-3 font-bold text-teal-600">{fmtCurrency(paiement.montant)}</td>
@@ -422,6 +436,15 @@ export default function MembreFamilleFinances({
                                                 ))}
                                             </tbody>
                                         </table>
+                                        <Pagination
+                                            page={pagPaiements.page}
+                                            totalPages={pagPaiements.totalPages}
+                                            totalItems={historiquePaiements.length}
+                                            from={(pagPaiements.page - 1) * pagPaiements.perPage + 1}
+                                            to={Math.min(pagPaiements.page * pagPaiements.perPage, historiquePaiements.length)}
+                                            onChange={pagPaiements.setPage}
+                                            noun="paiements"
+                                        />
                                     </div>
                                 )}
                             </div>

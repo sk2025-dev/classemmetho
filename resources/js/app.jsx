@@ -1,7 +1,6 @@
 import "./bootstrap";
 import "../css/app.css";
 
-import React from "react";
 import { createInertiaApp } from "@inertiajs/react";
 import { createRoot } from "react-dom/client";
 import { migrateCorruptedStorageData } from "./Hooks/migrateStorage";
@@ -232,9 +231,7 @@ router.on("navigate", () => {
     });
 });
 
-router.on("finish", (event) => {
-    const visit = event.detail.visit;
-
+router.on("finish", () => {
     // Toujours cacher le loader de navigation à la fin d'une visite.
     // En Inertia v2, l'événement "navigate" n'est pas émis pour replace:true,
     // donc c'est ici qu'on doit systématiquement cacher le loader.
@@ -278,8 +275,11 @@ createInertiaApp({
         }
 
         if (!pageResolver) {
-            console.error(`Page not found: ./Pages/${name}.jsx`);
-            console.log("Available pages:", Object.keys(pages));
+            console.error(
+                `Page not found: ./Pages/${name}.jsx`,
+                "Available pages:",
+                Object.keys(pages),
+            );
         }
 
         const page = pageResolver ? await pageResolver() : null;

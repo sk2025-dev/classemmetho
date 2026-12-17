@@ -6,7 +6,6 @@ import {
     ChevronRight,
     Send,
     Star,
-    Users,
 } from "lucide-react";
 import { ToastContainer } from "../../../Components/Toast";
 import useToast from "../../../Hooks/useToast";
@@ -148,9 +147,13 @@ export default function ConducteurSondageRespond({
         ? "Voir mes reponses"
         : "Repondre au sondage";
 
-    useEffect(() => {
+    // Resynchronisation des reponses pendant le rendu quand previousAnswers change
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevPreviousAnswers, setPrevPreviousAnswers] = useState(previousAnswers);
+    if (prevPreviousAnswers !== previousAnswers) {
+        setPrevPreviousAnswers(previousAnswers);
         setAnswers(previousAnswers || {});
-    }, [previousAnswers]);
+    }
 
     useEffect(() => {
         if (flash?.success && flash.success !== lastSuccessRef.current) {

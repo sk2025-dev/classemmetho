@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -12,8 +12,6 @@ export default function MariageForm({
     backHref: backHrefProp,
     submitUrl: submitUrlProp,
     familyMembers = [],
-    classes = [],
-    canSelectMember = false,
 }) {
     const backHref = withBasePath("", backHrefProp);
     const submitUrl = withBasePath("", submitUrlProp);
@@ -237,7 +235,7 @@ export default function MariageForm({
                                 {form.membre_id && currentMember && (
                                     <div className="bg-blue-50 border border-blue-200 rounded-sm p-4 mb-6">
                                         <p className="text-sm text-blue-800 font-medium mb-2">
-                                            ✓ Informations du membre préremplies automatiquement
+                                            Informations du membre préremplies automatiquement
                                         </p>
                                         <p className="text-xs text-blue-700 mb-3">
                                             Les informations ci-dessous proviennent du profil du membre.

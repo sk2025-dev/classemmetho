@@ -650,9 +650,9 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                                 label="Genre"
                                 value={
                                     displayData.genre === "M"
-                                        ? "👨 Masculin"
+                                        ? "Masculin"
                                         : displayData.genre === "F"
-                                          ? "👩 Féminin"
+                                          ? "Féminin"
                                           : "-"
                                 }
                             />
@@ -1069,6 +1069,10 @@ const EditMemberModal = ({ isOpen, onClose, memberData, onUpdate, villes = [] })
             };
             loadMemberData();
         }
+        // Volontaire : on ne recharge que quand la modale s'ouvre ou que le
+        // membre change (id). Ajouter memberData/safeMemberData déclencherait
+        // un rechargement à chaque nouvelle identité de prop.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, memberData?.id]);
 
     if (!isOpen || !memberData) return null;
@@ -1974,9 +1978,9 @@ const ClasseDetailsModal = ({
                                                 <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600 text-center">
                                                     <span className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded text-xs font-bold">
                                                         {m.genre === "M"
-                                                            ? "♂ Masculin"
+                                                            ? "Masculin"
                                                             : m.genre === "F"
-                                                              ? "♀ Féminin"
+                                                              ? "Féminin"
                                                               : "-"}
                                                     </span>
                                                 </td>
@@ -2698,7 +2702,7 @@ const TabClasses = ({
     _onDelete,
     _onUpdate,
     onDeleteClasse,
-    onToggleClasse,
+    _onToggleClasse,
     availableVilles = [],
 }) => {
     // Support both _rawData and rawData for backward compatibility
@@ -2744,12 +2748,24 @@ const TabClasses = ({
         }
     }, [availableVilles]);
 
-    // Mettre à jour les états locaux quand les props changent
-    useEffect(() => {
-        if (rawData?.classes) setClassesData(rawData.classes);
-        if (rawData?.membres) setMembresData(rawData.membres);
-        if (rawData?.familles) setFamillesData(rawData.familles);
-    }, [rawData?.classes, rawData?.membres, rawData?.familles]);
+    // Mettre à jour les états locaux quand les props changent :
+    // ajustement pendant le rendu (motif officiel React) plutôt que dans un
+    // effet, pour éviter les rendus en cascade.
+    const [prevRawClasses, setPrevRawClasses] = useState(rawData?.classes);
+    if (rawData?.classes && rawData.classes !== prevRawClasses) {
+        setPrevRawClasses(rawData.classes);
+        setClassesData(rawData.classes);
+    }
+    const [prevRawMembres, setPrevRawMembres] = useState(rawData?.membres);
+    if (rawData?.membres && rawData.membres !== prevRawMembres) {
+        setPrevRawMembres(rawData.membres);
+        setMembresData(rawData.membres);
+    }
+    const [prevRawFamilles, setPrevRawFamilles] = useState(rawData?.familles);
+    if (rawData?.familles && rawData.familles !== prevRawFamilles) {
+        setPrevRawFamilles(rawData.familles);
+        setFamillesData(rawData.familles);
+    }
 
     // Enrichissement des données - utilise conducteurs_count fourni par le backend
     const enrichedClassesData = classesData.map((classe) => {
@@ -2789,6 +2805,11 @@ const TabClasses = ({
 
     // Pagination
     const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+    // Recalage de la page courante si elle dépasse le nombre de pages :
+    // ajustement pendant le rendu (motif officiel React).
+    if (totalPages > 0 && currentPage > totalPages) {
+        setCurrentPage(totalPages);
+    }
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentItems = filteredData.slice(indexOfFirstItem, indexOfLastItem);
@@ -2802,13 +2823,6 @@ const TabClasses = ({
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setCurrentPage(1);
     }, [search]);
-
-    useEffect(() => {
-         
-        if (totalPages > 0 && currentPage > totalPages) {
-            setCurrentPage(totalPages);
-        }
-    }, [currentPage, totalPages]);
 
     const stats = {
         totalClasses: classesData.length,
@@ -2846,9 +2860,7 @@ const TabClasses = ({
             patchUrl,
             { status: newStatus },
             {
-                onSuccess: (response) => {
-                    console.log("✅ Succès du PATCH:", response);
-
+                onSuccess: () => {
                     // Mettre à jour les données locales au lieu de recharger
                     setClassesData((prevData) =>
                         prevData.map((c) =>
@@ -2865,9 +2877,9 @@ const TabClasses = ({
                     setSelectedClasseForToggle(null);
                 },
                 onError: (errors) => {
-                    console.error("❌ Erreur PATCH:", errors);
+                    console.error("Erreur PATCH:", errors);
                     toast.error(
-                        "❌ Erreur lors du changement de statut de la classe",
+                        "Erreur lors du changement de statut de la classe",
                     );
                     setShowClasseToggleAlert(false);
                     setSelectedClasseForToggle(null);
@@ -2926,7 +2938,7 @@ const TabClasses = ({
                     setSelectedMember(null);
                     router.reload({ preserveScroll: true });
                 },
-                onError: (errors) => {
+                onError: () => {
                     toast.error(
                         "Erreur lors du changement de statut du membre",
                     );
@@ -3427,7 +3439,7 @@ const TabClasses = ({
                     onClose={() => setShowDeleteAlert(false)}
                     onConfirm={handleDeleteClasse}
                     title="Supprimer la classe"
-                    message={`Êtes-vous sûr de vouloir supprimer la classe "${selectedClasseForDelete?.nom}" ? Cette action est irréversible.\n\n📌 Important : Tous les ${selectedClasseForDelete?.membres_count || 0} membre(s) de cette classe seront désactivés (non supprimés).`}
+                    message={`Êtes-vous sûr de vouloir supprimer la classe "${selectedClasseForDelete?.nom}" ? Cette action est irréversible.\n\nImportant : Tous les ${selectedClasseForDelete?.membres_count || 0} membre(s) de cette classe seront désactivés (non supprimés).`}
                     confirmText="Supprimer"
                     type="danger"
                 />

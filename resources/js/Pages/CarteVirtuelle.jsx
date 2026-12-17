@@ -1,4 +1,3 @@
-import React from "react";
 import { Head } from "@inertiajs/react";
 import { ArrowLeft, CreditCard } from "lucide-react";
 import CarteVirtuelle from "../Components/CarteVirtuelle";

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import axios from "axios";
 import {
@@ -200,7 +200,7 @@ export default function FimecoPointFocal({
                 { params: { annee: fimecoAnnee, page } },
             );
             setFamilyDetails(response.data);
-        } catch (error) {
+        } catch {
             setFamilyDetails((current) =>
                 current
                     ? {

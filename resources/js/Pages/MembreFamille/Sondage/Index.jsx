@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import Select2Single from "../../../Components/Select2Single";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -224,9 +224,18 @@ export default function MembreFamilleSondageIndex({
         currentPageSafe * itemsPerPage,
     );
 
-    useEffect(() => {
+    // Réinitialise la page quand un filtre change (ajustement pendant le rendu, motif officiel React)
+    const filterSignature = JSON.stringify([
+        search,
+        statusFilter,
+        audienceFilter,
+        sondages.length,
+    ]);
+    const [prevFilterSignature, setPrevFilterSignature] = useState(filterSignature);
+    if (filterSignature !== prevFilterSignature) {
+        setPrevFilterSignature(filterSignature);
         setCurrentPage(1);
-    }, [search, statusFilter, audienceFilter, sondages.length]);
+    }
 
     return (
         <>

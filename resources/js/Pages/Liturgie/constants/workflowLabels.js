@@ -34,7 +34,42 @@ export const STATUS_LABELS = {
     CEREMONIE_VALIDEE_PAR_PASTEUR: 'Date validée par le pasteur',
     CEREMONIE_REFUSEE_PAR_CONDUCTEUR: 'Date refusée par le conducteur',
     CEREMONIE_REFUSEE_PAR_PASTEUR: 'Date refusée par le pasteur',
+
+    // Trace d'audit documentaire (DocumentAuditService backend)
+    DOCUMENT_TELECHARGE: 'Téléchargement de document',
 };
+
+/**
+ * Libellés des étapes (codes `suivi_sacrement.etape`, en minuscules).
+ * Source partagée pour ne jamais afficher de code technique brut.
+ */
+export const ETAPE_LABELS = {
+    brouillon: 'Brouillon',
+    soumis: 'À vérifier',
+    a_corriger: 'À corriger par la famille',
+    controle: 'Validé par le conducteur',
+    transmis: 'Liste transmise',
+    admis: 'Admis par le pasteur',
+    partiel: 'Célébration partielle',
+    celebre: 'Célébré',
+    refuse: 'Refusé / exclu',
+    annule: 'Annulé',
+    reporte: 'Reporté',
+    archive: 'Archivé',
+};
+
+/**
+ * Humanise un code technique inconnu : « TRANSMISE_AU_PASTEUR » → « Transmise au pasteur ».
+ * Dernier recours pour garantir qu'aucun code brut n'apparaisse dans l'interface.
+ */
+export function humanizeStatus(statut) {
+    const texte = String(statut ?? '')
+        .trim()
+        .replace(/_/g, ' ')
+        .toLowerCase();
+    if (!texte) return 'Non renseigné';
+    return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
 
 // ──────────────────────────────────────────────
 // LIBELLÉS DES ÉTAPES DU WORKFLOW (stepper UI)
@@ -97,7 +132,13 @@ export const STATUT_BADGE_CLASSES = {
  * @returns {string} Libellé lisible
  */
 export function getStatusLabel(statut) {
-    return STATUS_LABELS[statut] || statut;
+    if (!statut) return 'Non renseigné';
+    if (STATUS_LABELS[statut]) return STATUS_LABELS[statut];
+    const majuscule = String(statut).toUpperCase();
+    if (STATUS_LABELS[majuscule]) return STATUS_LABELS[majuscule];
+    const minuscule = String(statut).toLowerCase();
+    if (ETAPE_LABELS[minuscule]) return ETAPE_LABELS[minuscule];
+    return humanizeStatus(statut);
 }
 
 /**
@@ -106,7 +147,11 @@ export function getStatusLabel(statut) {
  * @returns {string} Libellé lisible
  */
 export function getStepLabel(step) {
-    return STEP_LABELS[step] || step;
+    if (!step) return 'Non renseigné';
+    if (STEP_LABELS[step]) return STEP_LABELS[step];
+    const minuscule = String(step).toLowerCase();
+    if (ETAPE_LABELS[minuscule]) return ETAPE_LABELS[minuscule];
+    return humanizeStatus(step);
 }
 
 /**

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { Calendar, Clock, MapPin, Mic, User, Users, ChevronLeft, ChevronRight, CalendarDays, TrendingUp, Loader2, Eye, X, GraduationCap } from "lucide-react";
 import {
@@ -135,14 +135,22 @@ function ActiviteDetailModal({ activite, onClose }) {
 function SyntheseActivites() {
     const [periode, setPeriode] = useState("mois");
     const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
+    // La requête démarre dès le premier rendu : l'état initial est donc "chargement".
+    const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [detailActivite, setDetailActivite] = useState(null);
 
-    useEffect(() => {
-        let cancelled = false;
+    // Réinitialiser loading/error quand la période change : ajustement pendant
+    // le rendu (motif officiel React) plutôt qu'un setState synchrone dans l'effet.
+    const [prevPeriode, setPrevPeriode] = useState(periode);
+    if (periode !== prevPeriode) {
+        setPrevPeriode(periode);
         setLoading(true);
         setError(null);
+    }
+
+    useEffect(() => {
+        let cancelled = false;
 
         axios
             .get(STATS_URL, { params: { vue: "activites_globales", periode } })
@@ -303,14 +311,20 @@ export default function TabProgrammes({ classesProgrammes = [] }) {
     const [search, setSearch] = useState("");
     const [page, setPage] = useState(1);
 
-    useEffect(() => {
+    // Réinitialisations liées aux changements de classe ou de recherche :
+    // ajustement pendant le rendu (motif officiel React) plutôt que dans des effets.
+    const [prevSelectedId, setPrevSelectedId] = useState(selectedId);
+    if (selectedId !== prevSelectedId) {
+        setPrevSelectedId(selectedId);
         setPage(1);
         setSearch("");
-    }, [selectedId]);
+    }
 
-    useEffect(() => {
+    const [prevSearch, setPrevSearch] = useState(search);
+    if (search !== prevSearch) {
+        setPrevSearch(search);
         setPage(1);
-    }, [search]);
+    }
 
     if (!classesProgrammes.length) {
         return (

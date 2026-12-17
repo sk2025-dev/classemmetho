@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Head, usePage, router } from "@inertiajs/react";
 import html2pdf from "html2pdf.js";
 import { withBasePath } from "../../Utils/urlHelper";

@@ -17,12 +17,12 @@ import { withBasePath } from "../../Utils/urlHelper";
 export default function AdminPage({
     auth,
     dataByType: initialDataByType = {},
-    membres: initialMembres = [], // ✅ Liste des membres (utilisateurs)
-    availableClasses: initialAvailableClasses = [], // ✅ Classes disponibles
-    availableFonctions: initialAvailableFonctions = [], // ✅ Fonctions disponibles
-    availableVilles: initialAvailableVilles = [], // ✅ Villes disponibles
-    classes: initialClasses = [], // ✅ Classes avec stats pour l'onglet Classes
-    // total_users_count = 0, // ✅ Total global des personnes (unused)
+    membres: initialMembres = [], // Liste des membres (utilisateurs)
+    availableClasses: initialAvailableClasses = [], // Classes disponibles
+    availableFonctions: initialAvailableFonctions = [], // Fonctions disponibles
+    availableVilles: initialAvailableVilles = [], // Villes disponibles
+    classes: initialClasses = [], // Classes avec stats pour l'onglet Classes
+    // total_users_count = 0, // Total global des personnes (unused)
     carteVirtuelleTheme = "",
     pasteurPrincipalNom = "",
     consentementActif = false,
@@ -158,7 +158,7 @@ export default function AdminPage({
             // Vérifier si la classe a des membres actifs
             if (classe.membres_active_count > 0) {
                 const msg = `Impossible de supprimer: cette classe contient ${classe.membres_active_count} membre(s) actif(s). Veuillez d'abord désactiver la classe.`;
-                toast.error(`❌ ${msg}`);
+                toast.error(msg);
                 reject(new Error(msg));
                 return;
             }
@@ -170,7 +170,7 @@ export default function AdminPage({
                         `Classe "${classe.nom}" supprimée avec succès`,
                     );
 
-                    // ✅ Mettre à jour l'état des classes en supprimant la classe
+                    // Mettre à jour l'état des classes en supprimant la classe
                     setClassesData((prevClasses) =>
                         prevClasses.filter((c) => c.id !== classe.id),
                     );
@@ -178,7 +178,7 @@ export default function AdminPage({
                     // Force un reload après un court délai
                     setTimeout(() => {
                         console.warn(
-                            "🔄 Rechargement de la page via window.location.reload()...",
+                            "Rechargement de la page via window.location.reload()...",
                         );
                         window.location.reload(true);
                     }, 1500);
@@ -186,7 +186,7 @@ export default function AdminPage({
                     resolve();
                 },
                 onError: (errors) => {
-                    console.warn("❌ DELETE Error:", errors);
+                    console.warn("DELETE Error:", errors);
                     let errorMsg = "Erreur lors de la suppression de la classe";
 
                     if (errors?.error) {
@@ -195,7 +195,7 @@ export default function AdminPage({
                         errorMsg = errors.message;
                     }
 
-                    toast.error(`❌ ${errorMsg}`);
+                    toast.error(errorMsg);
                     reject(new Error(errorMsg));
                 },
             });

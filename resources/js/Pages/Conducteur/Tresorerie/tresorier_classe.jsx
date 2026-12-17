@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import { withBasePath } from "@/Utils/urlHelper";
 import Select2Single from "@/Components/Select2Single";
@@ -331,7 +331,7 @@ export default function TresorierClasse({
                         .flat()
                         .join(" ") ||
                     message;
-            } catch (_e) {
+            } catch {
                 // no-op
             }
             throw new Error(message);
@@ -371,7 +371,9 @@ export default function TresorierClasse({
         ).sort((a, b) => a.localeCompare(b, "fr"));
     }, [cotisationsPaiement, fimecoHistorique, paiementsRows, retardsClasse]);
 
-    const matchesFilters = (row) => {
+    // useCallback : la référence stable permet aux useMemo de filtrage
+    // ci-dessous de déclarer la fonction comme dépendance.
+    const matchesFilters = useCallback((row) => {
         const famille = String(row?.famille || "").toLowerCase();
         const codeMembre = String(
             row?.code_membre || row?.codeMembre || "",
@@ -399,39 +401,21 @@ export default function TresorierClasse({
         }
 
         return true;
-    };
+    }, [filterNeedleFamille, filterNeedleCode, filterNeedleCotisation, filterDate]);
 
     const filteredFimecoRows = useMemo(
         () => fimecoHistorique.filter(matchesFilters),
-        [
-            fimecoHistorique,
-            filterNeedleFamille,
-            filterNeedleCode,
-            filterNeedleCotisation,
-            filterDate,
-        ],
+        [fimecoHistorique, matchesFilters],
     );
 
     const filteredPaiementsRows = useMemo(
         () => paiementsRows.filter(matchesFilters),
-        [
-            paiementsRows,
-            filterNeedleFamille,
-            filterNeedleCode,
-            filterNeedleCotisation,
-            filterDate,
-        ],
+        [paiementsRows, matchesFilters],
     );
 
     const filteredRetardsRows = useMemo(
         () => retardsClasse.filter(matchesFilters),
-        [
-            retardsClasse,
-            filterNeedleFamille,
-            filterNeedleCode,
-            filterNeedleCotisation,
-            filterDate,
-        ],
+        [retardsClasse, matchesFilters],
     );
 
     const fimecoPagination = useMemo(
@@ -454,11 +438,17 @@ export default function TresorierClasse({
         [filteredRetardsRows, retardsPage],
     );
 
-    useEffect(() => {
-        setFimecoPage(1);
-        setPaiementsPage(1);
-        setRetardsPage(1);
-    }, [filterNeedleFamille, filterNeedleCode, filterNeedleCotisation, filterDate]);
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [filterNeedleFamille, filterNeedleCode, filterNeedleCotisation, filterDate].length ||
+        [filterNeedleFamille, filterNeedleCode, filterNeedleCotisation, filterDate].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([filterNeedleFamille, filterNeedleCode, filterNeedleCotisation, filterDate]);
+        setFimecoPage(1); setPaiementsPage(1); setRetardsPage(1);
+    }
 
     const openRappelModal = (row) => {
         setRappelForm({

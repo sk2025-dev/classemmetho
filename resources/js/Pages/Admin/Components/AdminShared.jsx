@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getStatusLabel } from "../../Liturgie/constants/workflowLabels";
 
 // --- Styles Globaux ---
 export const CustomStyles = () => (
@@ -96,7 +97,7 @@ export const ValidationModal = ({ isOpen, onClose, data, onApprove, onReject }) 
                 <div className="p-8">
                     <div className="bg-blue-50 border border-blue-100 rounded-xl p-5 mb-6 flex items-start gap-4">
                          <div className="p-2 bg-white rounded-lg text-blue-500 shadow-sm"><Icon name={isActe ? "check" : "familles"} className="w-5 h-5" /></div>
-                         <div><span className="block text-sm font-bold text-gray-800 uppercase tracking-wide">Statut actuel</span><span className="text-xs text-gray-500">{data.statut}</span></div>
+                         <div><span className="block text-sm font-bold text-gray-800 uppercase tracking-wide">Statut actuel</span><span className="text-xs text-gray-500">{getStatusLabel(data.statut)}</span></div>
                     </div>
                     <div className="space-y-4">
                         {isActe ? [

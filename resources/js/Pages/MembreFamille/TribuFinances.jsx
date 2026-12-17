@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, Head, router } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {
@@ -142,9 +142,9 @@ const buildRelanceTexte = (membre, message) => {
         "",
         message,
         "",
-        `💰 Payé : ${(membre.totalPaye || 0).toLocaleString()} F`,
+        `Payé : ${(membre.totalPaye || 0).toLocaleString()} F`,
         `⏳ Reste à payer : ${(membre.totalDu || 0).toLocaleString()} F`,
-        `📊 Total attendu : ${totalAttendu.toLocaleString()} F`,
+        `Total attendu : ${totalAttendu.toLocaleString()} F`,
         "",
         "Merci de régulariser votre situation auprès du trésorier de votre classe.",
     ].join("\n");
@@ -262,13 +262,25 @@ export default function TribuFinances({
         setCurrentPage(page);
     };
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps1, setprevResetDeps1] = useState(null);
+    if (
+        prevResetDeps1 === null ||
+        prevResetDeps1.length !== [search].length ||
+        [search].some((d, i) => d !== prevResetDeps1[i])
+    ) {
+        setprevResetDeps1([search]);
         setCurrentPage(1);
-    }, [search]);
+    }
 
-    useEffect(() => {
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevtotalPagesClamp1, setprevtotalPagesClamp1] = useState(totalPages);
+    if (totalPages !== prevtotalPagesClamp1) {
+        setprevtotalPagesClamp1(totalPages);
         if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+    }
 
     // --- Vue d'ensemble ---
     const kpis = useMemo(() => {
@@ -337,14 +349,25 @@ export default function TribuFinances({
         historiquePage * historiquePerPage,
     );
 
-    useEffect(() => {
+        // Réinitialisation pendant le rendu quand les dépendances changent
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevResetDeps2, setprevResetDeps2] = useState(null);
+    if (
+        prevResetDeps2 === null ||
+        prevResetDeps2.length !== [searchHistorique].length ||
+        [searchHistorique].some((d, i) => d !== prevResetDeps2[i])
+    ) {
+        setprevResetDeps2([searchHistorique]);
         setHistoriquePage(1);
-    }, [searchHistorique]);
+    }
 
-    useEffect(() => {
-        if (historiquePage > historiqueTotalPages)
-            setHistoriquePage(historiqueTotalPages);
-    }, [historiqueTotalPages, historiquePage]);
+        // Clampage de la page pendant le rendu quand le total diminue
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevhistoriqueTotalPagesClamp1, setprevhistoriqueTotalPagesClamp1] = useState(historiqueTotalPages);
+    if (historiqueTotalPages !== prevhistoriqueTotalPagesClamp1) {
+        setprevhistoriqueTotalPagesClamp1(historiqueTotalPages);
+        if (historiquePage > historiqueTotalPages) setHistoriquePage(historiqueTotalPages);
+    }
 
     return (
         <>
@@ -513,7 +536,7 @@ export default function TribuFinances({
                                         </div>
                                         {membresEnRetard.length === 0 ? (
                                             <p className="text-sm text-gray-400">
-                                                Aucun membre en retard. 🎉
+                                                Aucun membre en retard.
                                             </p>
                                         ) : (
                                             <div className="space-y-2">
@@ -1139,7 +1162,7 @@ export default function TribuFinances({
                                 0 ? (
                                     <p className="text-sm text-gray-400">
                                         Tout le monde est à jour sur cette
-                                        cotisation. 🎉
+                                        cotisation.
                                     </p>
                                 ) : (
                                     <div className="space-y-1.5">

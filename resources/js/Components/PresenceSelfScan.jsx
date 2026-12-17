@@ -87,7 +87,7 @@ export default function PresenceSelfScan({ label = "Scanner ma présence" }) {
                     cursor: "pointer",
                 }}
             >
-                📷 {label}
+                {label}
             </button>
 
             {open && (

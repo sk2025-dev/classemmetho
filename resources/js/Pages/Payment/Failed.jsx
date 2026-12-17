@@ -1,4 +1,3 @@
-import React from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import { AlertCircle } from "lucide-react";
 import { withBasePath } from "@/Utils/urlHelper";

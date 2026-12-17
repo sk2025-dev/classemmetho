@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useForm } from '@inertiajs/react'
 import { Head } from '@inertiajs/react'
 import { ArrowLeft, CreditCard, Camera } from 'lucide-react'

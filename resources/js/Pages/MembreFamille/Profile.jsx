@@ -1,10 +1,6 @@
-﻿import React, { useState, useEffect, useRef } from "react";
-import { usePage, router } from "@inertiajs/react";
+﻿import { useState } from "react";
+import { router } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
-import {
-    usePersistentState,
-    clearFormPersistedData,
-} from "../../Hooks/usePersistentState";
 import Select2Fonction from "../../Components/Select2Fonction";
 import Select2Single from "../../Components/Select2Single";
 import useToast from "../../Hooks/useToast";
@@ -18,7 +14,6 @@ import {
     MapPin,
     Award,
     Gift,
-    BookOpen,
     ChevronDown,
     ChevronUp,
     Check,
@@ -32,9 +27,7 @@ import { sanitizeUppercasePrenom } from "../../Helpers/nameSanitizers";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
-    RELATION_OPTIONS,
     getRelationsByGender,
-    isRelationCompatibleWithGender,
 } from "../../Helpers/select2SingleOptions";
 import { validateBusinessRules } from "../../Helpers/validationRules";
 import FormField from "@/Components/FormField";
@@ -48,7 +41,7 @@ const formatDateForInput = (dateString) => {
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
-    } catch (error) {
+    } catch {
         return "";
     }
 };
@@ -64,10 +57,12 @@ const SacrementSection = ({
     children,
 }) => {
     const [isOpen, setIsOpen] = useState(checked);
-
-    useEffect(() => {
+    const [prevChecked, setPrevChecked] = useState(checked);
+    // Synchronise isOpen avec la prop checked pendant le rendu (motif officiel React)
+    if (checked !== prevChecked) {
+        setPrevChecked(checked);
         setIsOpen(checked);
-    }, [checked]);
+    }
 
     return (
         <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all hover:shadow-md">
@@ -127,10 +122,9 @@ const SacrementSection = ({
     );
 };
 
-export default function Profile({ member, family, fonctions, currentFonctionIds = [], forbiddenFonctionIds = [] }) {
+export default function Profile({ member, fonctions, currentFonctionIds = [], forbiddenFonctionIds = [] }) {
     const [loading, setLoading] = useState(false);
     const { success, error } = useToast();
-    const currentDataRef = useRef(null);
     const initialPhotoUrl = resolveMemberPhotoUrl(member) || null;
 
     // Préparer les sacrements existants
@@ -535,10 +529,10 @@ export default function Profile({ member, family, fonctions, currentFonctionIds 
 
                             {Boolean(member.hors_communaute || member.retrait) && (
                                 <div className="p-4 rounded-lg bg-orange-50 border border-orange-200 space-y-1 text-sm text-orange-800">
-                                    {member.hors_communaute && <p>⚠️ Membre hors communauté</p>}
+                                    {member.hors_communaute && <p>Membre hors communauté</p>}
                                     {member.retrait && (
                                         <p>
-                                            ⚠️ Retrait{member.date_retrait ? ` — ${member.date_retrait}` : ""}
+                                            Retrait{member.date_retrait ? ` — ${member.date_retrait}` : ""}
                                             {member.commentaire_retrait ? ` : ${member.commentaire_retrait}` : ""}
                                         </p>
                                     )}

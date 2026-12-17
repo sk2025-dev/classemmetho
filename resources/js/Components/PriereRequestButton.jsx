@@ -1,7 +1,7 @@
 import { useState } from "react";
 import axios from "axios";
 import { router } from "@inertiajs/react";
-import { Sparkles, Megaphone, User, MessageSquare, Calendar, Clock, HandHeart, ChevronRight } from "lucide-react";
+import { Sparkles, Megaphone, User, MessageSquare, Calendar, Clock, HandHeart, ChevronRight, ArrowLeft, ArrowRight, Check } from "lucide-react";
 import Select2Single from "./Select2Single";
 import { withBasePath } from "../Utils/urlHelper";
 import {
@@ -147,7 +147,7 @@ export default function PriereRequestButton({
             setProcessing(true);
             await axios.post(withBasePath("", submitUrl), form);
             closeModal();
-            notify("✅ Demande de prière soumise avec succès.");
+            notify("Demande de prière soumise avec succès.");
             if (onSuccess) onSuccess();
             if (redirectTo) {
                 setTimeout(() => router.visit(withBasePath("", redirectTo)), 1500);
@@ -219,7 +219,7 @@ export default function PriereRequestButton({
                                     key={i}
                                     className={`sel-asb-step ${step > i + 1 ? "done" : step === i + 1 ? "active" : ""}`}
                                 >
-                                    <div className="sel-asb-dot">{step > i + 1 ? "✓" : i + 1}</div>
+                                    <div className="sel-asb-dot">{step > i + 1 ? <Check size={14} /> : i + 1}</div>
                                     <span>{s}</span>
                                 </div>
                             ))}
@@ -245,7 +245,7 @@ export default function PriereRequestButton({
                                             </span>
                                             {form.type_annonce === t.value && (
                                                 <span style={{ width: 20, height: 20, borderRadius: "50%", background: "#5B3FAF", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
-                                                    ✓
+                                                   
                                                 </span>
                                             )}
                                         </button>
@@ -266,7 +266,7 @@ export default function PriereRequestButton({
                                                             className={`sel-chip ${form.motif === m.value ? "sel" : ""}`}
                                                             onClick={() => setForm((f) => ({ ...f, motif: m.value }))}
                                                         >
-                                                            {form.motif === m.value && "✓ "}
+                                                            {form.motif === m.value && <Check size={14} style={{ display: "inline", verticalAlign: "-2px" }} />}
                                                             {m.label}
                                                         </button>
                                                     ))}
@@ -422,7 +422,7 @@ export default function PriereRequestButton({
                         <div className="sel-modal-foot">
                             {step > 1 ? (
                                 <button type="button" className="sel-btn-mghost" onClick={() => setStep((s) => s - 1)}>
-                                    ← Retour
+                                    <ArrowLeft size={14} /> Retour
                                 </button>
                             ) : (
                                 <button type="button" className="sel-btn-mghost" onClick={closeModal}>
@@ -447,11 +447,11 @@ export default function PriereRequestButton({
                                         setStep((s) => s + 1);
                                     }}
                                 >
-                                    Suivant →
+                                    Suivant <ArrowRight size={14} />
                                 </button>
                             ) : (
                                 <button type="button" className="sel-btn-msubmit" disabled={processing} onClick={submit}>
-                                    {processing ? "Envoi en cours…" : "✅ Soumettre la demande"}
+                                    {processing ? "Envoi en cours…" : "Soumettre la demande"}
                                 </button>
                             )}
                         </div>

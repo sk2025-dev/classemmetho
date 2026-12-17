@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Link, usePage } from "@inertiajs/react";
 import {
   Menu,
@@ -139,8 +139,26 @@ export default function Welcome() {
   const [activeSection, setActiveSection] = useState("home");
   const [isDonModalOpen, setIsDonModalOpen] = useState(false);
   const [donLoading, setDonLoading] = useState(false);
-  const [toast, setToast] = useState(null);
-  const [donSuccessModal, setDonSuccessModal] = useState(null);
+  // Toast initialise paresseusement depuis ?don=cancelled|failed (pas de setState dans un effet).
+  const [toast, setToast] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const donStatus = params.get("don");
+    if (donStatus === "cancelled") return { message: "Paiement annulé.", type: "error" };
+    if (donStatus === "failed") return { message: "Le paiement a échoué. Veuillez réessayer.", type: "error" };
+    if (donStatus && donStatus !== "success") return { message: "Erreur lors du traitement du don.", type: "error" };
+    return null;
+  });
+  // Initialise depuis ?don=success dans l'URL, puis l'URL est nettoyée dans le useEffect.
+  // Le setter sert uniquement a fermer la modale de succès (setDonSuccessModal(null)).
+  const [donSuccessModal, setDonSuccessModal] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("don") !== "success") return null;
+    return {
+      reference: params.get("ref") || null,
+      montant: params.get("montant") || null,
+      receiptUrl: params.get("receipt") || null,
+    };
+  });
   const [donForm, setDonForm] = useState({
     nom: "",
     numero: "",
@@ -204,28 +222,22 @@ export default function Welcome() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  // Nettoyage de l'URL (?don=...) : le toast et la modale sont déjà initialisés
+  // paresseusement dans useState, l'effet ne fait que replaceState.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const donStatus = params.get("don");
-    if (!donStatus) return;
+    if (!params.get("don")) return;
 
     const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
     window.history.replaceState({}, "", cleanUrl);
-
-    if (donStatus === "success") {
-      setDonSuccessModal({
-        reference: params.get("ref") || null,
-        montant: params.get("montant") || null,
-        receiptUrl: params.get("receipt") || null,
-      });
-    } else if (donStatus === "cancelled") {
-      showToast("Paiement annulé.", "error");
-    } else if (donStatus === "failed") {
-      showToast("Le paiement a échoué. Veuillez réessayer.", "error");
-    } else {
-      showToast("Erreur lors du traitement du don.", "error");
-    }
   }, []);
+
+  // Fermeture automatique du toast (y compris celui initialise depuis l'URL).
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const csrf = () => {
     const token = document.querySelector('meta[name="csrf-token"]');

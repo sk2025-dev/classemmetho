@@ -1,4 +1,3 @@
-import React from "react";
 import { useForm } from "@inertiajs/react";
 import { CreditCard, FileSignature, ShieldCheck } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";

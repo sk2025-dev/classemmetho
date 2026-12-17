@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+﻿import { useState } from "react";
 import { useForm } from "@inertiajs/react";
 import { Link, router } from "@inertiajs/react";
 import axios from "axios";
@@ -20,6 +20,24 @@ import {
     Loader2,
     CheckCircle2,
 } from "lucide-react";
+
+// Champ de formulaire libellé (déclaré au niveau module pour éviter
+// la recréation du composant à chaque rendu)
+const Field = ({ label, icon: Icon, error, disabled, children }) => (
+    <div className="space-y-1.5">
+        <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
+            {Icon && <Icon className="w-3.5 h-3.5" />}
+            {label}
+            {disabled && <Lock className="w-3 h-3 text-gray-300 ml-1" />}
+        </label>
+        {children}
+        {error && (
+            <p className="text-red-500 text-xs flex items-center gap-1">
+                <X size={11} /> {error}
+            </p>
+        )}
+    </div>
+);
 
 export default function EditFamily({
     family,
@@ -110,23 +128,7 @@ export default function EditFamily({
         }
     };
 
-    const Field = ({ label, icon: Icon, error, disabled, children }) => (
-        <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
-                {Icon && <Icon className="w-3.5 h-3.5" />}
-                {label}
-                {disabled && <Lock className="w-3 h-3 text-gray-300 ml-1" />}
-            </label>
-            {children}
-            {error && (
-                <p className="text-red-500 text-xs flex items-center gap-1">
-                    <X size={11} /> {error}
-                </p>
-            )}
-        </div>
-    );
-
-    const inputBase = "w-full px-4 py-3 rounded-xl border text-sm transition-all focus:outline-none";
+    const inputBase ="w-full px-4 py-3 rounded-xl border text-sm transition-all focus:outline-none";
     const inputActive = `${inputBase} bg-white border-gray-200 text-gray-800 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 shadow-sm`;
     const inputDisabled = `${inputBase} bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed`;
 

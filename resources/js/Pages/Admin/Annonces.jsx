@@ -15,6 +15,10 @@ import {
     ChevronDown,
     ChevronUp,
     Zap,
+    Globe,
+    Car,
+    Church,
+    UsersRound,
 } from "lucide-react";
 
 function Modal({ open, onClose, children }) {
@@ -40,8 +44,15 @@ function Modal({ open, onClose, children }) {
 }
 
 function Toast({ message, type, onClose }) {
+    // onClose peut être recréé à chaque rendu du parent : on le fige dans
+    // un ref (synchronisé dans un effet, jamais pendant le rendu) pour que
+    // le minuteur ne soit pas réarmé inutilement.
+    const onCloseRef = useRef(onClose);
     useEffect(() => {
-        const t = setTimeout(onClose, 4000);
+        onCloseRef.current = onClose;
+    }, [onClose]);
+    useEffect(() => {
+        const t = setTimeout(() => onCloseRef.current(), 4000);
         return () => clearTimeout(t);
     }, []);
     const colors = type === "success"
@@ -235,7 +246,7 @@ function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
                         Soumis par&nbsp;
                         {isMine ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">
-                                ★ Moi
+                                Moi
                             </span>
                         ) : (
                             <span className="font-semibold text-gray-600">
@@ -255,7 +266,7 @@ function AnnonceRow({ annonce, onArchive, onDelete, authUserId }) {
                         Validé par&nbsp;
                         {publisherIsMine ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-bold">
-                                ★ Moi
+                                Moi
                             </span>
                         ) : (
                             <span className="font-semibold text-gray-600">{publisherNom}</span>
@@ -322,11 +333,25 @@ export default function Annonces({ publiees, archivees, enAttente, auth }) {
     const [archivedList, setArchivedList] = useState(archivees ?? []);
     const [pendingList, setPendingList] = useState(enAttente ?? []);
 
-    // useState n'utilise sa valeur initiale qu'au premier rendu : sans ces effets,
-    // les listes resteraient figées malgré le rechargement des props par Inertia.
-    useEffect(() => { setPublishedList(publiees ?? []); }, [publiees]);
-    useEffect(() => { setArchivedList(archivees ?? []); }, [archivees]);
-    useEffect(() => { setPendingList(enAttente ?? []); }, [enAttente]);
+    // useState n'utilise sa valeur initiale qu'au premier rendu : sans cette
+    // synchronisation, les listes resteraient figées malgré le rechargement des
+    // props par Inertia. Ajustement pendant le rendu (motif officiel React)
+    // plutôt que dans un effet, pour éviter les rendus en cascade.
+    const [prevPubliees, setPrevPubliees] = useState(publiees);
+    if (prevPubliees !== publiees) {
+        setPrevPubliees(publiees);
+        setPublishedList(publiees ?? []);
+    }
+    const [prevArchivees, setPrevArchivees] = useState(archivees);
+    if (prevArchivees !== archivees) {
+        setPrevArchivees(archivees);
+        setArchivedList(archivees ?? []);
+    }
+    const [prevEnAttente, setPrevEnAttente] = useState(enAttente);
+    if (prevEnAttente !== enAttente) {
+        setPrevEnAttente(enAttente);
+        setPendingList(enAttente ?? []);
+    }
 
     // Recharge uniquement les listes de la page (pas de rechargement complet),
     // en conservant la position de défilement.
@@ -342,10 +367,10 @@ export default function Annonces({ publiees, archivees, enAttente, auth }) {
     const toastIdRef = useRef(0);
 
     const CIBLE_OPTIONS = [
-        { value: "all", label: "Tous (Tous les rôles)", icon: "🌍" },
-        { value: "conducteur", label: "Conducteurs", icon: "🚗" },
-        { value: "responsable_famille", label: "Responsables de famille", icon: "👨‍👩‍👧‍👦" },
-        { value: "pasteur", label: "Pasteurs", icon: "⛪" },
+        { value: "all", label: "Tous (Tous les rôles)", icon: Globe },
+        { value: "conducteur", label: "Conducteurs", icon: Car },
+        { value: "responsable_famille", label: "Responsables de famille", icon: UsersRound },
+        { value: "pasteur", label: "Pasteurs", icon: Church },
     ];
 
     const filterList = (list) => {
@@ -395,12 +420,12 @@ export default function Annonces({ publiees, archivees, enAttente, auth }) {
             setForm({ titre: "", contenu: "", date_expiration: "", cible: "all" });
             setErrors({});
             setShowModal(false);
-            addToast("✅ Information publiée dans le flash info !", "success");
+            addToast("Information publiée dans le flash info !", "success");
             // Listes de la page + bandeau Flash Info
             refreshLists();
         } catch (err) {
             const msg = err.response?.data?.message || "Une erreur est survenue.";
-            addToast("❌ " + msg, "error");
+            addToast(msg, "error");
         } finally {
             setSubmitting(false);
         }
@@ -421,7 +446,7 @@ export default function Annonces({ publiees, archivees, enAttente, auth }) {
             // Retrait immédiat de la file d'attente ; la liste publiée (avec famille,
             // classe et auteur complets) est fournie par le rechargement serveur.
             setPendingList((prev) => prev.filter((a) => a.id !== id));
-            addToast("✅ Annonce validée et publiée dans le flash info !", "success");
+            addToast("Annonce validée et publiée dans le flash info !", "success");
             refreshLists();
         } catch {
             addToast("Erreur lors de la validation.", "error");
@@ -602,7 +627,7 @@ export default function Annonces({ publiees, archivees, enAttente, auth }) {
                                                     {createurRole} : {createurNom}
                                                     {familyNom && (
                                                         <span className="ml-1.5 px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-medium">
-                                                            👨‍👩‍👧 {familyNom}
+                                                            {familyNom}
                                                         </span>
                                                     )}
                                                 </span>
@@ -826,7 +851,7 @@ export default function Annonces({ publiees, archivees, enAttente, auth }) {
                                                 : "border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300"
                                         }`}
                                     >
-                                        <span className="text-xl">{c.icon}</span>
+                                        <c.icon className="w-5 h-5 flex-shrink-0" />
                                         <span className="font-medium">{c.label}</span>
                                     </button>
                                 ))}

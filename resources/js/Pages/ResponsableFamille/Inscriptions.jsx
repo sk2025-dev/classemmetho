@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
 import {
@@ -8,11 +8,9 @@ import {
     Eye,
     Plus,
     Edit,
-    X,
     CheckCircle,
     Trash2,
     Move,
-    ArrowRightCircle,
 } from "lucide-react";
 import ProfilePhoto from "@/Components/ProfilePhoto";
 
@@ -74,8 +72,6 @@ export default function Inscriptions({
     family,
     members,
     familyStats,
-    auth,
-    classes = [],
 }) {
     // États principaux
     const [searchTerm, setSearchTerm] = useState("");
@@ -382,7 +378,7 @@ export default function Inscriptions({
                                                         </span>
                                                         {member.is_deceased && (
                                                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-200 text-gray-500">
-                                                                ✝ Décédé
+                                                                Décédé
                                                             </span>
                                                         )}
                                                         {!member.is_deceased && <TransferBadge member={member} />}

@@ -11,8 +11,6 @@ import {
     UsersRound,
     Inbox,
     Search,
-    X,
-    Info,
     MapPin,
     Layers,
 } from "lucide-react";
@@ -20,6 +18,7 @@ import Select2Single from "../../Components/Select2Single";
 import { withBasePath } from "../../Utils/urlHelper";
 import TransferCreateModal from "../../Components/Transfer/TransferCreateModal";
 import TransferDetailModal from "../../Components/Transfer/TransferDetailModal";
+import Pagination, { useClientPagination } from "../../Components/Pagination";
 
 /**
  * Helper pour convertir toute valeur en texte sûr pour l'affichage JSX
@@ -886,138 +885,6 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
 };
 
 // ─────────────────────────────────────────
-// TIMELINE (modal détails)
-// ─────────────────────────────────────────
-const TransferTimeline = ({ transfer }) => {
-    const isRefused = transfer.status === "REFUSEE";
-    const statusOrder = [
-        "SOUMISE",
-        "EN_ATTENTE_SOURCE",
-        "VALIDEE_SOURCE",
-        "EN_ATTENTE_ACCUEIL",
-        "VALIDEE_ACCUEIL",
-        "TERMINEE",
-    ];
-    const currentIndex = statusOrder.indexOf(transfer.status);
-    const steps = [
-        {
-            label: "Soumission",
-            date: transfer.created_at,
-            person: transfer.member?.name || transfer.family?.name || "—",
-            done: currentIndex >= 0,
-            active: currentIndex === 0 || currentIndex === 1,
-        },
-        {
-            label: "Validation Source",
-            date: transfer.validated_source_at,
-            person: transfer.validated_source_by,
-            done: currentIndex >= 2,
-            active: currentIndex === 2 || currentIndex === 3,
-        },
-        {
-            label: isRefused ? "Refusé" : "Validation Accueil",
-            date: transfer.validated_accueil_at,
-            person: transfer.validated_accueil_by,
-            done: currentIndex >= 4,
-            active: currentIndex === 4 || currentIndex === 5,
-            refused: isRefused,
-        },
-    ];
-    return (
-        <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-            {steps.map((step, i) => {
-                const isLast = i === steps.length - 1;
-                let dotClass = "tl-idle";
-                if (step.refused) dotClass = "tl-refused";
-                else if (step.done) dotClass = "tl-done";
-                else if (step.active) dotClass = "tl-active";
-                return (
-                    <div key={i} style={{ display: "flex", gap: 12 }}>
-                        <div
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                            }}
-                        >
-                            <div
-                                className={`${dotClass}`}
-                                style={{
-                                    width: 14,
-                                    height: 14,
-                                    borderRadius: "50%",
-                                    border: "2px solid",
-                                    flexShrink: 0,
-                                    marginTop: 2,
-                                }}
-                            />
-                            {!isLast && (
-                                <div
-                                    style={{
-                                        width: 1,
-                                        flex: 1,
-                                        minHeight: 28,
-                                        marginTop: 4,
-                                        background: step.done
-                                            ? "#22c55e"
-                                            : "#e5e7eb",
-                                    }}
-                                />
-                            )}
-                        </div>
-                        <div style={{ paddingBottom: 16 }}>
-                            <p
-                                style={{
-                                    fontSize: 13.5,
-                                    fontWeight: 600,
-                                    lineHeight: 1.3,
-                                    color: step.refused
-                                        ? "#dc2626"
-                                        : step.done || step.active
-                                          ? "#111"
-                                          : "#9ca3af",
-                                    margin: 0,
-                                }}
-                            >
-                                {step.label}
-                            </p>
-                            {step.date && (
-                                <p
-                                    style={{
-                                        fontSize: 11.5,
-                                        color: "#9ca3af",
-                                        marginTop: 2,
-                                    }}
-                                >
-                                    {step.date}
-                                </p>
-                            )}
-                            {step.person && (
-                                <p style={{ fontSize: 11.5, color: "#9ca3af" }}>
-                                    par {step.person}
-                                </p>
-                            )}
-                            {!step.date && !step.done && !step.refused && (
-                                <p
-                                    style={{
-                                        fontSize: 11.5,
-                                        color: "#bbb",
-                                        fontStyle: "italic",
-                                        marginTop: 2,
-                                    }}
-                                >
-                                    En attente…
-                                </p>
-                            )}
-                        </div>
-                    </div>
-                );
-            })}
-        </div>
-    );
-};
-
-// ─────────────────────────────────────────
 // STAT CARD (blanc)
 // ─────────────────────────────────────────
 const StatCard = ({
@@ -1072,37 +939,6 @@ const StatCard = ({
 );
 
 // ─────────────────────────────────────────
-// STEP DOTS (modal création)
-// ─────────────────────────────────────────
-const StepDots = ({ current, total }) => (
-    <div
-        style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            justifyContent: "center",
-            marginTop: 12,
-        }}
-    >
-        {Array.from({ length: total }).map((_, i) => (
-            <div
-                key={i}
-                style={{
-                    borderRadius: 100,
-                    height: 4,
-                    width: i + 1 === current ? 20 : 8,
-                    background:
-                        i + 1 <= current
-                            ? "rgba(255,255,255,0.9)"
-                            : "rgba(255,255,255,0.3)",
-                    transition: "all 0.3s ease",
-                }}
-            />
-        ))}
-    </div>
-);
-
-// ─────────────────────────────────────────
 // MAIN
 // ─────────────────────────────────────────
 export default function Index({
@@ -1115,18 +951,22 @@ export default function Index({
     const { flash, errors = {} } = usePage().props;
     const [notification, setNotification] = useState(null);
 
+    // Bascule de la notification pendant le rendu quand le flash Inertia change
+    // (react-hooks/set-state-in-effect interdit un setState dans un effet).
+    const [prevFlash, setPrevFlash] = useState(flash);
+    if (prevFlash !== flash) {
+        setPrevFlash(flash);
+        if (flash?.success || flash?.error) {
+            setNotification({ type: flash.success ? "success" : "error", message: flash.success || flash.error });
+        }
+    }
+
+    // Disparition automatique de la notification apres 4 secondes.
     useEffect(() => {
-        if (flash?.success) {
-            setNotification({ type: "success", message: flash.success });
-            const t = setTimeout(() => setNotification(null), 4000);
-            return () => clearTimeout(t);
-        }
-        if (flash?.error) {
-            setNotification({ type: "error", message: flash.error });
-            const t = setTimeout(() => setNotification(null), 4000);
-            return () => clearTimeout(t);
-        }
-    }, [flash]);
+        if (!notification) return undefined;
+        const t = setTimeout(() => setNotification(null), 4000);
+        return () => clearTimeout(t);
+    }, [notification]);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
@@ -1154,8 +994,6 @@ export default function Index({
     const isExternalTransferType = ["member_external", "family_external"].includes(
         formData.type,
     );
-    const isMemberType = formData.type?.startsWith("member") ?? true;
-    const isExternal = formData.type?.includes("external") ?? false;
 
     // Helper to get selected member ID (supports both member_id and user_id)
     const selectedMemberId = formData.member_id || formData.user_id || "";
@@ -1186,10 +1024,6 @@ export default function Index({
             ? Boolean(formData.family_id && formData.destination_city && formData.destination_church)
             : Boolean(formData.family_id && formData.target_class_id);
 
-    const getMemberOptionLabel = (member) =>
-        member.transfer_status
-            ? `${member.nom} ${member.prenom} - ${member.transfer_label || "Action bloquee"}`
-            : `${member.nom} ${member.prenom}`;
 
     const getTransferTypeLabel = (type) => {
         switch (type) {
@@ -1206,7 +1040,9 @@ export default function Index({
             case "family_external":
                 return "Sortie externe d'une famille";
             default:
-                return type || "Transfert";
+                // Règle globale : jamais de code technique brut affiché —
+                // repli systématique sur un libellé français générique.
+                return "Transfert";
         }
     };
 
@@ -1227,28 +1063,8 @@ export default function Index({
         { value: "REFUSEE", label: "Refusée" },
     ];
 
-    const memberOptions = members.map((member) => ({
-        value: member.id,
-        label: getMemberOptionLabel(member),
-        description: member.transfer_status
-            ? member.transfer_label || "Action bloquee"
-            : member.email || "Disponible pour transfert",
-        disabled: Boolean(member.transfer_status),
-    }));
-
-    const classOptions = classes.map((classe) => ({
-        value: classe.id,
-        label: classe.nom,
-    }));
-    const familyOptions = families.map((f) => ({
-        value: f.id,
-        label: `${f.nom} ${f.code_famille ? `• ${f.code_famille}` : ''}`,
-        description: f.responsable ? `Responsable : ${f.responsable}` : 'Sans responsable',
-    }));
     const matchesSelectedValue = (left, right) =>
         String(left ?? "") === String(right ?? "");
-    const getMemberDisplayName = (member) =>
-        [member?.nom, member?.prenom].filter(Boolean).join(" ").trim();
     const selectedMember = isMemberTransferType
         ? members.find((member) =>
               matchesSelectedValue(member.id, selectedMemberId),
@@ -1259,26 +1075,9 @@ export default function Index({
               matchesSelectedValue(classe.id, formData.target_class_id),
           )
         : null;
-    const selectedMemberLabel =
-        getMemberDisplayName(selectedMember) ||
-        memberOptions.find((option) =>
-            matchesSelectedValue(option.value, formData.member_id),
-        )?.label ||
-        "—";
-    const selectedClassLabel =
-        selectedClass?.nom ||
-        classOptions.find((option) =>
-            matchesSelectedValue(option.value, formData.target_class_id),
-        )?.label ||
-        "—";
-
     const selectedFamily = !isMemberTransferType
         ? families.find((f) => matchesSelectedValue(f.id, formData.family_id))
         : null;
-
-    const selectedTargetFamily = families.find((f) =>
-        matchesSelectedValue(f.id, formData.target_family_id),
-    );
 
     const stats = useMemo(
         () => ({
@@ -1310,6 +1109,9 @@ export default function Index({
         const matchStatus = !statusFilter || t.status === statusFilter;
         return matchSearch && matchStatus;
     });
+
+    // Pagination globale : 6 transferts par page (grille 3 colonnes).
+    const pagTransfers = useClientPagination(filteredTransfers, 6);
 
     const resetModal = () => {
         setIsModalOpen(false);
@@ -1406,7 +1208,7 @@ export default function Index({
                 label: isMemberTransferType ? "Membre" : "Famille source",
                 value: isMemberTransferType
                     ? (selectedMember ? `${selectedMember.nom} ${selectedMember.prenom}` : "—")
-                    : (selectedFamily ? `${selectedFamily.nom}${selectedFamily.code_famille ? ` • ${selectedFamily.code_famille}` : ""}` : "—"),
+                    : (selectedFamily ? `${selectedFamily.nom}${selectedFamily.code_famille ? ` (${selectedFamily.code_famille})` : ""}` : "—"),
                 strong: true,
             },
             {
@@ -1425,7 +1227,7 @@ export default function Index({
                 const targetFamily = families.find(f => String(f.id) === String(formData.target_family_id));
                 rows.push({
                     label: "Famille cible",
-                    value: targetFamily ? `${targetFamily.nom} ${targetFamily.code_famille ? `• ${targetFamily.code_famille}` : ''}` : "—",
+                    value: targetFamily ? `${targetFamily.nom}${targetFamily.code_famille ? ` (${targetFamily.code_famille})` : ""}` : "—",
                 });
             } else {
                 rows.push({
@@ -1442,7 +1244,7 @@ export default function Index({
 
         if (formData.motif_type) {
             const motifLabels = { mariage: "Mariage", regroupement: "Regroupement familial", autre: "Autre" };
-            rows.push({ label: "Motif de rattachement", value: motifLabels[formData.motif_type] || formData.motif_type });
+            rows.push({ label: "Motif de rattachement", value: motifLabels[formData.motif_type] || "Autre" });
             if (formData.motif_type === "autre" && formData.autre_motif) {
                 rows.push({ label: "Précision", value: formData.autre_motif });
             }
@@ -1737,7 +1539,7 @@ export default function Index({
                                 gap: 18,
                             }}
                         >
-                            {filteredTransfers.map((t, i) => (
+                            {pagTransfers.pageItems.map((t, i) => (
                                 <TransferCard
                                     key={t.id}
                                     t={t}
@@ -1747,6 +1549,15 @@ export default function Index({
                             ))}
                         </div>
                     )}
+                    <Pagination
+                        page={pagTransfers.page}
+                        totalPages={pagTransfers.totalPages}
+                        totalItems={filteredTransfers.length}
+                        from={(pagTransfers.page - 1) * pagTransfers.perPage + 1}
+                        to={Math.min(pagTransfers.page * pagTransfers.perPage, filteredTransfers.length)}
+                        onChange={pagTransfers.setPage}
+                        noun="transferts"
+                    />
                 </div>
             </div>
           </div>

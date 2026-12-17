@@ -1,27 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Head } from "@inertiajs/react";
 import ResponsableFamilleSondageShow from "../../ResponsableFamille/Sondage/Show";
 
 export default function Preview({ surveyId }) {
-    const [draft, setDraft] = useState(null);
-
-    useEffect(() => {
+    // Le brouillon est lu une seule fois a l'initialisation (pas d'effet requis).
+    const [draft] = useState(() => {
         if (typeof window === "undefined") {
-            return;
+            return null;
         }
 
         const rawDraft = window.localStorage.getItem("conducteur-sondage-preview");
 
         if (!rawDraft) {
-            return;
+            return null;
         }
 
         try {
-            setDraft(JSON.parse(rawDraft));
+            return JSON.parse(rawDraft);
         } catch {
-            setDraft(null);
+            return null;
         }
-    }, []);
+    });
 
     const survey = draft?.survey ?? null;
     const previewBackHref = draft?.previewBackHref || "/conducteur/sondages/create";

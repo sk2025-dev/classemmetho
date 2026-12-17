@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, router } from "@inertiajs/react";
-import { ArrowLeft, Download, BookOpen, Sparkles, Megaphone } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download, BookOpen, Sparkles, Megaphone } from "lucide-react";
 import axios from "axios";
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { withBasePath } from "../../../Utils/urlHelper";
@@ -1091,7 +1091,7 @@ export default function Index({
                                                 {ann.reference && (
                                                     <span style={{ color: "#d1d5db" }}>Réf. {ann.reference}</span>
                                                 )}
-                                                <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: "#5B3FAF" }}>Voir le détail →</span>
+                                                <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: "#5B3FAF" }}>Voir le détail <ArrowRight size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /></span>
                                             </div>
                                         </div>
                                     );
@@ -1103,7 +1103,7 @@ export default function Index({
                                             onClick={() => goToAnnonce(currentAnnPage - 1)}
                                             disabled={currentAnnPage <= 1}
                                             style={{ padding: "6px 14px", borderRadius: 8, background: "#fff", border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", cursor: currentAnnPage <= 1 ? "not-allowed" : "pointer", opacity: currentAnnPage <= 1 ? 0.4 : 1 }}
-                                        >← Précédent</button>
+                                        ><ArrowLeft size={14} /> Précédent</button>
                                         {Array.from({ length: lastAnnPage }, (_, i) => i + 1).map(n => (
                                             <button
                                                 key={n}
@@ -1117,7 +1117,7 @@ export default function Index({
                                             onClick={() => goToAnnonce(currentAnnPage + 1)}
                                             disabled={currentAnnPage >= lastAnnPage}
                                             style={{ padding: "6px 14px", borderRadius: 8, background: "#fff", border: "1px solid #e5e7eb", fontSize: 13, fontWeight: 600, color: "#374151", cursor: currentAnnPage >= lastAnnPage ? "not-allowed" : "pointer", opacity: currentAnnPage >= lastAnnPage ? 0.4 : 1 }}
-                                        >Suivant →</button>
+                                        >Suivant <ArrowRight size={14} /></button>
                                     </div>
                                 )}
                             </div>
@@ -1726,7 +1726,7 @@ const styles = `
 .g-step-title{font-size:12px;font-weight:700}.g-step-sub{font-size:11px;color:#9C9484;line-height:1.5}
 
 /* ════════════════════════════════════
-   ★ ONGLET ANNONCES
+   ONGLET ANNONCES
 ════════════════════════════════════ */
 .ann-tab-root{display:flex;flex-direction:column;gap:16px}
 

@@ -1,6 +1,6 @@
 // pages/Conducteur/AllProgrammes.jsx
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import { Head, usePage, router } from '@inertiajs/react';
 import axios from 'axios';
 import { withBasePath } from '../../Utils/urlHelper';
@@ -1088,6 +1088,12 @@ const IconRefresh = () => (
 const IconWarning = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4M12 17h.01"></path><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"></path></svg>
 );
+const IconStar = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+);
+const IconClipboard = ({ size = 48 }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
+);
 const IconQr = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="14" y1="20" x2="20" y2="20"/><line x1="20" y1="14" x2="20" y2="17"/></svg>
 );
@@ -1132,7 +1138,7 @@ const Toast = ({ message, type = 'success', onClose }) => {
 };
 
 // Modal de confirmation
-const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, confirmText = "Confirmer", cancelText = "Annuler", icon = "⚠️", confirmButtonClass = "btn-confirm" }) => {
+const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, confirmText = "Confirmer", cancelText = "Annuler", icon = <IconWarning />, confirmButtonClass = "btn-confirm" }) => {
   if (!isOpen) return null;
 
   return (
@@ -1157,7 +1163,7 @@ const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, confirmText 
 };
 
 // Modal d'alerte
-const AlertModal = ({ isOpen, onClose, title, message, icon = "⚠️" }) => {
+const AlertModal = ({ isOpen, onClose, title, message, icon = <IconWarning /> }) => {
   if (!isOpen) return null;
 
   return (
@@ -1196,7 +1202,12 @@ const EditProgrammeModal = ({ isOpen, onClose, event, onSave }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  useEffect(() => {
+  // Ajustement pendant le rendu : resynchronise le formulaire quand la modale
+  // s'ouvre/ferme ou que l'événement sélectionné change (équivalent de l'effet
+  // précédent, sans setState dans un effet).
+  const [prevSync, setPrevSync] = useState({ isOpen: false, event: null });
+  if (prevSync.isOpen !== isOpen || prevSync.event !== event) {
+    setPrevSync({ isOpen, event });
     if (isOpen && event) {
       setFormData({
         title: event.title || '',
@@ -1211,7 +1222,7 @@ const EditProgrammeModal = ({ isOpen, onClose, event, onSave }) => {
       });
       setErrors({});
     }
-  }, [isOpen, event]);
+  }
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -1394,7 +1405,7 @@ export default function AllProgrammes() {
     isOpen: false,
     title: '',
     message: '',
-    icon: '⚠️'
+    icon: <IconWarning />
   });
   
   // États pour les filtres (frontend)
@@ -1532,9 +1543,12 @@ export default function AllProgrammes() {
   );
 
   // Réinitialiser la page quand les filtres changent
-  useEffect(() => {
+  // (ajustement pendant le rendu : même sémantique que l'effet précédent)
+  const [prevFilters, setPrevFilters] = useState(filters);
+  if (filters !== prevFilters) {
+    setPrevFilters(filters);
     setCurrentPage(1);
-  }, [filters]);
+  }
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -1556,7 +1570,7 @@ export default function AllProgrammes() {
       title: 'Confirmation de modification',
       message: `Êtes-vous sûr de vouloir modifier l'activité "${event.title}" ?`,
       confirmText: 'Oui, modifier',
-      icon: '✏️',
+      icon: <IconEdit />,
       confirmButtonClass: 'btn-confirm-edit'
     });
   };
@@ -1572,7 +1586,7 @@ export default function AllProgrammes() {
         isOpen: true,
         title: 'Activité passée',
         message: `Cette activité "${event.title}" est déjà passée et ne peut plus être supprimée.`,
-        icon: '📅'
+        icon: <IconCalendar />
       });
       return;
     }
@@ -1583,7 +1597,7 @@ export default function AllProgrammes() {
       title: 'Supprimer le programme',
       message: `Êtes-vous sûr de vouloir supprimer "${event.title}" ? Cette action est irréversible.`,
       confirmText: 'Supprimer',
-      icon: '🗑️',
+      icon: <IconTrash />,
       confirmButtonClass: 'btn-confirm'
     });
   };
@@ -1674,7 +1688,7 @@ export default function AllProgrammes() {
       
       pdfElement.innerHTML = `
         <div style="text-align: center; margin-bottom: 20px;">
-          <h1 style="color: #f59e0b; margin-bottom: 5px;">📋 Tous les programmes d'activités</h1>
+          <h1 style="color: #f59e0b; margin-bottom: 5px;">Tous les programmes d'activités</h1>
           ${classDisplay ? `<h2 style="color: #6b7280; margin-bottom: 10px; font-size: 1.2rem;">${classDisplay}</h2>` : ''}
           <p style="color: #6b7280;">Généré le ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}</p>
           <hr style="border: 1px solid #e5e7eb; margin: 15px 0;">
@@ -1988,7 +2002,7 @@ export default function AllProgrammes() {
         <div className="qr-modal-overlay" onClick={closeQrModal}>
           <div className="qr-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="qr-modal-header">
-              <h3>📲 Code QR — Présence</h3>
+              <h3>Code QR — Présence</h3>
               <button className="qr-modal-close" onClick={closeQrModal}>✕</button>
             </div>
             <div className="qr-modal-body">
@@ -2013,10 +2027,10 @@ export default function AllProgrammes() {
                   <div className="qr-modal-url">{qrPayload.scanUrl}</div>
                   <div className="qr-modal-actions">
                     <button className="btn-qr-copy" onClick={copyQrLink}>
-                      📋 Copier le lien
+                      Copier le lien
                     </button>
                     <button className="btn-qr-print" onClick={printQr}>
-                      🖨️ Imprimer
+                      Imprimer
                     </button>
                   </div>
                 </>
@@ -2033,7 +2047,7 @@ export default function AllProgrammes() {
               <IconArrowLeft /> Retour
             </button>
             <div className="page-title">
-              📋 Tous les programmes d'activités
+              Tous les programmes d'activités
             </div>
             <div className="view-toggle">
               <button
@@ -2041,7 +2055,7 @@ export default function AllProgrammes() {
                 onClick={() => setViewMode('table')}
                 title="Vue tableau"
               >
-                ☰ Tableau
+                Tableau
               </button>
               <button
                 className={`view-toggle-btn${viewMode === 'cards' ? ' active' : ''}`}
@@ -2074,35 +2088,35 @@ export default function AllProgrammes() {
           {/* Cartes statistiques */}
           <div className="stats-cards">
             <div className="stat-card">
-              <div className="stat-icon total">📊</div>
+              <div className="stat-icon total"><IconFilter /></div>
               <div className="stat-info">
                 <h3>{totalCount}</h3>
                 <p>Total programmes</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon upcoming">📅</div>
+              <div className="stat-icon upcoming"><IconCalendar /></div>
               <div className="stat-info">
                 <h3>{upcomingCount}</h3>
                 <p>À venir</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon past">📜</div>
+              <div className="stat-icon past"><IconClock /></div>
               <div className="stat-info">
                 <h3>{pastCount}</h3>
                 <p>Passés</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon today">⭐</div>
+              <div className="stat-icon today"><IconStar /></div>
               <div className="stat-info">
                 <h3>{todayCount}</h3>
                 <p>Aujourd'hui</p>
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-icon" style={{ background: '#fff7ed', color: '#f97316' }}>↩️</div>
+              <div className="stat-icon" style={{ background: '#fff7ed', color: '#f97316' }}><IconRefresh /></div>
               <div className="stat-info">
                 <h3>{reporteeCount}</h3>
                 <p>Reportées</p>
@@ -2271,7 +2285,7 @@ export default function AllProgrammes() {
               </div>
             ) : (
               <div style={{ textAlign: 'center', padding: '60px 20px', background: 'white', borderRadius: '20px', color: '#9ca3af' }}>
-                <div style={{ fontSize: '4rem', marginBottom: '1rem', opacity: 0.5 }}>📋</div>
+                <div style={{ marginBottom: '1rem', opacity: 0.5, display: 'flex', justifyContent: 'center' }}><IconClipboard size={48} /></div>
                 <p style={{ fontSize: '1rem' }}>Aucun programme d'activité ne correspond à vos critères.</p>
               </div>
             )
@@ -2411,7 +2425,7 @@ export default function AllProgrammes() {
                 ) : (
                   <tr>
                     <td colSpan="10" style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>
-                      <div style={{ fontSize: '4rem', marginBottom: '1rem', opacity: 0.5 }}>📋</div>
+                      <div style={{ marginBottom: '1rem', opacity: 0.5, display: 'flex', justifyContent: 'center' }}><IconClipboard size={48} /></div>
                       <p style={{ fontSize: '1rem' }}>Aucun programme d'activité ne correspond à vos critères.</p>
                     </td>
                   </tr>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -70,23 +70,43 @@ export default function NaissanceForm({
     const isSelectedMemberFather = relationWithChild === "Pere";
     const isSelectedMemberMother = relationWithChild === "Mere";
 
-    useEffect(() => {
-        if (!selectedMember) return;
-        const nextClasseId = selectedMember.classe_id
-            ? String(selectedMember.classe_id)
-            : "";
-        setForm((prev) => {
-            if (String(prev.classe_id || "") === nextClasseId) {
-                return prev;
-            }
-            return {
-                ...prev,
-                classe_id: nextClasseId,
-            };
-        });
-    }, [selectedMember]);
+    // Ajustements pendant le rendu (même sémantique que les deux effets
+    // précédents, sans setState dans un effet).
 
-    useEffect(() => {
+    // Quand le membre sélectionné change, aligne la classe du formulaire.
+    const [classeSyncMember, setClasseSyncMember] = useState(selectedMember);
+    if (selectedMember !== classeSyncMember) {
+        setClasseSyncMember(selectedMember);
+        if (selectedMember) {
+            const nextClasseId = selectedMember.classe_id
+                ? String(selectedMember.classe_id)
+                : "";
+            setForm((prev) => {
+                if (String(prev.classe_id || "") === nextClasseId) {
+                    return prev;
+                }
+                return {
+                    ...prev,
+                    classe_id: nextClasseId,
+                };
+            });
+        }
+    }
+
+    // Si le membre sélectionné devient le père / la mère, vide le champ
+    // manuel correspondant.
+    const [relationSync, setRelationSync] = useState({
+        father: isSelectedMemberFather,
+        mother: isSelectedMemberMother,
+    });
+    if (
+        isSelectedMemberFather !== relationSync.father ||
+        isSelectedMemberMother !== relationSync.mother
+    ) {
+        setRelationSync({
+            father: isSelectedMemberFather,
+            mother: isSelectedMemberMother,
+        });
         setForm((prev) => {
             if (isSelectedMemberFather && prev.details.nom_pere) {
                 return {
@@ -102,7 +122,7 @@ export default function NaissanceForm({
             }
             return prev;
         });
-    }, [isSelectedMemberFather, isSelectedMemberMother]);
+    }
 
     const recap = useMemo(
         () => ({
@@ -377,7 +397,7 @@ export default function NaissanceForm({
                                 {form.membre_id && selectedMember && (
                                     <div className="bg-blue-50 border border-blue-200 rounded-sm p-4 mb-6">
                                         <p className="text-sm text-blue-800 font-medium mb-2">
-                                            ✓ Informations du membre préremplies automatiquement
+                                            Informations du membre préremplies automatiquement
                                         </p>
                                         <p className="text-xs text-blue-700 mb-3">
                                             Les informations ci-dessous proviennent du profil du membre.

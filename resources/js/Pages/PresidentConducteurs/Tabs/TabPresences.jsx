@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import {
     Users,
@@ -77,25 +77,45 @@ export default function TabPresences({ classesPresence = [] }) {
     const [statsActivite, setStatsActivite] = useState(null);
     const [statsDrill, setStatsDrill] = useState(null);
 
-    // Réinitialiser les sélections dépendantes lors d'un changement de vue
-    useEffect(() => {
+    // Réinitialiser les sélections dépendantes lors d'un changement de vue :
+    // ajustement pendant le rendu (motif officiel React) plutôt que dans un
+    // effet, pour éviter les rendus en cascade.
+    const [prevVue, setPrevVue] = useState(vue);
+    if (vue !== prevVue) {
+        setPrevVue(vue);
         setDrillClasse(null);
         if (vue !== "activite") {
             setSelectedClasseId(null);
         }
-    }, [vue]);
+    }
+
+    // Pas de classe sélectionnée en vue "activite" : repartir de stats vides
+    // (ajustement pendant le rendu plutôt qu'un setState dans l'effet).
+    if (vue === "activite" && !selectedClasseId && statsActivite !== null) {
+        setStatsActivite(null);
+    }
+    if (!drillClasse && statsDrill !== null) {
+        setStatsDrill(null);
+    }
+
+    // Réinitialiser loading/error a chaque changement de requete : ajustement
+    // pendant le rendu (react-hooks/set-state-in-effect interdit un setState
+    // synchrone dans l'effet).
+    const fetchKey = JSON.stringify([vue, periode, dateRef, selectedClasseId]);
+    const [prevFetchKey, setPrevFetchKey] = useState(fetchKey);
+    if (prevFetchKey !== fetchKey) {
+        setPrevFetchKey(fetchKey);
+        setLoading(vue !== "activite" || Boolean(selectedClasseId));
+        setError(null);
+    }
 
     // Charger les statistiques principales (vue par classe / par activité / absences)
     useEffect(() => {
         let cancelled = false;
 
         if (vue === "activite" && !selectedClasseId) {
-            setStatsActivite(null);
             return;
         }
-
-        setLoading(true);
-        setError(null);
 
         const params = { vue, periode, date_ref: dateRef };
         if (vue === "activite") {
@@ -124,7 +144,6 @@ export default function TabPresences({ classesPresence = [] }) {
     // Charger le drill-down membres d'une classe (vue par classe)
     useEffect(() => {
         if (!drillClasse) {
-            setStatsDrill(null);
             return;
         }
 
@@ -398,16 +417,29 @@ function DrillDown({ drillClasse, statsDrill, onClose }) {
     const [search, setSearch] = useState("");
     const [selectedMembre, setSelectedMembre] = useState(null);
 
-    useEffect(() => {
+    // Réinitialisations liées aux changements de classe/statut ou de recherche :
+    // ajustement pendant le rendu (motif officiel React) plutôt que dans des effets.
+    const [prevDrillId, setPrevDrillId] = useState(drillClasse?.id);
+    const [prevStatsDrill, setPrevStatsDrill] = useState(statsDrill);
+    if (drillClasse?.id !== prevDrillId || statsDrill !== prevStatsDrill) {
+        setPrevDrillId(drillClasse?.id);
+        setPrevStatsDrill(statsDrill);
         setPage(1);
         setSearch("");
-    }, [drillClasse?.id, statsDrill]);
+    }
 
-    useEffect(() => {
+    const [prevSearch, setPrevSearch] = useState(search);
+    if (search !== prevSearch) {
+        setPrevSearch(search);
         setPage(1);
-    }, [search]);
+    }
 
-    const allMembres = statsDrill?.membres ?? [];
+    // Mémoïsé : `?? []` créait un nouveau tableau à chaque rendu et
+    // invalidait le useMemo des membres filtrés.
+    const allMembres = useMemo(
+        () => statsDrill?.membres ?? [],
+        [statsDrill],
+    );
     const membres = useMemo(() => {
         const term = search.trim().toLowerCase();
         if (!term) return allMembres;
@@ -586,7 +618,7 @@ function MembreDetailModal({ membre, classe, onClose }) {
     );
 }
 
-function VueActivite({ classesPresence, selectedClasseId, setSelectedClasseId, statsActivite, periode }) {
+function VueActivite({ classesPresence, selectedClasseId, setSelectedClasseId, statsActivite }) {
     return (
         <div className="space-y-4">
             <div className="bg-white rounded-xl shadow-sm border p-4">

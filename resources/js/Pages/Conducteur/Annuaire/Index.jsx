@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { withBasePath } from "../../../Utils/urlHelper";
 import useToast from "../../../Hooks/useToast";
@@ -513,68 +513,18 @@ const GLOBAL_STYLES = `
     .family-member-item strong, .class-member-item strong { color: #1f2937; font-weight: 600; display: block; }
 `;
 
-// --- Composant Badge pour le statut (baptisé/non baptisé) ---
-const MemberStatusBadge = ({ member }) => {
-    const isBaptized = member.baptise;
-    const className = isBaptized
-        ? "status-badge bg-green-100 text-green-800 border-green-200"
-        : "status-badge bg-gray-100 text-gray-800 border-gray-200";
-    const icon = isBaptized ? (
-        <svg
-            className="w-3 h-3 mr-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-        >
-            <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5 13l4 4L19 7"
-            />
-        </svg>
-    ) : (
-        <svg
-            className="w-3 h-3 mr-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-        >
-            <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-            />
-        </svg>
-    );
-    return (
-        <span className={`${className} items-center`}>
-            {icon}
-            {isBaptized ? "Baptisé" : "Non baptisé"}
-        </span>
-    );
-};
-
 // --- Composant pour les détails du membre ---
 const MemberDetailsModal = ({
     member,
     cotisations,
     actesLiturgiques,
     userData,
-    onClose,
 }) => {
-    const getFallbackAvatar = (initial) => {
-        return `data:image/svg+xml,${encodeURIComponent(
-            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="20" fill="#6B46C1"/><text x="20" y="27" text-anchor="middle" fill="white" font-size="18" font-family="sans-serif" font-weight="bold">${(initial ?? "?").toUpperCase()}</text></svg>`
-        )}`;
-    };
-
     return (
         <div>
             {/* INFORMATIONS PERSONNELLES */}
             <div className="detail-section">
-                <h3>👤 Informations personnelles</h3>
+                <h3>Informations personnelles</h3>
                 <div className="member-identity">
                     <div className="personal-info">
                         <p>
@@ -631,7 +581,7 @@ const MemberDetailsModal = ({
 
             {/* INFORMATIONS SPIRITUELLES */}
             <div className="detail-section">
-                <h3>🕊️ Informations spirituelles</h3>
+                <h3>Informations spirituelles</h3>
                 <div className="spiritual-info">
                     <p>
                         <strong>Baptême:</strong>{" "}
@@ -681,7 +631,7 @@ const MemberDetailsModal = ({
 
             {/* INFORMATIONS FAMILIALES */}
             <div className="detail-section">
-                <h3>👪 Informations familiales</h3>
+                <h3>Informations familiales</h3>
                 <div className="spiritual-info">
                     <p>
                         <strong>Mariage civil:</strong>{" "}
@@ -698,7 +648,7 @@ const MemberDetailsModal = ({
 
             {/* CONTACT */}
             <div className="detail-section">
-                <h3>🧾 Contact</h3>
+                <h3>Contact</h3>
                 <div className="contact-info">
                     <p>
                         <strong>Téléphone:</strong> {member.telephone || "-"}
@@ -719,7 +669,7 @@ const MemberDetailsModal = ({
 
             {/* COTISATIONS */}
             <div className="detail-section">
-                <h3>💰 Cotisations</h3>
+                <h3>Cotisations</h3>
                 <div className="cotisations-info">
                     {cotisations?.fimeco ? (
                         <div className="cotisation-item">
@@ -753,7 +703,7 @@ const MemberDetailsModal = ({
             {/* AUTRES INFORMATIONS (visible seulement pour les admins) */}
             {userData?.role === "admin" && (
                 <div className="detail-section">
-                    <h3>📌 Autres informations</h3>
+                    <h3>Autres informations</h3>
                     <div className="other-info">
                         <p>
                             <strong>Statut:</strong> {member.statutVie || "-"}
@@ -855,7 +805,7 @@ const Annuaire = ({
         exiting: false,
     });
     const popupRef = useRef(null);
-    const [actesLiturgiques, setActesLiturgiques] = useState([]);
+    const [actesLiturgiques] = useState([]);
 
     // Pagination interne des membres d'une classe
     const [classMemberPages, setClassMemberPages] = useState({});
@@ -1217,8 +1167,8 @@ const Annuaire = ({
                     const pageW = doc.internal.pageSize.getWidth();
                     doc.addImage(logoData, "PNG", pageW - 32, 4, 22, 22);
                 }
-            } catch (e) {
-                console.log("Logo non chargé, génération sans logo.");
+            } catch {
+                console.warn("Logo non chargé, génération sans logo.");
             }
             doc.setFontSize(18);
             doc.text("Annuaire des membres", 14, 22);
@@ -1742,7 +1692,7 @@ const Annuaire = ({
                                         </div>
                                         {member.profession && member.profession !== "-" && (
                                             <div className="grid-card-profession">
-                                                💼 {member.profession}
+                                                {member.profession}
                                             </div>
                                         )}
                                         <button

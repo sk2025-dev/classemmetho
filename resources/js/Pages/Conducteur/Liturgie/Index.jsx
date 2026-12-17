@@ -8,9 +8,11 @@ import {
     isValidatedStatus,
     isRejectedStatus,
     getDossierStageLabel,
+    getStatusLabel,
     countActesParCategorie,
     ANNONCE_TYPES,
 } from "../../Liturgie/constants/workflowLabels";
+import { formatDateHeure } from "../../ResponsableFamille/Liturgie/partials/acteFormat";
 import {
     BookOpen,
     ExternalLink,
@@ -51,7 +53,7 @@ function SacrementFiche({ acte }) {
     const fields = {
         "Référence": acte.reference,
         "Classe": acte.classe?.nom,
-        "État": sacrementEtapes[suivi.etape] || acte.statut,
+        "État": sacrementEtapes[suivi.etape] || getStatusLabel(acte.statut),
         "Téléphone de contact": details.telephone,
         "Autre téléphone": details.telephone2,
         "Adresse e-mail": details.email,
@@ -67,7 +69,7 @@ function SacrementFiche({ acte }) {
         </dl>
         {details.observations && <p className="mt-4 whitespace-pre-wrap"><strong>Informations complémentaires : </strong>{details.observations}</p>}
         {(suivi.observation || suivi.controle?.observation || acte.note_conducteur) && <p className="mt-4 whitespace-pre-wrap"><strong>Observation du conducteur : </strong>{suivi.observation || suivi.controle?.observation || acte.note_conducteur}</p>}
-        {acte.historiques?.length > 0 && <section className="mt-5 border-t pt-4"><h4 className="font-semibold">Historique</h4><ol className="mt-2 space-y-3">{acte.historiques.map(h => <li key={h.id} className="text-sm"><p>{h.created_at ? new Date(h.created_at).toLocaleDateString("fr-FR") : ""} · {h.acteur?.prenom} {h.acteur?.nom} · {h.statut_nouveau}</p>{h.commentaire && <p className="whitespace-pre-wrap text-slate-600">{h.commentaire}</p>}</li>)}</ol></section>}
+        {acte.historiques?.length > 0 && <section className="mt-5 border-t pt-4"><h4 className="font-semibold">Historique</h4><ol className="mt-2 space-y-3">{acte.historiques.map(h => <li key={h.id} className="text-sm"><p>{h.created_at ? formatDateHeure(h.created_at) : ""} · {h.acteur?.prenom} {h.acteur?.nom} · {getStatusLabel(h.statut_nouveau)}</p>{h.commentaire && <p className="whitespace-pre-wrap text-slate-600">{h.commentaire}</p>}</li>)}</ol></section>}
     </article>;
 }
 
@@ -94,75 +96,94 @@ function FichesMariageModal({ open, onClose, acte, ids, selectedActes = [], onEd
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState("");
 
-    // Track previous open state to detect when modal opens
-    const prevOpenRef = useRef(open);
-    useEffect(() => {
-        const wasClosed = !prevOpenRef.current && open;
-        prevOpenRef.current = open;
+    // Ajustement pendant le rendu : réinitialise le formulaire e-mail et
+    // synchronise l'état de la fiche quand la modale s'ouvre ou que la source
+    // de la fiche change (même sémantique que l'effet précédent, sans
+    // setState dans un effet).
+    const [ficheSync, setFicheSync] = useState({
+        open: false,
+        acte: undefined,
+        ids: undefined,
+        nativeFiche: false,
+    });
+    if (!open) {
+        if (ficheSync.open) setFicheSync({ ...ficheSync, open: false });
+    } else {
+        const wasClosed = !ficheSync.open;
+        const sourceChanged =
+            ficheSync.acte !== acte ||
+            ficheSync.ids !== ids ||
+            ficheSync.nativeFiche !== nativeFiche;
+        if (wasClosed || sourceChanged) {
+            setFicheSync({ open, acte, ids, nativeFiche });
 
-        if (!open) return;
+            // Reset form state when modal opens
+            if (wasClosed) {
+                setSendError("");
+                setDestinataire("");
+                setSubject("Fiche finale des mariages");
+                setMessage(
+                    "Bonjour,\n\nVeuillez trouver en pièce jointe la fiche finale des mariages.\n\nBien cordialement.",
+                );
+            }
 
-        // Reset form state when modal opens
-        if (wasClosed) {
-            setSendError("");
-            setDestinataire("");
-            setSubject("Fiche finale des mariages");
-            setMessage(
-                "Bonjour,\n\nVeuillez trouver en pièce jointe la fiche finale des mariages.\n\nBien cordialement.",
-            );
+            // Compute the state updates based on current props
+            // Déclarés sans valeur initiale : chaque branche ci-dessous les assigne.
+            let shouldSetLoading;
+            let shouldSetSelectedDate = false;
+            let shouldSetPdfUrl;
+            let shouldFetchDates = false;
+
+            if (nativeFiche) {
+                shouldSetLoading = false;
+                shouldSetPdfUrl = "";
+            } else if (acte) {
+                shouldSetLoading = false;
+                shouldSetSelectedDate = true;
+                const type = String(acte.type_acte || "").toLowerCase();
+                const previewUrl =
+                    type === "naissance" || type === "deces"
+                        ? withBasePath(
+                              "",
+                              `/conducteur/liturgie/${acte.id}/fiche?preview=1`,
+                          )
+                        : withBasePath(
+                              "",
+                              `/conducteur/liturgie/${acte.id}/fiche-conducteur?preview=1`,
+                          );
+                shouldSetPdfUrl = previewUrl;
+            } else if (ids?.length > 0) {
+                shouldSetLoading = false;
+                shouldSetSelectedDate = true;
+                shouldSetPdfUrl = withBasePath(
+                    "",
+                    `/conducteur/liturgie/${ids[0]}/fiche-conducteur?preview=1&ids=${ids.join(",")}`,
+                );
+            } else {
+                shouldSetLoading = true;
+                shouldSetSelectedDate = true;
+                shouldSetPdfUrl = "";
+                shouldFetchDates = true;
+            }
+
+            // Apply state updates
+            if (shouldSetLoading !== undefined) setLoading(shouldSetLoading);
+            if (shouldSetSelectedDate) setSelectedDate(null);
+            if (shouldSetPdfUrl) setPdfUrl(shouldSetPdfUrl);
+
+            if (shouldFetchDates) {
+                axios
+                    .get(
+                        withBasePath(
+                            "",
+                            "/api/conducteur/liturgie/fiches-dates",
+                        ),
+                    )
+                    .then((res) => setDates(res.data?.dates || []))
+                    .finally(() => setLoading(false));
+            }
         }
-
-        // Compute the state updates based on current props
-        // Déclarés sans valeur initiale : chaque branche ci-dessous les assigne.
-        let shouldSetLoading;
-        let shouldSetSelectedDate = false;
-        let shouldSetPdfUrl;
-        let shouldFetchDates = false;
-
-        if (nativeFiche) {
-            shouldSetLoading = false;
-            shouldSetPdfUrl = "";
-        } else if (acte) {
-            shouldSetLoading = false;
-            shouldSetSelectedDate = true;
-            const type = String(acte.type_acte || "").toLowerCase();
-            const previewUrl =
-                type === "naissance" || type === "deces"
-                    ? withBasePath(
-                          "",
-                          `/conducteur/liturgie/${acte.id}/fiche?preview=1`,
-                      )
-                    : withBasePath(
-                          "",
-                          `/conducteur/liturgie/${acte.id}/fiche-conducteur?preview=1`,
-                      );
-            shouldSetPdfUrl = previewUrl;
-        } else if (ids?.length > 0) {
-            shouldSetLoading = false;
-            shouldSetSelectedDate = true;
-            shouldSetPdfUrl = withBasePath(
-                "",
-                `/conducteur/liturgie/${ids[0]}/fiche-conducteur?preview=1&ids=${ids.join(",")}`,
-            );
-        } else {
-            shouldSetLoading = true;
-            shouldSetSelectedDate = true;
-            shouldSetPdfUrl = "";
-            shouldFetchDates = true;
-        }
-
-        // Apply state updates
-        if (shouldSetLoading !== undefined) setLoading(shouldSetLoading);
-        if (shouldSetSelectedDate) setSelectedDate(null);
-        if (shouldSetPdfUrl) setPdfUrl(shouldSetPdfUrl);
-
-        if (shouldFetchDates) {
-            axios
-                .get(withBasePath("", "/api/conducteur/liturgie/fiches-dates"))
-                .then((res) => setDates(res.data?.dates || []))
-                .finally(() => setLoading(false));
-        }
-    }, [open, acte, ids, nativeFiche]);
+    }
 
     const handleSendFromApp = async () => {
         const targetIds =
@@ -525,7 +546,6 @@ import SoumisesTab from "./tabs/SoumisesTab";
 import HistoriqueTab from "./tabs/HistoriqueTab";
 import StatsTab from "./tabs/StatsTab";
 import ProgrammeObsequesEditor from "../../Liturgie/forms/ProgrammeObsequesEditor";
-import HeureCulteSelector, { heureCulteResolve } from "../../Liturgie/forms/HeureCulteSelector";
 import {
     emptyProgrammeRow,
     validateProgrammeRows,
@@ -1080,14 +1100,24 @@ export default function Index({
     }, [rawAnnonces]);
 
 
-    useEffect(() => {
+    // Valeurs par défaut du formulaire de création : ajustement pendant le
+    // rendu quand les listes changent (même sémantique que l'effet précédent).
+    const [defaultsSync, setDefaultsSync] = useState({
+        members: null,
+        classes: null,
+    });
+    if (
+        familyMembers !== defaultsSync.members ||
+        classes !== defaultsSync.classes
+    ) {
+        setDefaultsSync({ members: familyMembers, classes });
         setCreateForm((prev) => ({
             ...prev,
             membre_id: familyMembers[0]?.id || prev.membre_id,
             classe_id:
                 familyMembers[0]?.classe_id || classes[0]?.id || prev.classe_id,
         }));
-    }, [familyMembers, classes]);
+    }
     /* ── HELPERS ── */
     const showToast = (msg) => {
         setToast(msg);
@@ -1859,8 +1889,8 @@ export default function Index({
                                 </svg>
                                 Mes demandes d'acte
                             </button>
-                            {/* ★ ONGLET FUSIONNÉ « ANNONCES » (Flash Info + annonces
-                                paroissiales, flux serveur paginé) ★ */}
+                            {/* ONGLET FUSIONNÉ « ANNONCES » (Flash Info + annonces
+                                paroissiales, flux serveur paginé) */}
                             <button
                                 className={`tab tab-flash ${tab === "annonces" ? "active" : ""}`}
                                 onClick={() => setTab("annonces")}
@@ -2010,7 +2040,7 @@ export default function Index({
                         />
                     )}
 
-                    {/* ══════════ ★★★ ONGLET FUSIONNÉ « ANNONCES » ★★★
+                    {/* ══════════ ONGLET FUSIONNÉ « ANNONCES »
                         Flash Info + annonces paroissiales, flux serveur
                         (5/page, plus récentes d'abord, filtres dédiés). */}
                     {tab === "annonces" && (
@@ -3510,7 +3540,6 @@ export default function Index({
                                             Date événement
                                         </span>
                                         <span className="modal-info-val">
-                                            📅{" "}
                                             {formatDate(
                                                 selectedAnnonce.date_annonce,
                                             )}
@@ -4290,7 +4319,7 @@ const styles = `
 .pager-info{font-size:11.5px;color:var(--text3);font-weight:700}
 
 /* ════════════════════════════════════
-   ★ ONGLET ANNONCES
+   ONGLET ANNONCES
 ════════════════════════════════════ */
 .ann-tab-root{display:flex;flex-direction:column;gap:16px}
 
@@ -4690,7 +4719,7 @@ const styles = `
   }
 
 /* ════════════════════════════════════
-   ★ MODALE DE DÉTAIL PARTAGÉE (ActeDetailsModal du Responsable Famille)
+   MODALE DE DÉTAIL PARTAGÉE (ActeDetailsModal du Responsable Famille)
    Classes manquantes sur cette page pour que la modale partagée s'affiche
    correctement (défussions alignées sur la page Responsable Famille).
 ════════════════════════════════════ */
@@ -4702,7 +4731,7 @@ const styles = `
 .btn-msubmit:disabled{opacity:.5;cursor:not-allowed}
 
 /* ════════════════════════════════════
-   ★ FOND BLANC DOUX DES SURFACES DU FLUX (lisibilité sur le dégradé)
+   FOND BLANC DOUX DES SURFACES DU FLUX (lisibilité sur le dégradé)
    Le fond .conductor-page (dégradé violet/bleu/jaune-vert) était trop vif
    derrière les surfaces translucides ou transparentes des flux unifiés
    (.demande, .uf-filters, .uf-pager, panneaux). Surcharge locale, scope

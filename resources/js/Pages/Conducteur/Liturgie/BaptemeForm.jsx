@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import { ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
@@ -82,27 +82,39 @@ export default function BaptemeForm({
         }));
     };
 
-    useEffect(() => {
-        if (!form.membre_id) return;
+    // Ajustement pendant le rendu : préremplit le formulaire dès qu'un membre
+    // est sélectionné (même sémantique que l'effet précédent, sans setState
+    // dans un effet).
+    const [memberSync, setMemberSync] = useState({
+        membreId: null,
+        members: null,
+    });
+    if (
+        form.membre_id &&
+        (form.membre_id !== memberSync.membreId ||
+            familyMembers !== memberSync.members)
+    ) {
         const member = familyMembers.find(
             (m) => String(m.id) === String(form.membre_id),
         );
-        if (!member) return;
-        const fullName = `${member.prenom || ""} ${member.nom || ""}`.trim();
-        const dateNaissance = member.date_naissance
-            ? String(member.date_naissance).split("T")[0]
-            : "";
-        setForm((prev) => ({
-            ...prev,
-            membre_id: String(member.id ?? prev.membre_id),
-            classe_id: member.classe_id || prev.classe_id,
-            details: {
-                ...prev.details,
-                personne: prev.details.personne || fullName,
-                date_naissance: dateNaissance,
-            },
-        }));
-    }, [form.membre_id, familyMembers]);
+        if (member) {
+            const fullName = `${member.prenom || ""} ${member.nom || ""}`.trim();
+            const dateNaissance = member.date_naissance
+                ? String(member.date_naissance).split("T")[0]
+                : "";
+            setMemberSync({ membreId: form.membre_id, members: familyMembers });
+            setForm((prev) => ({
+                ...prev,
+                membre_id: String(member.id ?? prev.membre_id),
+                classe_id: member.classe_id || prev.classe_id,
+                details: {
+                    ...prev.details,
+                    personne: prev.details.personne || fullName,
+                    date_naissance: dateNaissance,
+                },
+            }));
+        }
+    }
 
     const submit = async (e) => {
         e.preventDefault();
@@ -334,7 +346,7 @@ export default function BaptemeForm({
                                 {form.membre_id && currentMember && (
                                     <div className="bg-blue-50 border border-blue-200 rounded-sm p-4 mb-6">
                                         <p className="text-sm text-blue-800 font-medium mb-2">
-                                            ✓ Informations du membre préremplies automatiquement
+                                            Informations du membre préremplies automatiquement
                                         </p>
                                         <p className="text-xs text-blue-700 mb-3">
                                             Les informations ci-dessous proviennent du profil du membre.
@@ -387,7 +399,7 @@ export default function BaptemeForm({
                                         />
                                         {currentMember && currentMember.date_naissance && (
                                             <p style={{ fontSize: 12, color: "#16a34a", marginTop: 4 }}>
-                                                ✓ Chargée depuis le profil du membre
+                                                Chargée depuis le profil du membre
                                             </p>
                                         )}
                                         {currentMember && !currentMember.date_naissance && (

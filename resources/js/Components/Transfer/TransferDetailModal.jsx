@@ -169,7 +169,17 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
   const sc = statusColors[transfer.status] || statusColors.SOUMISE;
 
   const type = transfer.type;
-  const typeLabel = transfer.type_label || type;
+  // Règle globale : aucun code technique brut ne doit être affiché. Le libellé
+  // serveur (type_label) prime, sinon mapping français, sinon libellé générique.
+  const typeFallbackLabels = {
+    member: "Transfert d'un membre",
+    family: "Transfert d'une famille",
+    member_emancipation: "Émancipation — création d'une nouvelle famille",
+    member_attach: "Rattachement à une famille existante",
+    member_external: "Sortie externe d'un membre",
+    family_external: "Sortie externe d'une famille",
+  };
+  const typeLabel = transfer.type_label || typeFallbackLabels[type] || "Transfert";
   const isEmancipation = type === 'member_emancipation';
   const isAttach = type === 'member_attach';
   const isInternalMember = type === 'member';
@@ -246,7 +256,7 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
                       icon={member.age !== null && member.age >= 18 ? CheckCircle : AlertCircle}
                     >
                       {member.age !== null ? `${member.age} an${member.age > 1 ? 's' : ''}` : 'Âge inconnu'}
-                      {member.age !== null && member.age >= 18 && isEmancipation && ' • Majeur ✓'}
+                      {member.age !== null && member.age >= 18 && isEmancipation && ' Majeur'}
                     </Badge>
                   </div>
                 </InfoCard>
@@ -342,9 +352,9 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
                   <div style={{ marginTop: 12, padding: 12, background: "#fff", borderRadius: 10, border: "1px dashed #e9d5ff" }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: "#a855f7", textTransform: "uppercase", marginBottom: 6 }}>Motif du rattachement</div>
                     <div style={{ fontSize: 13, color: "#6b21a8" }}>
-                      {motifType === 'mariage' && '💍 Mariage'}
-                      {motifType === 'regroupement' && '👨‍👩‍👧‍👦 Regroupement familial'}
-                      {motifType === 'autre' && '📝 Autre'}
+                      {motifType === 'mariage' && 'Mariage'}
+                      {motifType === 'regroupement' && 'Regroupement familial'}
+                      {motifType === 'autre' && 'Autre'}
                       {autreMotif && <span style={{ marginLeft: 8 }}>: {safeText(autreMotif)}</span>}
                     </div>
                   </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import axios from "axios";
 import { Link, usePage } from "@inertiajs/react";
 import AddressAutocomplete from "../../../Components/AddressAutocomplete";
@@ -323,8 +323,9 @@ export default function RegisterFamille({
     const villesDropdownRef = useRef(null);
     const pendingFocusFieldRef = useRef(null);
 
-    // Mapping des champs aux refs pour le focus automatique
-    const fieldRefs = {
+    // Mapping des champs aux refs pour le focus automatique.
+    // Mémoïsé : les refs sont stables, l'objet garde la même identité.
+    const fieldRefs = useMemo(() => ({
         "famille.nom": familyNameRef,
         "responsable.nom": respNameRef,
         "responsable.prenom": respPrenomRef,
@@ -342,11 +343,29 @@ export default function RegisterFamille({
         "membre.relation": membreRelationRef,
         "membre.statutMarital": membreStatutMaritalRef,
         consentement: consentementRef,
-    };
+    }), [
+        familyNameRef,
+        respNameRef,
+        respPrenomRef,
+        respEmailRef,
+        respDateNaissanceRef,
+        respEmploymentStatusRef,
+        respProfessionRef,
+        respStatutMaritalRef,
+        membreNomRef,
+        membrePrenomRef,
+        membreGenreRef,
+        membreDateNaissanceRef,
+        membreEmploymentStatusRef,
+        membreProfessionRef,
+        membreRelationRef,
+        membreStatutMaritalRef,
+        consentementRef,
+    ]);
 
     const totalSteps = labels.length;
 
-    // 🔧 Fonction utilitaire pour récupérer les erreurs (locale + serveur)
+    // Fonction utilitaire pour récupérer les erreurs (locale + serveur)
     const getFieldError = (fieldName) => {
         // Vérifier les erreurs locales d'abord
         if (errors[fieldName]) {
@@ -421,7 +440,9 @@ export default function RegisterFamille({
                 .querySelector("[data-member-form]")
                 ?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-    }, [step]);
+        // fieldRefs est recréé à chaque rendu mais l'effet est gardé par
+        // pendingFocusFieldRef : aucun re-focus en cascade.
+    }, [step, fieldRefs]);
 
     const translateErrorMessage = (msg) => {
         const text = String(msg || "").trim();
@@ -627,7 +648,9 @@ export default function RegisterFamille({
         if (step === 3) {
             _setHasMembersToAdd(null);
         }
-    }, [step]);
+        // _setHasMembersToAdd provient de usePersistentState (useState) :
+        // référence stable.
+    }, [step, _setHasMembersToAdd]);
 
     const formatName = (text) => text.toUpperCase().replace(/\s+/g, " ").trim();
     const formatPrenom = (text) => sanitizeUppercasePrenom(text);
@@ -774,7 +797,7 @@ export default function RegisterFamille({
 
         // Afficher toast avec bouton Modifier
         const memberToEdit = { ...membreTemp };
-        showSuccess("✅ Membre ajouté avec succès !", 0, {
+        showSuccess("Membre ajouté avec succès !", 0, {
             label: "Modifier",
             onClick: () => {
                 setMembreTemp(memberToEdit);
@@ -1206,7 +1229,7 @@ export default function RegisterFamille({
 
             if (Object.keys(membreValidationErrors).length > 0) {
                 console.error(
-                    "❌ Erreurs validation données membres:",
+                    "Erreurs validation données membres:",
                     membreValidationErrors,
                 );
                 const firstMemberError = Object.keys(
@@ -1273,7 +1296,7 @@ export default function RegisterFamille({
         formData.append("type", targetRole);
         formData.append("consentement", consentement ? "1" : "0");
 
-        // 🔐 Récupérer et ajouter le token CSRF au FormData
+        // Récupérer et ajouter le token CSRF au FormData
         let csrfToken = document
             .querySelector('meta[name="csrf-token"]')
             ?.getAttribute("content");
@@ -1286,13 +1309,13 @@ export default function RegisterFamille({
             csrfToken = window.axios.defaults.headers.common["X-CSRF-TOKEN"];
         }
 
-        // ✅ Ajouter le token CSRF au FormData
+        // Ajouter le token CSRF au FormData
         if (csrfToken) {
             formData.append("_token", csrfToken);
         }
 
         try {
-            // ✅ Ne pas définir Content-Type - axios le fera automatiquement
+            // Ne pas définir Content-Type - axios le fera automatiquement
             const headers = {};
 
             // Ajouter le token CSRF au header aussi (double sécurité)
@@ -1411,7 +1434,7 @@ export default function RegisterFamille({
             localStorage.removeItem("registerWelcomeState");
         } catch (err) {
             console.error(
-                "❌ ERREUR LORS DE LA SOUMISSION",
+                "ERREUR LORS DE LA SOUMISSION",
                 {
                     status: err?.response?.status,
                     statusText: err?.response?.statusText,
@@ -1504,7 +1527,7 @@ export default function RegisterFamille({
             const apiDetails = responseData.details;
             const apiError = responseData.error;
 
-            let errorDisplayMessage = "⚠️ ERREURS DE VALIDATION DETECTÉES\n";
+            let errorDisplayMessage = "ERREURS DE VALIDATION DETECTÉES\n";
             let errorCount = 0;
             let hasErrors = false;
 
@@ -1532,7 +1555,7 @@ export default function RegisterFamille({
 
                 // Afficher les erreurs par section
                 if (errorsByType.famille.length > 0) {
-                    errorDisplayMessage += "\n👨‍👩‍👧‍👦 INFORMATIONS DE LA FAMILLE:\n";
+                    errorDisplayMessage += "\nINFORMATIONS DE LA FAMILLE:\n";
                     errorsByType.famille.forEach(({ field, messages }) => {
                         const fieldName = translateFieldName(
                             field.replace("famille.", ""),
@@ -1542,13 +1565,13 @@ export default function RegisterFamille({
                                   .map((m) => translateErrorMessage(m))
                                   .join(", ")
                             : translateErrorMessage(messages);
-                        errorDisplayMessage += `  • ${fieldName}: ${msgList}\n`;
+                        errorDisplayMessage += `  - ${fieldName}: ${msgList}\n`;
                         errorCount++;
                     });
                 }
 
                 if (errorsByType.responsable.length > 0) {
-                    errorDisplayMessage += "\n👤 INFORMATIONS DU PASTEUR:\n";
+                    errorDisplayMessage += "\nINFORMATIONS DU PASTEUR:\n";
                     errorsByType.responsable.forEach(({ field, messages }) => {
                         const fieldName = translateFieldName(
                             field.replace("responsable.", ""),
@@ -1558,13 +1581,13 @@ export default function RegisterFamille({
                                   .map((m) => translateErrorMessage(m))
                                   .join(", ")
                             : translateErrorMessage(messages);
-                        errorDisplayMessage += `  • ${fieldName}: ${msgList}\n`;
+                        errorDisplayMessage += `  - ${fieldName}: ${msgList}\n`;
                         errorCount++;
                     });
                 }
 
                 if (errorsByType.membres.length > 0) {
-                    errorDisplayMessage += "\n👥 INFORMATIONS DES MEMBRES:\n";
+                    errorDisplayMessage += "\nINFORMATIONS DES MEMBRES:\n";
                     const grouped = {};
                     errorsByType.membres.forEach(({ field, messages }) => {
                         const match = field.match(/membres\.(\d+)\.(.*)/);
@@ -1587,7 +1610,7 @@ export default function RegisterFamille({
                     Object.entries(grouped).forEach(([idx, errors]) => {
                         errorDisplayMessage += `  Membre ${idx}:\n`;
                         errors.forEach((err) => {
-                            errorDisplayMessage += `    • ${err}\n`;
+                            errorDisplayMessage += `    - ${err}\n`;
                         });
                     });
                 }
@@ -1611,27 +1634,27 @@ export default function RegisterFamille({
             if (apiDetails) {
                 hasErrors = true;
                 console.error("Détails d'erreur:", apiDetails);
-                errorDisplayMessage += `\n❌ ${translateErrorMessage(apiDetails)}\n`;
+                errorDisplayMessage += `\n${translateErrorMessage(apiDetails)}\n`;
             }
 
             // 3. Afficher le message d'erreur général
             if (apiMessage && !hasErrors) {
                 hasErrors = true;
                 console.error("Message d'erreur:", apiMessage);
-                errorDisplayMessage += `\n⚠️ ${translateErrorMessage(apiMessage)}\n`;
+                errorDisplayMessage += `\n${translateErrorMessage(apiMessage)}\n`;
             }
 
             // 4. Afficher l'erreur générale (error field)
             if (apiError && !hasErrors) {
                 hasErrors = true;
                 console.error("Erreur générale:", apiError);
-                errorDisplayMessage += `\n❌ ${translateErrorMessage(apiError)}\n`;
+                errorDisplayMessage += `\n${translateErrorMessage(apiError)}\n`;
             }
 
             // 5. Si rien d'autre, afficher le message d'erreur standard
             if (!hasErrors) {
                 errorDisplayMessage =
-                    "❌ Une erreur est survenue lors de la soumission.\n\nVeuillez vérifier vos informations et réessayer.";
+                    "Une erreur est survenue lors de la soumission.\n\nVeuillez vérifier vos informations et réessayer.";
                 if (err?.message && err.message !== "Network Error") {
                     errorDisplayMessage += `\n\nDétail: ${err.message}`;
                 }
@@ -1639,7 +1662,7 @@ export default function RegisterFamille({
 
             // Ajouter un résumé au début
             if (errorCount > 0) {
-                errorDisplayMessage = `❌ ${errorCount} erreur(s) détectée(s)\n${errorDisplayMessage}`;
+                errorDisplayMessage = `${errorCount} erreur(s) détectée(s)\n${errorDisplayMessage}`;
             }
 
             console.error(
@@ -2081,7 +2104,7 @@ export default function RegisterFamille({
                                 />
                                 {!responsable.genre && (
                                     <p className="text-amber-600 text-xs mt-1">
-                                        ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                        Veuillez d'abord sélectionner le genre pour activer ce champ.
                                     </p>
                                 )}
                             </FormField>
@@ -2972,7 +2995,7 @@ export default function RegisterFamille({
                                         />
                                         {!membreTemp.genre && (
                                             <p className="text-amber-600 text-xs mt-1">
-                                                ⚠️ Veuillez d'abord sélectionner le genre pour activer ce champ.
+                                                Veuillez d'abord sélectionner le genre pour activer ce champ.
                                             </p>
                                         )}
                                         {errors["membre.relation"] && (
@@ -3518,8 +3541,8 @@ export default function RegisterFamille({
                                                                     •{" "}
                                                                     {m.genre ===
                                                                     "M"
-                                                                        ? "♂ Masculin"
-                                                                        : "♀ Féminin"}
+                                                                        ? "Masculin"
+                                                                        : "Féminin"}
                                                                 </div>
                                                                 <div>
                                                                     <span className="font-medium">

@@ -1,9 +1,8 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+﻿import React, { useState, useEffect, useRef, useMemo } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import AddressAutocomplete from "../../Components/AddressAutocomplete";
 import PhotoUploadInput from "../../Components/PhotoUploadInput";
-import { useDebounce } from "../../Hooks/useDebounce";
 import {
     usePersistentState,
     clearFormPersistedData,
@@ -20,7 +19,6 @@ import {
     GENDER_OPTIONS,
     EMPLOYMENT_STATUS_OPTIONS,
     MARITAL_STATUS_OPTIONS,
-    RESPONSABLE_MARITAL_STATUS_OPTIONS,
     RELATION_OPTIONS,
     buildClasseOptions,
     buildVilleOptions,
@@ -35,28 +33,15 @@ import {
     MapPin,
     Phone,
     Building,
-    Globe,
     Mail,
     Calendar,
     Briefcase,
     Heart,
-    Package,
-    Megaphone,
-    Car,
-    GraduationCap,
-    UserPlus,
     Trash2,
     Edit,
-    ShieldCheck,
     ArrowLeft,
     ArrowRight,
     Send,
-    Search,
-    X,
-    Check,
-    ChevronDown,
-    Gift,
-    AlertCircle,
 } from "lucide-react";
 
 // --- Style Constants ---
@@ -147,88 +132,6 @@ const FormStepper = ({ currentStep, totalSteps, labels, onStepClick }) => {
     );
 };
 
-// --- Form Field Component ---
-// --- MultiSelectDropdown Component ---
-const MultiSelectDropdown = ({
-    items,
-    selected,
-    onChange,
-    placeholder = "Sélectionner...",
-}) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const containerRef = useRef(null);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(event.target)
-            ) {
-                setIsOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () =>
-            document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const handleToggle = (item) => {
-        if (selected.some((s) => s.id === item.id)) {
-            onChange(selected.filter((s) => s.id !== item.id));
-        } else {
-            onChange([...selected, item]);
-        }
-    };
-
-    return (
-        <div ref={containerRef} className="relative w-full">
-            <button
-                type="button"
-                onClick={() => setIsOpen(!isOpen)}
-                className="w-full h-12 border border-gray-300 rounded-lg px-4 py-2 flex items-center justify-between focus:ring-2 focus:ring-blue-500 outline-none transition-all bg-white hover:border-gray-400"
-            >
-                <div className="flex flex-col items-start">
-                    <span
-                        className={
-                            selected.length === 0
-                                ? "text-gray-500 text-sm"
-                                : "text-gray-700 text-xs font-semibold"
-                        }
-                    >
-                        {selected.length === 0
-                            ? placeholder
-                            : selected.map((s) => s.nom).join(", ")}
-                    </span>
-                </div>
-                <ChevronDown
-                    className={`w-4 h-4 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""}`}
-                />
-            </button>
-
-            {isOpen && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto">
-                    {items.map((item) => (
-                        <label
-                            key={item.id}
-                            className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0"
-                        >
-                            <input
-                                type="checkbox"
-                                checked={selected.some((s) => s.id === item.id)}
-                                onChange={() => handleToggle(item)}
-                                className="w-4 h-4 rounded border-gray-300 text-blue-600"
-                            />
-                            <span className="flex-1 text-sm text-gray-900">
-                                {item.nom}
-                            </span>
-                        </label>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-};
-
 // --- Main Component ---
 export default function RegisterFamille({
     labels = ["Famille", "Responsable", "Membres", "Vérification"],
@@ -236,10 +139,7 @@ export default function RegisterFamille({
     // --- États ---
     const [step, setStep] = usePersistentState("registerFamille_step", 1);
     const {
-        errors,
         setErrors,
-        serverErrors,
-        setServerErrors,
         getFieldError,
         handleServerErrors,
     } = useFormErrors();
@@ -249,7 +149,6 @@ export default function RegisterFamille({
         success: showSuccess,
         error: showError,
         warning: showWarning,
-        info: showInfo,
     } = useToastWithErrorHandling();
     const [loading, setLoading] = useState(false);
     const [editingMemberIndex, setEditingMemberIndex] = useState(null);
@@ -259,28 +158,22 @@ export default function RegisterFamille({
     const [villesDatabase, setVillesDatabase] = useState([]);
 
     // Recherche et Dropdowns
-    const [classesSearchTerm, setClassesSearchTerm] = usePersistentState(
+    const [, setClassesSearchTerm] = usePersistentState(
         "registerFamille_classesSearchTerm",
         "",
     );
-    const [showClassesDropdown, setShowClassesDropdown] = useState(false);
-    const [villesSearchTerm, setVillesSearchTerm] = usePersistentState(
+    const [, setShowClassesDropdown] = useState(false);
+    const [, setVillesSearchTerm] = usePersistentState(
         "registerFamille_villesSearchTerm",
         "",
     );
-    const [showVillesDropdown, setShowVillesDropdown] = useState(false);
+    const [, setShowVillesDropdown] = useState(false);
 
     // États pour l'adresse autocomplete
-    const [adresseInputValue, setAdresseInputValue] = usePersistentState(
+    const [, setAdresseInputValue] = usePersistentState(
         "registerFamille_adresseInputValue",
         "",
     );
-    const [adresseSuggestions, setAdresseSuggestions] = useState([]);
-    const [showAdresseDropdown, setShowAdresseDropdown] = useState(false);
-
-    // Debounce pour l'adresse
-    const debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
-
     // Données du formulaire
     const [famille, setFamille] = usePersistentState(
         "registerFamille_famille",
@@ -402,7 +295,7 @@ export default function RegisterFamille({
         "registerFamille_selectedMembresRoles",
         [],
     );
-    const [selectedCity, setSelectedCity] = usePersistentState(
+    const [, setSelectedCity] = usePersistentState(
         "registerFamille_selectedCity",
         null,
     );
@@ -445,6 +338,9 @@ export default function RegisterFamille({
                 URL.revokeObjectURL(membreTemp.photoPreview);
             }
         };
+        // Volontaire : nettoyage uniquement au démontage. Ajouter les deps
+        // révoquerait les blob URLs en cours d'utilisation à chaque saisie.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const totalSteps = labels.length;
@@ -534,7 +430,8 @@ export default function RegisterFamille({
                 ),
             );
         }
-    }, [churchRoles]);
+        // Setters issue de usePersistentState (useState) : références stables.
+    }, [churchRoles, setSelectedRolesResponsable, setSelectedMembresRoles]);
 
     // Fermer les dropdowns
     useEffect(() => {
@@ -737,7 +634,7 @@ export default function RegisterFamille({
             const updatedMembres = [...membres];
             updatedMembres[editingMemberIndex] = normalizedMember;
             setMembres(updatedMembres);
-            showSuccess("✅ Membre modifié avec succès !");
+            showSuccess("Membre modifié avec succès !");
 
             // Réinitialiser le mode édition
             setEditingMemberIndex(null);
@@ -746,7 +643,7 @@ export default function RegisterFamille({
             setMembres([...membres, normalizedMember]);
             // Afficher toast avec bouton Modifier
             const memberToEdit = normalizedMember;
-            showSuccess("✅ Membre ajouté avec succès !", 0, {
+            showSuccess("Membre ajouté avec succès !", 0, {
                 label: "Modifier",
                 onClick: () => {
                     setMembreTemp(memberToEdit);
@@ -961,7 +858,7 @@ export default function RegisterFamille({
         // Valider toutes les étapes
         for (let s = 1; s <= totalSteps; s++) {
             if (!validateStep(s)) {
-                console.error(`❌ Validation échouée au step ${s}`);
+                console.error(`Validation échouée au step ${s}`);
                 setStep(s);
                 return;
             }
@@ -1212,7 +1109,7 @@ export default function RegisterFamille({
             if (Object.keys(apiErrors).length > 0) {
                 // Construire un message d'erreur clair et lisible
                 const errorList = Object.entries(apiErrors).flatMap(
-                    ([field, messages]) => {
+                    ([_field, messages]) => {
                         if (Array.isArray(messages)) {
                             return messages.map((msg) => msg);
                         }
@@ -1220,7 +1117,7 @@ export default function RegisterFamille({
                     },
                 );
 
-                const errorTitle = "⚠️ ERREURS DE VALIDATION";
+                const errorTitle = "ERREURS DE VALIDATION";
                 const errorBody = errorList.join("\n");
                 const fullErrorMessage = `${errorTitle}\n\n${errorBody}`;
 
@@ -1249,13 +1146,6 @@ export default function RegisterFamille({
             setLoading(false);
         }
     };
-
-    const filteredClasses = classesDatabase.filter((c) =>
-        c.nom.toLowerCase().includes(classesSearchTerm.toLowerCase()),
-    );
-    const filteredVilles = villesDatabase.filter((v) =>
-        v.nom.toLowerCase().includes(villesSearchTerm.toLowerCase()),
-    );
 
     // Helper pour aller à l'étape suivante
     const goToNextStep = () => {
@@ -3144,8 +3034,8 @@ export default function RegisterFamille({
                                                                             •{" "}
                                                                             {m.genre ===
                                                                             "M"
-                                                                                ? "♂ Masculin"
-                                                                                : "♀ Féminin"}
+                                                                                ? "Masculin"
+                                                                                : "Féminin"}
                                                                         </div>
                                                                         <div>
                                                                             <span className="font-medium">

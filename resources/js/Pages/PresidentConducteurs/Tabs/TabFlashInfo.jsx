@@ -1,8 +1,9 @@
 import DashboardFilter from "./DashboardFilter";
-import React, { useState } from "react";
+import { useState } from "react";
 import { router, usePage } from "@inertiajs/react";
 import { Send, CheckCircle, Pencil, Trash2, Megaphone } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 const TARGET_OPTIONS = [
     { value: "all", label: "Tous les membres (tous les rôles)" },
@@ -17,6 +18,8 @@ const targetLabel = (value) =>
 export default function TabFlashInfo({ flashInfos: flashInfosProp = [] }) {
     const { props } = usePage();
     const flashInfos = Array.isArray(flashInfosProp) ? flashInfosProp : [];
+    // Pagination globale : 10 flash infos par page.
+    const pagFlash = useClientPagination(flashInfos, 10);
 
     const [titre, setTitre] = useState("");
     const [message, setMessage] = useState("");
@@ -191,7 +194,7 @@ export default function TabFlashInfo({ flashInfos: flashInfosProp = [] }) {
                     <p className="text-sm text-gray-400 italic">Aucun flash info publié pour le moment.</p>
                 ) : (
                     <div className="space-y-3">
-                        {flashInfos.map((item) => (
+                        {pagFlash.pageItems.map((item) => (
                             <div key={item.id} className="px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
@@ -225,6 +228,15 @@ export default function TabFlashInfo({ flashInfos: flashInfosProp = [] }) {
                         ))}
                     </div>
                 )}
+                <Pagination
+                    page={pagFlash.page}
+                    totalPages={pagFlash.totalPages}
+                    totalItems={flashInfos.length}
+                    from={(pagFlash.page - 1) * pagFlash.perPage + 1}
+                    to={Math.min(pagFlash.page * pagFlash.perPage, flashInfos.length)}
+                    onChange={pagFlash.setPage}
+                    noun="flash infos"
+                />
             </div>
 
             {editItem && (

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Link, router, usePage } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
@@ -61,7 +61,6 @@ import {
     ShieldCheck,
     User,
     Users,
-    X,
     XCircle,
 } from "lucide-react";
 
@@ -101,33 +100,6 @@ const initialForm = {
     motif_type: "",
     autre_motif: "",
 };
-
-const legacyTransferTypeOptions = [
-    {
-        value: "member",
-        label: "Un membre",
-        description: "Transfert individuel d'un membre de votre classe.",
-        icon: User,
-        accent: "#f97316",
-        soft: "#fff7ed",
-    },
-    {
-        value: "family",
-        label: "Toute la famille",
-        description: "Transfert complet de la famille vers une autre classe.",
-        icon: Users,
-        accent: "#06b6d4",
-        soft: "#ecfeff",
-    },
-    {
-        value: "external",
-        label: "Sortie externe",
-        description: "Départ hors communauté vers une autre ville ou un autre pays.",
-        icon: MapPin,
-        accent: "#8b5cf6",
-        soft: "#f5f3ff",
-    },
-];
 
 const transferTypeOptions = [
     {
@@ -200,31 +172,6 @@ const statusCfg = {
     REFUSEE:            { label: "Refusée",         bg: "#fff1f2", color: "#9f1239", dot: "#f43f5e" },
 };
 
-const inputLabel = { display: "grid", gap: 8 };
-const inputLabelText = { fontSize: 13, fontWeight: 700, color: "#334155" };
-
-function buildTransferOptionLabel(entity, baseLabel) {
-    if (!entity?.transfer_locked) {
-        return baseLabel;
-    }
-
-    return `${baseLabel} - ${entity.transfer_label || "Transfert bloque"}`;
-}
-
-function buildTransferOptionDescription(entity, fallback) {
-    if (!entity?.transfer_locked) {
-        return fallback;
-    }
-
-    return entity.transfer_status === "completed"
-        ? `${entity.transfer_label || "Ancien membre"} archive, aucune nouvelle action possible.`
-        : "Transfert en cours, impossible de lancer une nouvelle action.";
-}
-
-function getTransferOptionKey(type, transferMode) {
-    return `${type}_${transferMode}`;
-}
-
 function StatusPill({ status }) {
     const cfg = statusCfg[status] || { label: status || "Inconnu", bg: "#f8fafc", color: "#475569", dot: "#94a3b8" };
     return (
@@ -247,77 +194,7 @@ function Stat({ icon: Icon, title, value, iconBg, iconColor }) {
     );
 }
 
-function StepDots({ current, total = 3 }) {
-    return (
-        <div style={{ display: "flex", gap: 8, marginTop: 16, justifyContent: "center" }}>
-            {Array.from({ length: total }, (_, index) => {
-                const step = index + 1;
-                const active = current === step;
-                const done = current > step;
-
-                return (
-                    <div
-                        key={step}
-                        style={{
-                            flex: 1,
-                            height: 6,
-                            borderRadius: 999,
-                            background: done
-                                ? "rgba(255,255,255,.92)"
-                                : active
-                                  ? "rgba(255,255,255,.72)"
-                                  : "rgba(255,255,255,.22)",
-                            boxShadow: active
-                                ? "0 0 0 1px rgba(255,255,255,.2) inset"
-                                : "none",
-                        }}
-                    />
-                );
-            })}
-        </div>
-    );
-}
-
-function SummaryRow({ label, value, strong = false }) {
-    return (
-        <div
-            style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: 18,
-                padding: "13px 16px",
-                alignItems: "flex-start",
-            }}
-        >
-            <span
-                style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    letterSpacing: ".06em",
-                    textTransform: "uppercase",
-                    color: "#64748b",
-                }}
-            >
-                {label}
-            </span>
-            <span
-                style={{
-                    fontSize: 14,
-                    fontWeight: strong ? 800 : 600,
-                    color: "#0f172a",
-                    textAlign: "right",
-                    maxWidth: "65%",
-                    lineHeight: 1.45,
-                }}
-            >
-                {value || "-"}
-            </span>
-        </div>
-    );
-}
-
-
-function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggle = null, onViewDetail = null }) {
+function TransferCard({ transfer, selected = false, onToggle = null, onViewDetail = null }) {
     const accent = transfer.approval_stage === "source" ? "#f97316" : "#06b6d4";
     const soft = transfer.approval_stage === "source" ? "#fff7ed" : "#ecfeff";
     const border = transfer.approval_stage === "source" ? "#fed7aa" : "#a5f3fc";
@@ -433,27 +310,6 @@ function TransferCard({ transfer, onApprove, onRefuse, selected = false, onToggl
     );
 }
 
-function Info({ icon: Icon, label, value }) {
-    return (
-        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 14, padding: "12px 14px" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, color: "#64748b", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>
-                <Icon size={14} />
-                {label}
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a" }}>{value}</div>
-        </div>
-    );
-}
-
-function RouteBox({ label, value }) {
-    return (
-        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 14, padding: "12px 14px", minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginBottom: 6 }}>{label}</div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", lineHeight: 1.35, wordBreak: "break-word" }}>{value}</div>
-        </div>
-    );
-}
-
 export default function TransfersWorkflow() {
     const { pendingTransfers = [], processedTransfers = [], classes = [], families = [], members = [], userClass = {}, flash = {}, errors = {} } = usePage().props;
 
@@ -552,13 +408,16 @@ export default function TransfersWorkflow() {
     );
 
     const reviewRows = useMemo(() => {
+        // Règle globale : aucun code technique brut ne doit être affiché.
+        // Le libellé français du type sélectionné prime toujours ; le repli
+        // est un libellé générique, jamais la valeur brute du formulaire.
         const rows = [
-            { label: "Type", value: selectedType?.label || form.type },
+            { label: "Type", value: selectedType?.label || "Transfert" },
             {
                 label: form.type.includes("member") ? "Bénéficiaire" : "Famille source",
                 value: form.type.includes("member")
                     ? (selectedMember ? `${selectedMember.nom} ${selectedMember.prenom}` : "-")
-                    : (selectedFamily ? `${selectedFamily.nom}${selectedFamily.code_famille ? ` • ${selectedFamily.code_famille}` : ""}` : "-"),
+                    : (selectedFamily ? `${selectedFamily.nom}${selectedFamily.code_famille ? ` (${selectedFamily.code_famille})` : ""}` : "-"),
                 strong: true,
             },
             {
@@ -571,7 +430,7 @@ export default function TransfersWorkflow() {
         if (form.type.includes("external")) {
             rows.push({
                 label: "Destination",
-                value: `${form.destination_city || "-"}${form.destination_church ? ` • ${form.destination_church}` : ""}`,
+                value: `${form.destination_city || "-"}${form.destination_church ? ` (${form.destination_church})` : ""}`,
             });
         } else if (form.type === "member_emancipation") {
             rows.push({
@@ -581,7 +440,7 @@ export default function TransfersWorkflow() {
         } else if (form.type === "member_attach") {
             rows.push({
                 label: "Famille cible",
-                value: selectedTargetFamily ? `${selectedTargetFamily.nom} ${selectedTargetFamily.code_famille ? `• ${selectedTargetFamily.code_famille}` : ''}` : "-",
+                value: selectedTargetFamily ? `${selectedTargetFamily.nom}${selectedTargetFamily.code_famille ? ` (${selectedTargetFamily.code_famille})` : ""}` : "-",
             });
         } else {
             rows.push({
@@ -593,14 +452,14 @@ export default function TransfersWorkflow() {
         if (form.type.includes("member") && selectedMember?.family_name) {
             rows.push({
                 label: "Famille d'origine",
-                value: `${selectedMember.family_name}${selectedMember.family_code ? ` • ${selectedMember.family_code}` : ""}`,
+                value: `${selectedMember.family_name}${selectedMember.family_code ? ` (${selectedMember.family_code})` : ""}`,
             });
         }
 
         // Motif de rattachement pour member_attach
         if (form.type === "member_attach" && form.motif_type) {
             const motifLabels = { mariage: "Mariage", regroupement: "Regroupement familial", autre: "Autre" };
-            rows.push({ label: "Motif de rattachement", value: motifLabels[form.motif_type] || form.motif_type });
+            rows.push({ label: "Motif de rattachement", value: motifLabels[form.motif_type] || "Autre" });
             if (form.motif_type === "autre" && form.autre_motif) {
                 rows.push({ label: "Précision", value: form.autre_motif });
             }
@@ -647,13 +506,6 @@ export default function TransfersWorkflow() {
         setOpen(true);
     };
 
-    const handleTypeChange = (type) => {
-        setForm({
-            ...initialForm,
-            type,
-        });
-    };
-
     const nextStep = () => {
         if (step === 1) {
             setStep(2);
@@ -662,7 +514,6 @@ export default function TransfersWorkflow() {
 
         if (step === 2) {
             const selectedMemberId = form.member_id || form.user_id || "";
-            const isNewFamilyType = ["member_emancipation", "member_attach"].includes(form.type);
             const isExternal = form.type.includes("external");
             const isMember = form.type.startsWith("member");
 
@@ -1017,7 +868,14 @@ function PaginatedTransferList({ transfers, onApprove, onRefuse, onViewDetail })
     const allPageSelected = actionable.length > 0 && actionable.every(t => selectedIds.has(t.id));
     const selectedCount = selectedIds.size;
 
-    React.useEffect(() => { setPage(1); setSelectedIds(new Set()); }, [transfers.length]);
+    // Revenir à la page 1 et vider la sélection quand la liste change
+    // (ajustement pendant le rendu, motif officiel React)
+    const [prevTransfersCount, setPrevTransfersCount] = useState(transfers.length);
+    if (transfers.length !== prevTransfersCount) {
+        setPrevTransfersCount(transfers.length);
+        setPage(1);
+        setSelectedIds(new Set());
+    }
 
     const toggleSelect = (id) => {
         setSelectedIds(prev => {

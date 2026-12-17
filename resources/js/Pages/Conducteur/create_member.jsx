@@ -1,8 +1,7 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from "react";
+﻿import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { Link, usePage } from "@inertiajs/react";
 import AddressAutocomplete from "../../Components/AddressAutocomplete";
-import { useDebounce } from "../../Hooks/useDebounce";
 import {
     usePersistentState,
     clearFormPersistedData,
@@ -19,39 +18,26 @@ import {
     buildVilleOptions,
     GENDER_OPTIONS,
     MARITAL_STATUS_OPTIONS,
-    RELATION_OPTIONS,
     getRelationsByGender,
 } from "../../Helpers/select2SingleOptions";
-import { validateBusinessRules, validateFamilyForm } from "../../Helpers/validationRules";
+import { validateFamilyForm } from "../../Helpers/validationRules";
 import {
     Home,
     User,
-    BookOpen,
     Users,
     CheckCircle,
     MapPin,
     Phone,
     Building,
-    Globe,
     Mail,
     Calendar,
     Briefcase,
     Heart,
-    Package,
-    Megaphone,
-    Car,
     GraduationCap,
-    UserPlus,
     Trash2,
-    ShieldCheck,
     ArrowLeft,
     ArrowRight,
     Send,
-    Search,
-    X,
-    Check,
-    ChevronDown,
-    Gift,
 } from "lucide-react";
 
 // --- Style Constants ---
@@ -143,104 +129,16 @@ const FormStepper = ({ currentStep, totalSteps, labels, onStepClick }) => {
 };
 
 // --- Form Field Component ---
-// --- MultiSelectDropdown Component ---
-const MultiSelectDropdown = ({
-    items,
-    selected,
-    onChange,
-    placeholder = "Sélectionner...",
-}) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const containerRef = useRef(null);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(event.target)
-            ) {
-                setIsOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () =>
-            document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const handleToggle = (item) => {
-        if (selected.some((s) => s.id === item.id)) {
-            onChange(selected.filter((s) => s.id !== item.id));
-        } else {
-            onChange([...selected, item]);
-        }
-    };
-
-    return (
-        <div ref={containerRef} className="relative w-full">
-            <button
-                type="button"
-                onClick={() => setIsOpen(!isOpen)}
-                className="w-full h-12 border border-gray-300 rounded-lg px-4 py-2 flex items-center justify-between focus:ring-2 focus:ring-blue-500 outline-none transition-all bg-white hover:border-gray-400"
-            >
-                <div className="flex flex-col items-start">
-                    <span
-                        className={
-                            selected.length === 0
-                                ? "text-gray-500 text-sm"
-                                : "text-gray-700 text-xs font-semibold"
-                        }
-                    >
-                        {selected.length === 0
-                            ? placeholder
-                            : selected.map((s) => s.nom).join(", ")}
-                    </span>
-                </div>
-                <ChevronDown
-                    className={`w-4 h-4 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""}`}
-                />
-            </button>
-
-            {isOpen && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto">
-                    {items.map((item) => (
-                        <label
-                            key={item.id}
-                            className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0"
-                        >
-                            <input
-                                type="checkbox"
-                                checked={selected.some((s) => s.id === item.id)}
-                                onChange={() => handleToggle(item)}
-                                className="w-4 h-4 rounded border-gray-300 text-blue-600"
-                            />
-                            <span className="flex-1 text-sm text-gray-900">
-                                {item.nom}
-                            </span>
-                        </label>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-};
-
 // --- Main Component ---
 export default function RegisterFamille({
     labels = ["Famille", "Responsable", "Membres", "Vérification"],
     forbiddenFonctionIds = [],
 }) {
-    const { auth, classId } = usePage().props;
+    const { auth } = usePage().props;
 
     // --- États ---
     const [step, setStep] = usePersistentState("registerFamille_step", 1);
-    const {
-        errors,
-        setErrors,
-        serverErrors,
-        setServerErrors,
-        getFieldError,
-        handleServerErrors,
-    } = useFormErrors();
+    const { errors, setErrors } = useFormErrors();
     const [loading, setLoading] = useState(false);
     const {
         toasts,
@@ -256,27 +154,21 @@ export default function RegisterFamille({
 
     // Base de données locales
     const [villesDatabase, setVillesDatabase] = useState([]);
-    const [classesDatabase, setClassesDatabase] = useState([]);
+    const [, setClassesDatabase] = useState([]);
 
     // Recherche et Dropdowns
-    const [villesSearchTerm, setVillesSearchTerm] = usePersistentState(
+    const [, setVillesSearchTerm] = usePersistentState(
         "registerFamille_villesSearchTerm",
         "",
     );
-    const [showVillesDropdown, setShowVillesDropdown] = useState(false);
-    const [showClassesDropdown, setShowClassesDropdown] = useState(false);
+    const [, setShowVillesDropdown] = useState(false);
+    const [, setShowClassesDropdown] = useState(false);
 
     // États pour l'adresse autocomplete
-    const [adresseInputValue, setAdresseInputValue] = usePersistentState(
+    const [, setAdresseInputValue] = usePersistentState(
         "registerFamille_adresseInputValue",
         "",
     );
-    const [adresseSuggestions, setAdresseSuggestions] = useState([]);
-    const [showAdresseDropdown, setShowAdresseDropdown] = useState(false);
-
-    // Debounce pour l'adresse
-    const debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
-
     // Données du formulaire
     const [famille, setFamille] = usePersistentState(
         "registerFamille_famille",
@@ -387,10 +279,8 @@ export default function RegisterFamille({
     const [churchRoles, setChurchRoles] = useState([]);
     const [selectedRolesResponsable, setSelectedRolesResponsable] =
         usePersistentState("registerFamille_selectedRolesResponsable", []);
-    const [selectedMembresRoles, setSelectedMembresRoles] = useState(
-        new Set(),
-    );
-    const [selectedCity, setSelectedCity] = usePersistentState(
+    const [, setSelectedMembresRoles] = useState(new Set());
+    const [, setSelectedCity] = usePersistentState(
         "registerFamille_selectedCity",
         null,
     );
@@ -415,7 +305,9 @@ export default function RegisterFamille({
                 setHasMembersToAdd(null);
             }
         }
-    }, [step, membres.length]);
+        // setHasMembersToAdd provient de usePersistentState (useState) :
+        // référence stable, ajoutée pour satisfaire exhaustive-deps.
+    }, [step, membres.length, setHasMembersToAdd]);
 
     // --- Effets (Chargement des données) ---
     useEffect(() => {
@@ -501,7 +393,9 @@ export default function RegisterFamille({
             }
         };
         fetchData();
-    }, [auth?.classId]);
+        // Correction : la dépendance réelle est auth?.classe_id (le champ
+        // classId n'existe pas). setFamille est stable (useState).
+    }, [auth?.classe_id, setFamille]);
 
     // Fermer les dropdowns
     useEffect(() => {
@@ -585,7 +479,9 @@ export default function RegisterFamille({
         ) {
             setSelectedRolesResponsable(normalizedRoles);
         }
-    }, [responsable.fonction, responsable.fonction_ids]);
+        // selectedRolesResponsable est relu pour comparer avant d'écrire ;
+        // la garde JSON.stringify rend l'effet idempotent (pas de boucle).
+    }, [responsable.fonction, responsable.fonction_ids, selectedRolesResponsable, setSelectedRolesResponsable]);
 
     const ajouterMembre = () => {
         const newErrors = {};
@@ -1084,7 +980,7 @@ export default function RegisterFamille({
             clearFormPersistedData("registerFamille_");
             localStorage.removeItem("registerWelcomeState");
         } catch (err) {
-            console.log(
+            console.error(
                 "Détails de l'erreur JSON :",
                 JSON.stringify(err.response?.data || err, null, 2),
             );
@@ -1107,10 +1003,6 @@ export default function RegisterFamille({
             setLoading(false);
         }
     };
-
-    const filteredVilles = villesDatabase.filter((v) =>
-        v.nom.toLowerCase().includes(villesSearchTerm.toLowerCase()),
-    );
 
     // Helper pour aller à l'étape suivante
     const goToNextStep = () => {

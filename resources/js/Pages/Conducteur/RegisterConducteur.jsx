@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { Link } from "@inertiajs/react";
 import AddressAutocomplete from "../../Components/AddressAutocomplete";
 import PhotoUploadInput from "../../Components/PhotoUploadInput";
-import { useDebounce } from "../../Hooks/useDebounce";
 import {
   usePersistentState,
   clearFormPersistedData,
@@ -34,28 +33,15 @@ import {
   MapPin,
   Phone,
   Building,
-  Globe,
   Mail,
   Calendar,
   Briefcase,
   Heart,
-  Package,
-  Megaphone,
-  Car,
-  GraduationCap,
-  UserPlus,
   Trash2,
   Edit,
-  ShieldCheck,
   ArrowLeft,
   ArrowRight,
   Send,
-  Search,
-  X,
-  Check,
-  ChevronDown,
-  Gift,
-  AlertCircle,
 } from "lucide-react";
 
 // --- Style Constants ---
@@ -144,107 +130,20 @@ const FormStepper = ({ currentStep, totalSteps, labels, onStepClick }) => {
 };
 
 // --- Form Field Component ---
-// --- MultiSelectDropdown Component ---
-const MultiSelectDropdown = ({
-  items,
-  selected,
-  onChange,
-  placeholder = "Sélectionner...",
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target)
-      ) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleToggle = (item) => {
-    if (selected.some((s) => s.id === item.id)) {
-      onChange(selected.filter((s) => s.id !== item.id));
-    } else {
-      onChange([...selected, item]);
-    }
-  };
-
-  return (
-    <div ref={containerRef} className="relative w-full">
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full h-12 border border-gray-300 rounded-lg px-4 py-2 flex items-center justify-between focus:ring-2 focus:ring-blue-500 outline-none transition-all bg-white hover:border-gray-400"
-      >
-        <div className="flex flex-col items-start">
-          <span
-            className={
-              selected.length === 0
-                ? "text-gray-500 text-sm"
-                : "text-gray-700 text-xs font-semibold"
-            }
-          >
-            {selected.length === 0
-              ? placeholder
-              : selected.map((s) => s.nom).join(", ")}
-          </span>
-        </div>
-        <ChevronDown
-          className={`w-4 h-4 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""}`}
-        />
-      </button>
-
-      {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-20 max-h-64 overflow-y-auto">
-          {items.map((item) => (
-            <label
-              key={item.id}
-              className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0"
-            >
-              <input
-                type="checkbox"
-                checked={selected.some((s) => s.id === item.id)}
-                onChange={() => handleToggle(item)}
-                className="w-4 h-4 rounded border-gray-300 text-blue-600"
-              />
-              <span className="flex-1 text-sm text-gray-900">{item.nom}</span>
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
 // --- Main Component ---
 export default function RegisterConducteur({
   labels = ["Conducteur", "Responsable", "Membres", "Vérification"],
 }) {
   // --- États ---
   const [step, setStep] = usePersistentState("registerConducteur_step", 1);
-  const {
-    errors,
-    setErrors,
-    serverErrors,
-    setServerErrors,
-    getFieldError,
-    handleServerErrors,
-  } = useFormErrors();
+  const { setErrors, getFieldError, handleServerErrors } = useFormErrors();
   const {
     toasts,
     removeToast,
     success: showSuccess,
     error: showError,
     warning: showWarning,
-    info: showInfo,
   } = useToastWithErrorHandling();
-  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [editingMemberIndex, setEditingMemberIndex] = useState(null);
 
@@ -253,27 +152,22 @@ export default function RegisterConducteur({
   const [villesDatabase, setVillesDatabase] = useState([]);
 
   // Recherche et Dropdowns
-  const [classesSearchTerm, setClassesSearchTerm] = usePersistentState(
+  const [, setClassesSearchTerm] = usePersistentState(
     "registerConducteur_classesSearchTerm",
     "",
   );
-  const [showClassesDropdown, setShowClassesDropdown] = useState(false);
-  const [villesSearchTerm, setVillesSearchTerm] = usePersistentState(
+  const [, setShowClassesDropdown] = useState(false);
+  const [, setVillesSearchTerm] = usePersistentState(
     "registerConducteur_villesSearchTerm",
     "",
   );
-  const [showVillesDropdown, setShowVillesDropdown] = useState(false);
+  const [, setShowVillesDropdown] = useState(false);
 
-  // États pour l'adresse autocomplete
-  const [adresseInputValue, setAdresseInputValue] = usePersistentState(
+  // État pour l'adresse autocomplete
+  const [, setAdresseInputValue] = usePersistentState(
     "registerConducteur_adresseInputValue",
     "",
   );
-  const [adresseSuggestions, setAdresseSuggestions] = useState([]);
-  const [showAdresseDropdown, setShowAdresseDropdown] = useState(false);
-
-  // Debounce pour l'adresse
-  const debouncedAdresseTerm = useDebounce(adresseInputValue, 500);
 
   // Données du formulaire
   const [famille, setFamille] = usePersistentState(
@@ -387,7 +281,7 @@ export default function RegisterConducteur({
     "registerConducteur_selectedMembresRoles",
     new Set(),
   );
-  const [selectedCity, setSelectedCity] = usePersistentState(
+  const [, setSelectedCity] = usePersistentState(
     "registerConducteur_selectedCity",
     null,
   );
@@ -622,14 +516,14 @@ export default function RegisterConducteur({
       const updatedMembres = [...membres];
       updatedMembres[editingMemberIndex] = normalizedMember;
       setMembres(updatedMembres);
-      showSuccess("✅ Membre modifié avec succès !");
+      showSuccess("Membre modifié avec succès !");
 
       // Réinitialiser le mode édition
       setEditingMemberIndex(null);
     } else {
       // Ajouter le nouveau membre
       setMembres([...membres, normalizedMember]);
-      showSuccess("✅ Membre ajouté avec succès !");
+      showSuccess("Membre ajouté avec succès !");
     }
 
     // Reset du formulaire
@@ -806,58 +700,6 @@ export default function RegisterConducteur({
     return true;
   };
 
-  // --- Validation en temps réel pour les champs ---
-  const validateField = (fieldName, value) => {
-    let error = "";
-
-    if (fieldName.startsWith("famille.")) {
-      const field = fieldName.replace("famille.", "");
-      if (field === "nom") {
-        if (!value) error = "Requis";
-      } else if (field === "ville") {
-        if (!value) error = "Sélectionner une ville";
-      } else if (field === "telephone") {
-        if (!value) error = "Requis";
-        else if (!isValidPhoneFormat(value)) error = "10 chiffres exact";
-      } else if (field === "classe_id") {
-        if (!value) error = "Sélectionner une classe";
-      }
-    } else if (fieldName.startsWith("responsable.")) {
-      const field = fieldName.replace("responsable.", "");
-      if (field === "nom") {
-        if (!value) error = "Requis";
-      } else if (field === "prenom") {
-        if (!value) error = "Requis";
-      } else if (field === "email") {
-        if (!value) error = "Requis";
-        else if (!/^\S+@\S+\.\S+$/.test(value)) error = "Email invalide";
-      } else if (field === "tel") {
-        if (!value) error = "Requis";
-        else if (!isValidPhoneFormat(value)) error = "10 chiffres exact";
-      } else if (field === "dateNaissance") {
-        if (!value) error = "Requis";
-      } else if (field === "genre") {
-        if (!value) error = "Requis";
-      } else if (field === "employment_status") {
-        if (!value) error = "Requis";
-      } else if (field === "profession_detail") {
-        if (!value) error = "Requis";
-      } else if (field === "statutMarital") {
-        if (!value) error = "Requis";
-      }
-    }
-
-    return error;
-  };
-
-  const handleFieldChange = (fieldName, value) => {
-    const error = validateField(fieldName, value);
-    setFieldErrors((prev) => ({
-      ...prev,
-      [fieldName]: error,
-    }));
-  };
-
   const normalizePhotoValue = (value, fallback = null) => {
     const candidate = value ?? fallback;
 
@@ -1023,7 +865,7 @@ export default function RegisterConducteur({
     formData.append("type", "conductor");
     formData.append("consentement", consentement ? "1" : "0");
 
-    // 🔐 Récupérer et ajouter le token CSRF au FormData
+    // Récupérer et ajouter le token CSRF au FormData
     let csrfToken = document
       .querySelector('meta[name="csrf-token"]')
       ?.getAttribute("content");
@@ -1036,13 +878,13 @@ export default function RegisterConducteur({
       csrfToken = window.axios.defaults.headers.common["X-CSRF-TOKEN"];
     }
 
-    // ✅ Ajouter le token CSRF au FormData
+    // Ajouter le token CSRF au FormData
     if (csrfToken) {
       formData.append("_token", csrfToken);
     }
 
     try {
-      // ✅ Ne pas définir Content-Type - axios le fera automatiquement
+      // Ne pas définir Content-Type - axios le fera automatiquement
       const headers = {};
 
       // Ajouter le token CSRF au header aussi (double sécurité)
@@ -1155,7 +997,7 @@ export default function RegisterConducteur({
       if (Object.keys(apiErrors).length > 0) {
         // Construire un message d'erreur clair et lisible pour le toast
         const errorList = Object.entries(apiErrors).flatMap(
-          ([field, messages]) => {
+          ([, messages]) => {
             if (Array.isArray(messages)) {
               return messages.map((msg) => msg);
             }
@@ -1163,7 +1005,7 @@ export default function RegisterConducteur({
           },
         );
 
-        const errorTitle = "⚠️ ERREURS DE VALIDATION";
+        const errorTitle = "ERREURS DE VALIDATION";
         const errorBody = errorList.join("\n");
         const fullErrorMessage = `${errorTitle}\n\n${errorBody}`;
 
@@ -1184,24 +1026,6 @@ export default function RegisterConducteur({
       setLoading(false);
     }
   };
-
-  const activites = [
-    { key: "collecte", label: "Collecte / Logistique", icon: Package },
-    { key: "evangelisation", label: "Évangélisation", icon: Megaphone },
-    { key: "transport", label: "Transport", icon: Car },
-    {
-      key: "enseignement",
-      label: "Enseignement biblique",
-      icon: GraduationCap,
-    },
-  ];
-
-  const filteredClasses = classesDatabase.filter((c) =>
-    c.nom.toLowerCase().includes(classesSearchTerm.toLowerCase()),
-  );
-  const filteredVilles = villesDatabase.filter((v) =>
-    v.nom.toLowerCase().includes(villesSearchTerm.toLowerCase()),
-  );
 
   const renderStepForm = () => {
     switch (step) {
@@ -2817,8 +2641,8 @@ export default function RegisterConducteur({
                                     </span>{" "}
                                     {m.relation} •{" "}
                                     {m.genre === "M"
-                                      ? "♂ Masculin"
-                                      : "♀ Féminin"}
+                                      ? "Masculin"
+                                      : "Féminin"}
                                   </div>
                                   <div>
                                     <span className="font-medium">Email:</span>{" "}

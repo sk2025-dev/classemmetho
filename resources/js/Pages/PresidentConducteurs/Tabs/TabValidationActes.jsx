@@ -16,7 +16,7 @@ import {
     CheckCircle, XCircle, Clock, FileText,
     ChevronDown, ChevronUp, AlertCircle, Send, RotateCcw,
     User, BookOpen, Calendar, Hash, Bell, RefreshCw, Search,
-    Eye, Sparkles,
+    Eye, Sparkles, Paperclip,
 } from "lucide-react";
 
 /* ─── Styles de la modale de détails partagée ──────────
@@ -677,7 +677,7 @@ export default function TabValidationActes({
                 { statut: "TRANSMISE_AU_PASTEUR", commentaire }
             );
             setLocalActes((prev) => prev.filter((a) => a.id !== id));
-            success("✅ Acte validé et transmis au Pasteur.");
+            success("Acte validé et transmis au Pasteur.");
         } catch (e) {
             error(e?.response?.data?.message || "Erreur lors de la validation.");
         } finally {
@@ -775,7 +775,7 @@ export default function TabValidationActes({
             }
             setLocalActes((prev) => prev.filter((a) => !ids.includes(a.id)));
             setSelectedIds(new Set());
-            success(`✅ ${ids.length} acte${ids.length > 1 ? "s" : ""} validé${ids.length > 1 ? "s" : ""} et transmis au Pasteur.`);
+            success(`${ids.length} acte${ids.length > 1 ? "s" : ""} validé${ids.length > 1 ? "s" : ""} et transmis au Pasteur.`);
         } catch (e) {
             error(e?.response?.data?.message || "Erreur lors de la validation groupée.");
         } finally {
@@ -1032,8 +1032,8 @@ export default function TabValidationActes({
                                                                             {dossier?.piecesJointes && dossier.piecesJointes.length > 0 ? (
                                                                                 <div className="flex gap-1">
                                                                                     {dossier.piecesJointes.slice(0, 3).map((piece) => (
-                                                                                        <a key={piece.id} href={piece.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline text-xs" title={piece.nom}>
-                                                                                            📎
+                                                                                        <a key={piece.id} href={piece.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline text-xs inline-flex items-center" title={piece.nom}>
+                                                                                            <Paperclip size={12} />
                                                                                         </a>
                                                                                     ))}
                                                                                     {dossier.piecesJointes.length > 3 && <span className="text-xs text-gray-500">+{dossier.piecesJointes.length - 3}</span>}

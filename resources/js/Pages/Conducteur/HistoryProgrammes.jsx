@@ -2,9 +2,10 @@
 
 import React, { useState, useRef } from "react";
 import { Head, usePage, router } from "@inertiajs/react";
-import axios from "axios";
+import { History } from "lucide-react";
 import html2pdf from "html2pdf.js";
 import { withBasePath } from "../../Utils/urlHelper";
+import Pagination, { useClientPagination } from "../../Components/Pagination";
 
 // Styles pour le tableau
 const tableStyles = `
@@ -399,7 +400,9 @@ const Toast = ({ message, type = "success", onClose }) => {
 
 export default function HistoryProgrammes() {
     const { props } = usePage();
-    const { historyProgrammes = [], currentClass = null } = props;
+    const { historyProgrammes = [] } = props;
+    // Pagination globale : 10 programmes par page.
+    const pagProgrammes = useClientPagination(historyProgrammes, 10);
     const [toast, setToast] = useState(null);
     const [isDownloading, setIsDownloading] = useState(false);
     const tableRef = useRef(null);
@@ -484,7 +487,7 @@ export default function HistoryProgrammes() {
                             <IconArrowLeft /> Retour
                         </button>
                         <div className="page-title">
-                            📜 Historique des programmes d'activités
+                            Historique des programmes d'activités
                         </div>
                         <div className="header-buttons">
                             <button
@@ -519,7 +522,7 @@ export default function HistoryProgrammes() {
                             </thead>
                             <tbody>
                                 {historyProgrammes.length > 0 ? (
-                                    historyProgrammes.map((event) => (
+                                    pagProgrammes.pageItems.map((event) => (
                                         <tr key={event.id}>
                                             <td
                                                 style={{
@@ -677,7 +680,7 @@ export default function HistoryProgrammes() {
                                                     opacity: 0.5,
                                                 }}
                                             >
-                                                📜
+                                                <History size={64} strokeWidth={1.5} />
                                             </div>
                                             <p style={{ fontSize: "1rem" }}>
                                                 Aucun historique de programme
@@ -689,6 +692,15 @@ export default function HistoryProgrammes() {
                                 )}
                             </tbody>
                         </table>
+                        <Pagination
+                            page={pagProgrammes.page}
+                            totalPages={pagProgrammes.totalPages}
+                            totalItems={historyProgrammes.length}
+                            from={(pagProgrammes.page - 1) * pagProgrammes.perPage + 1}
+                            to={Math.min(pagProgrammes.page * pagProgrammes.perPage, historyProgrammes.length)}
+                            onChange={pagProgrammes.setPage}
+                            noun="programmes"
+                        />
                     </div>
                 </main>
             </div>

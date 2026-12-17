@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link } from "@inertiajs/react";
 import { Eye } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, router } from "@inertiajs/react";
 import {
     ArrowLeft,
+    Check,
     ChevronRight,
     Sparkles,
     Megaphone,
@@ -188,7 +189,7 @@ export default function Selection({
             );
             closeAnnonce();
             notify(
-                "✅ Demande de prière soumise ! Elle sera traitée par votre conducteur puis le pasteur.",
+                "Demande de prière soumise ! Elle sera traitée par votre conducteur puis le pasteur.",
             );
             setTimeout(() => router.visit(basePath), 1800);
         } catch (e) {
@@ -278,7 +279,7 @@ export default function Selection({
                                             {option.description}
                                         </p>
                                         <div className="inline-flex items-center gap-2 text-sm font-semibold text-orange-600 bg-orange-50 px-3 py-1.5 rounded-lg w-full justify-center">
-                                            ⚠ Demande déjà soumise
+                                            Demande déjà soumise
                                         </div>
                                     </div>
                                 </div>
@@ -421,7 +422,7 @@ export default function Selection({
                                     className={`sel-asb-step ${annonceStep > i + 1 ? "done" : annonceStep === i + 1 ? "active" : ""}`}
                                 >
                                     <div className="sel-asb-dot">
-                                        {annonceStep > i + 1 ? "✓" : i + 1}
+                                        {annonceStep > i + 1 ? <Check size={14} /> : i + 1}
                                     </div>
                                     <span>{s}</span>
                                 </div>
@@ -455,7 +456,7 @@ export default function Selection({
                                             {annonceForm.type_annonce ===
                                                 t.value && (
                                                 <span style={{ width: 20, height: 20, borderRadius: "50%", background: "#5B3FAF", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
-                                                    ✓
+                                                   
                                                 </span>
                                             )}
                                         </button>
@@ -496,7 +497,7 @@ export default function Selection({
                                                             }
                                                         >
                                                             {annonceForm.motif ===
-                                                                m.value && "✓ "}
+                                                                m.value && <Check size={14} style={{ display: "inline", verticalAlign: "-2px" }} />}
                                                             {m.label}
                                                         </button>
                                                     ))}
@@ -834,7 +835,7 @@ export default function Selection({
                                 >
                                     {annonceProcessing
                                         ? "Envoi en cours…"
-                                        : "✅ Soumettre la demande"}
+                                        : "Soumettre la demande"}
                                 </button>
                             )}
                         </div>

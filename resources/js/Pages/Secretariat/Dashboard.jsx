@@ -2,11 +2,19 @@ import { useState, useMemo } from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import axios from "axios";
 import {
-    ArrowLeft, Archive, Printer, Inbox, CheckCircle2, Search, X,
+    ArrowLeft, Archive, Printer, Inbox, CheckCircle2, Search, X, Eye,
     HandHeart, Heart, Cross, Baby, Church, Droplets, PartyPopper, Megaphone,
 } from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
+import ActeDetailsModal from "../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
+import { unifiedStyles } from "../ResponsableFamille/Liturgie/partials/unifiedStyles";
+import AnnonceDetailsModal from "../Liturgie/components/AnnonceDetailsModal";
 import { withBasePath } from "../../Utils/urlHelper";
+
+// Demandes de prière (au sens « famille prière » d'ActeDetailsModal) :
+// détail complet via la modale partagée ; les autres types du scope
+// annonces() passent par la modale « Détail de l'annonce ».
+const PRIERE_LITURGIQUE_TYPES = ["priere", "grace", "generale", "felicitations"];
 
 // Icônes lucide partagées : aucune emoji en dur dans l'interface.
 const ANNONCE_LABELS = {
@@ -27,7 +35,7 @@ function formatDateTime(value) {
     return d.toLocaleDateString("fr-FR") + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
-function AnnonceCard({ item, onArchive, archiving }) {
+function AnnonceCard({ item, onArchive, onViewDetail, archiving }) {
     const type = ANNONCE_LABELS[item.type_acte] || { label: item.type_acte, icon: Megaphone };
     const membre = item.membre ? `${item.membre.prenom} ${item.membre.nom}` : "—";
     const isArchivee = item.statut === "ARCHIVEE";
@@ -55,6 +63,13 @@ function AnnonceCard({ item, onArchive, archiving }) {
                 </div>
             )}
             <div className="sec-card-actions">
+                <button
+                    type="button"
+                    className="sec-btn sec-btn-primary"
+                    onClick={() => onViewDetail(item)}
+                >
+                    <Eye size={14} /> Voir détails
+                </button>
                 <a
                     className="sec-btn sec-btn-ghost"
                     href={withBasePath("", `/secretariat/annonces/${item.id}/fiche`)}
@@ -84,8 +99,14 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
     const [archivingId, setArchivingId] = useState(null);
     const [toast, setToast] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const [detailItem, setDetailItem] = useState(null);
 
     const { auth } = usePage().props;
+
+    // La fiche PDF du secrétariat sert aussi bien les prières que les annonces.
+    const detailFicheUrl = detailItem
+        ? withBasePath("", `/secretariat/annonces/${detailItem.id}/fiche`)
+        : null;
 
     // Déterminer l'URL de retour selon le rôle de l'utilisateur
     const getBackUrl = () => {
@@ -145,7 +166,7 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
     return (
         <div className="sec-page">
             <Head title="Secrétariat" />
-            <style>{styles}</style>
+            <style>{unifiedStyles + styles}</style>
 
             {toast && (
                 <div className={`sec-toast sec-toast-${toast.type}`}>{toast.msg}</div>
@@ -216,12 +237,34 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
                                 key={item.id}
                                 item={item}
                                 onArchive={handleArchive}
+                                onViewDetail={setDetailItem}
                                 archiving={archivingId === item.id}
                             />
                         ))}
                     </div>
                 )}
             </div>
+
+            {/* Modale de détails complète — mêmes règles de visibilité que le
+                reste de l'app : pas de pièces jointes ni d'historique complet
+                pour le secrétariat (espace limité à l'archivage). */}
+            {detailItem && (
+                PRIERE_LITURGIQUE_TYPES.includes(detailItem.type_acte) ? (
+                    <ActeDetailsModal
+                        acte={detailItem}
+                        onClose={() => setDetailItem(null)}
+                        ficheBase="/secretariat"
+                        canViewPieces={false}
+                        canViewHistorique={false}
+                    />
+                ) : (
+                    <AnnonceDetailsModal
+                        annonce={detailItem}
+                        onClose={() => setDetailItem(null)}
+                        ficheUrl={detailFicheUrl}
+                    />
+                )
+            )}
         </div>
     );
 }
@@ -258,8 +301,28 @@ const styles = `
 .sec-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;border:none;cursor:pointer;text-decoration:none}
 .sec-btn-ghost{background:#f3f4f6;color:#374151}
 .sec-btn-ghost:hover{background:#e5e7eb}
+.sec-btn-primary{background:#1d4ed8;color:#fff}
+.sec-btn-primary:hover{background:#1e40af}
 .sec-btn-gold{background:linear-gradient(90deg,#d97706,#b45309);color:#fff}
 .sec-btn-gold:disabled{opacity:.6;cursor:not-allowed}
+
+/* ── Socle des modales partagées (ActeDetailsModal + AnnonceDetailsModal) :
+   l'overlay et la coquille .modal doivent exister sur cette page ; les styles
+   internes uf-* viennent de unifiedStyles et ceux de .ann-detail-modal sont
+   embarqués dans la modale elle-même. ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:18px;z-index:200;backdrop-filter:blur(6px)}
+.modal{width:100%;max-width:760px;max-height:90vh;overflow:auto;background:#fff;border:1px solid #E8E4DC;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.3);animation:secModalIn .28s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes secModalIn{from{opacity:0;transform:scale(.97) translateY(8px)}to{opacity:1;transform:scale(1)}}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #E8E4DC}
+.modal-title{font-size:18px;font-weight:800;color:#1E1B16}
+.modal-sub{font-size:12px;color:#9C9484;margin-top:3px}
+.modal-close{width:30px;height:30px;border-radius:7px;border:1px solid #D6D1C7;background:#F5F4F0;color:#5C5748;cursor:pointer;font-size:18px;line-height:1}
+.modal-body{padding:18px 22px}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid #E8E4DC;background:#FBFAF8}
+.btn-mghost{padding:9px 18px;border-radius:8px;background:#F5F4F0;border:1px solid #D6D1C7;color:#5C5748;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.btn-msubmit{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;border-radius:8px;background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(124,58,237,.3);transition:all .2s}
+.btn-msubmit:disabled{opacity:.5;cursor:not-allowed}
+.btn-msubmit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px rgba(124,58,237,.35)}
 .sec-toast{position:fixed;bottom:24px;right:24px;z-index:200;background:#16a34a;color:#fff;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.2);max-width:360px}
 .sec-toast-error{background:#dc2626}
 `;

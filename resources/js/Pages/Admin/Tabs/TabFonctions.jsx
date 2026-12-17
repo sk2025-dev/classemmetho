@@ -732,7 +732,7 @@ const TabFonctions = ({ _rawData, onDelete, _onUpdate }) => {
         [_rawData?.usersByFonction],
     );
 
-    // ✅ Recharger les données si elles sont vides
+    // Recharger les données si elles sont vides
     useEffect(() => {
         if (!fonctionsData || fonctionsData.length === 0) {
             console.warn("Fonctions vides - rechargement des données...");

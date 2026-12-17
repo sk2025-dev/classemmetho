@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Head, Link } from "@inertiajs/react";
 import Select2Single from "../../../Components/Select2Single";
 import {
@@ -224,9 +224,13 @@ export default function ResponsableFamilleSondageIndex({
         currentPageSafe * itemsPerPage,
     );
 
-    useEffect(() => {
+    // Ajustement pendant le rendu : retour a la page 1 quand les filtres changent
+    const filterKey = `${search}|${statusFilter}|${audienceFilter}|${sondages.length}`;
+    const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+    if (filterKey !== prevFilterKey) {
+        setPrevFilterKey(filterKey);
         setCurrentPage(1);
-    }, [search, statusFilter, audienceFilter, sondages.length]);
+    }
 
     return (
         <>

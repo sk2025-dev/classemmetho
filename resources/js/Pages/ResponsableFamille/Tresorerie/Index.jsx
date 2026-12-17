@@ -1,24 +1,22 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import {
     CreditCard,
     DollarSign,
     Heart,
-    Download,
     ArrowLeft,
     Bell,
     Gift,
-    History,
-    Users,
     FileText,
     CheckCircle,
     AlertTriangle,
     X,
-    ChevronDown,
     Award,
     Pencil,
+    Calendar,
+    User,
+    Info,
 } from "lucide-react";
-import { PaymentModal } from "../../../Components/PaymentModal";
 import { withBasePath } from "../../../Utils/urlHelper";
 import useToast from "../../../Hooks/useToast";
 
@@ -168,7 +166,7 @@ function ReceiptModal({ receipt, onClose }) {
                         color: "#3b6d11",
                     }}
                 >
-                    ✓ Paiement validé
+                    Paiement validé
                 </div>
                 <button
                     onClick={onClose}
@@ -192,283 +190,12 @@ function ReceiptModal({ receipt, onClose }) {
 }
 
 /* ─────────────────────────────────────────
-   TAB — CONSULTATION
-───────────────────────────────────────── */
-function TabConsultation({ cotisations, membres, totalDues }) {
-    const [filterPeriode, setFilterPeriode] = useState("");
-    const [filterType, setFilterType] = useState("");
-
-    return (
-        <div>
-            <h3 style={sectionTitle}>Situation financière de la famille</h3>
-
-            {/* Balance Summary */}
-            <div
-                style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: 10,
-                    marginBottom: 20,
-                }}
-            >
-                {[
-                    {
-                        label: "Total payé",
-                        val: membres.reduce((s, m) => s + m.paiements, 0),
-                        color: "#1d9e75",
-                        border: "#1d9e75",
-                    },
-                    {
-                        label: "Solde restant",
-                        val: totalDues,
-                        color: "#e24b4a",
-                        border: "#e24b4a",
-                    },
-                ].map(({ label, val, color, border }) => (
-                    <div
-                        key={label}
-                        style={{
-                            background: "#f8f8fc",
-                            borderRadius: 10,
-                            padding: "12px 14px",
-                            borderLeft: `3px solid ${border}`,
-                        }}
-                    >
-                        <div
-                            style={{
-                                fontSize: 11,
-                                color: "#999",
-                                marginBottom: 4,
-                            }}
-                        >
-                            {label}
-                        </div>
-                        <div style={{ fontSize: 22, fontWeight: 600, color }}>
-                            {fmt(val)} F
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/* Cotisations detail */}
-            <h3 style={{ ...sectionTitle, marginBottom: 10 }}>
-                Types de cotisations actives
-            </h3>
-            <div
-                style={{
-                    display: "flex",
-                    gap: 8,
-                    marginBottom: 14,
-                    flexWrap: "wrap",
-                }}
-            >
-                <select
-                    style={selectStyle}
-                    value={filterType}
-                    onChange={(e) => setFilterType(e.target.value)}
-                >
-                    <option value="">Tous types</option>
-                    {cotisations.map((c) => (
-                        <option key={c.id}>{c.nom}</option>
-                    ))}
-                </select>
-            </div>
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                    marginBottom: 24,
-                }}
-            >
-                {cotisations
-                    .filter((c) => !filterType || c.nom === filterType)
-                    .map((cot) => (
-                        <div
-                            key={cot.id}
-                            style={{
-                                padding: "12px 16px",
-                                border: "0.5px solid #e8e8f0",
-                                borderRadius: 10,
-                                display: "grid",
-                                gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr",
-                                gap: 8,
-                                alignItems: "center",
-                                fontSize: 13,
-                            }}
-                        >
-                            <span style={{ fontWeight: 600, color: "#1a1a2e" }}>
-                                {cot.nom}
-                            </span>
-                            <span style={{ color: "#3b2a8a", fontWeight: 600 }}>
-                                {fmt(cot.montant)} F
-                            </span>
-                            <span style={{ color: "#666" }}>
-                                {cot.periodicite}
-                            </span>
-                            <Badge color="green">✓ {cot.statut}</Badge>
-                            <span style={{ color: "#888", fontSize: 11 }}>
-                                Famille entière
-                            </span>
-                        </div>
-                    ))}
-            </div>
-
-            {/* Per-member breakdown */}
-            <h3 style={{ ...sectionTitle, marginBottom: 10 }}>
-                Détail par membre
-            </h3>
-            <div style={{ overflowX: "auto" }}>
-                <table
-                    style={{
-                        width: "100%",
-                        borderCollapse: "collapse",
-                        fontSize: 13,
-                    }}
-                >
-                    <thead>
-                        <tr style={{ background: "#f8f8fc" }}>
-                            {[
-                                "Membre",
-                                "Type",
-                                "Montant dû",
-                                "Payé",
-                                "Statut",
-                            ].map((h) => (
-                                <th
-                                    key={h}
-                                    style={{
-                                        padding: "8px 12px",
-                                        textAlign: "left",
-                                        color: "#888",
-                                        fontWeight: 500,
-                                        fontSize: 11,
-                                        borderBottom: "1px solid #eee",
-                                    }}
-                                >
-                                    {h}
-                                </th>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {membres.map((m) =>
-                            cotisations.map((cot) => {
-                                const statut =
-                                    m.cotisationDue === 0
-                                        ? "Payé"
-                                        : m.paiements > 0
-                                          ? "Partiel"
-                                          : "En attente";
-                                return (
-                                    <tr
-                                        key={`${m.id}-${cot.id}`}
-                                        style={{
-                                            borderBottom: "0.5px solid #f5f5f5",
-                                        }}
-                                    >
-                                        <td
-                                            style={{
-                                                padding: "9px 12px",
-                                                fontWeight: 500,
-                                            }}
-                                        >
-                                            {m.nom}
-                                        </td>
-                                        <td
-                                            style={{
-                                                padding: "9px 12px",
-                                                color: "#555",
-                                            }}
-                                        >
-                                            {cot.nom}
-                                        </td>
-                                        <td
-                                            style={{
-                                                padding: "9px 12px",
-                                                color: "#e24b4a",
-                                                fontWeight: 600,
-                                            }}
-                                        >
-                                            {fmt(cot.montant)} F
-                                        </td>
-                                        <td
-                                            style={{
-                                                padding: "9px 12px",
-                                                color: "#1d9e75",
-                                                fontWeight: 600,
-                                            }}
-                                        >
-                                            {fmt(m.paiements)} F
-                                        </td>
-                                        <td style={{ padding: "9px 12px" }}>
-                                            <Badge
-                                                color={
-                                                    statut === "Payé"
-                                                        ? "green"
-                                                        : statut === "Partiel"
-                                                          ? "amber"
-                                                          : "red"
-                                                }
-                                            >
-                                                {statut}
-                                            </Badge>
-                                        </td>
-                                    </tr>
-                                );
-                            }),
-                        )}
-                    </tbody>
-                </table>
-            </div>
-
-            {totalDues > 0 && (
-                <div
-                    style={{
-                        marginTop: 20,
-                        padding: "14px 18px",
-                        background: "#fff8f0",
-                        borderLeft: "4px solid #ef9f27",
-                        borderRadius: 10,
-                    }}
-                >
-                    <p
-                        style={{
-                            fontWeight: 600,
-                            color: "#7a4a00",
-                            fontSize: 13,
-                        }}
-                    >
-                        ⚠️ Total à régulariser (Famille)
-                    </p>
-                    <p
-                        style={{
-                            fontSize: 22,
-                            fontWeight: 700,
-                            color: "#854f0b",
-                            margin: "6px 0",
-                        }}
-                    >
-                        {fmt(totalDues)} F CFA
-                    </p>
-                    <p style={{ fontSize: 11, color: "#9a6010" }}>
-                        Répartition sur {membres.length} membres ·{" "}
-                        {membres.filter((m) => m.cotisationDue > 0).length}{" "}
-                        membre(s) en retard
-                    </p>
-                </div>
-            )}
-        </div>
-    );
-}
-
-/* ─────────────────────────────────────────
    TAB — MEMBRES
 ───────────────────────────────────────── */
 const PROFIL_STYLES = {
-    homme:   { bg: "#e6f1fb", color: "#185fa5", label: "👨 Homme" },
-    femme:   { bg: "#f5effe", color: "#7c3aed", label: "👩 Femme" },
-    enfant:  { bg: "#faeeda", color: "#854f0b", label: "🧒 Enfant" },
+    homme:   { bg: "#e6f1fb", color: "#185fa5", label: "Homme" },
+    femme:   { bg: "#f5effe", color: "#7c3aed", label: "Femme" },
+    enfant:  { bg: "#faeeda", color: "#854f0b", label: "Enfant" },
     inconnu: { bg: "#f1efe8", color: "#5f5e5a", label: "—" },
 };
 
@@ -805,12 +532,18 @@ function ModalVoirCotisation({ cotisation, paiements, onClose }) {
                                             </span>
                                         </div>
                                         <div style={{ fontSize: 11, color: "#888", marginTop: 3, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                                            <span>📅 {p.date}</span>
+                                            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                                <Calendar size={11} /> {p.date}
+                                            </span>
                                             {p.membre && p.membre !== "Famille" && (
-                                                <span>👤 Enregistré pour : <strong style={{ color: "#3b2a8a" }}>{p.membre}</strong></span>
+                                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                                    <User size={11} /> Enregistré pour : <strong style={{ color: "#3b2a8a" }}>{p.membre}</strong>
+                                                </span>
                                             )}
                                             {p.recu && (
-                                                <span style={{ color: "#1d9e75" }}>🧾 {p.recu}</span>
+                                                <span style={{ color: "#1d9e75", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                                    <FileText size={11} /> {p.recu}
+                                                </span>
                                             )}
                                         </div>
                                     </div>
@@ -918,8 +651,6 @@ function TabCotisations({ title, cotisations, historiquePaiements, familyInfo })
                                 const estCible = amountRaw != null;
                                 const dejaPaye = Number(cot.montant_paye || 0);
                                 const reste = Math.max(0, aPayer - dejaPaye);
-                                // Objet enrichi pour le modal
-                                const cotEnrichi = { ...cot, montant_attendu: aPayer, montant_restant: reste };
 
                                 return (
                                     <tr
@@ -959,7 +690,7 @@ function TabCotisations({ title, cotisations, historiquePaiements, familyInfo })
                                             ) : reste > 0 ? (
                                                 <span style={{ color: "#e24b4a" }}>{fmtCurrency(reste)}</span>
                                             ) : (
-                                                <Badge color="green">À jour ✓</Badge>
+                                                <Badge color="green">À jour</Badge>
                                             )}
                                         </td>
 
@@ -982,1055 +713,7 @@ function TabCotisations({ title, cotisations, historiquePaiements, familyInfo })
     );
 }
 
-/* ─────────────────────────────────────────
-   TAB — PAIEMENT
-───────────────────────────────────────── */
-function TabPaiement({
-    membres,
-    cotisations,
-    familyInfo,
-    preselectedCotisationId,
-    preselectedAmount,
-}) {
-    const [selectedMembre, setSelectedMembre] = useState(membres[0]?.id ?? "");
-    const [selectedCotisation, setSelectedCotisation] = useState(
-        preselectedCotisationId || cotisations[0]?.id || "",
-    );
-    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-    const [montant, setMontant] = useState(
-        preselectedAmount ||
-            cotisations[0]?.montant_restant ||
-            cotisations[0]?.montant ||
-            0,
-    );
-    const [payMethod, setPayMethod] = useState("mobile");
-    const [mobileProvider, setMobileProvider] = useState("wave");
-    const [cashForm, setCashForm] = useState({
-        nom: "",
-        fonction: "",
-        date: "",
-    });
-    const [virementForm, setVirementForm] = useState({
-        reference: "",
-        banque: "",
-    });
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [success, setSuccess] = useState(false);
-
-    // États pour le PaymentModal
-    const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-    const [paymentUrl, setPaymentUrl] = useState(null);
-    const [paymentPaiementId, setPaymentPaiementId] = useState(null);
-    const [paymentResult, setPaymentResult] = useState(null);
-
-    useEffect(() => {
-        if (preselectedCotisationId) {
-            setSelectedCotisation(preselectedCotisationId);
-        }
-        if (preselectedAmount) {
-            setMontant(preselectedAmount);
-        }
-    }, [preselectedCotisationId, preselectedAmount]);
-
-    const handleCotisationChange = (e) => {
-        const id = Number(e.target.value);
-        setSelectedCotisation(id);
-        const cot = cotisations.find((c) => c.id === id);
-        if (cot) {
-            setMontant(
-                Number(
-                    cot.montant_restant ||
-                        cot.montant_attendu ||
-                        cot.montant ||
-                        0,
-                ),
-            );
-        }
-    };
-
-    const handleSubmit = async () => {
-        setIsSubmitting(true);
-        try {
-            if (payMethod === "mobile") {
-                // Paiement en ligne via PayDunya
-                const body = {
-                    family_id: familyInfo?.id,
-                    user_id: selectedMembre,
-                    cotisation_id: selectedCotisation,
-                    montant,
-                    year: selectedYear,
-                    mode_paiement: "MOBILE_MONEY",
-                    provider: mobileProvider,
-                    date_paiement: new Date().toISOString().slice(0, 10),
-                };
-                const res = await fetch(
-                    withBasePath("", "/responsable-famille/tresorerie/paiements/initiate"),
-                    {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "X-CSRF-TOKEN": getCsrfToken(),
-                            Accept: "application/json",
-                        },
-                        credentials: "same-origin",
-                        body: JSON.stringify(body),
-                    },
-                );
-                if (!res.ok) {
-                    const error = await res.json();
-                    window.alert(error.message || "Erreur initiation paiement");
-                    setIsSubmitting(false);
-                    return;
-                }
-                const data = await res.json();
-                // Ouvrir le modal au lieu de rediriger
-                if (data.redirect_url && data.paiement_id) {
-                    setPaymentUrl(data.redirect_url);
-                    setPaymentPaiementId(data.paiement_id);
-                    setIsPaymentModalOpen(true);
-                }
-            } else {
-                // Paiement manuel (espèces/virement)
-                const body = {
-                    family_id: familyInfo?.id,
-                    user_id: selectedMembre,
-                    cotisation_id: selectedCotisation,
-                    montant,
-                    mode_paiement: payMethod.toUpperCase(),
-                    date_paiement: new Date().toISOString().slice(0, 10),
-                    fournisseur_mobile:
-                        payMethod === "mobile" ? mobileProvider : null,
-                    encaisseur_nom:
-                        payMethod === "especes" ? cashForm.nom : null,
-                    encaisseur_fonction:
-                        payMethod === "especes" ? cashForm.fonction : null,
-                    date_remise: payMethod === "especes" ? cashForm.date : null,
-                    reference_virement:
-                        payMethod === "virement"
-                            ? virementForm.reference
-                            : null,
-                    banque_emettrice:
-                        payMethod === "virement" ? virementForm.banque : null,
-                };
-                const res = await fetch(
-                    withBasePath("", "/responsable-famille/tresorerie/paiements"),
-                    {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "X-CSRF-TOKEN": getCsrfToken(),
-                            Accept: "application/json",
-                        },
-                        credentials: "same-origin",
-                        body: JSON.stringify(body),
-                    },
-                );
-                if (!res.ok) throw new Error();
-                setSuccess(true);
-                setTimeout(() => {
-                    setSuccess(false);
-                }, 4000);
-            }
-        } catch (err) {
-            console.error(err);
-            window.alert("Échec de l'enregistrement du paiement.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    const currentYear = new Date().getFullYear();
-    const years = [currentYear - 1, currentYear, currentYear + 1];
-
-    return (
-        <div>
-            <h3 style={sectionTitle}>Effectuer un paiement</h3>
-
-            {success && (
-                <div
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        background: "#eaf3de",
-                        border: "0.5px solid #97c459",
-                        borderRadius: 10,
-                        padding: "12px 16px",
-                        marginBottom: 16,
-                        color: "#3b6d11",
-                        fontSize: 13,
-                    }}
-                >
-                    <CheckCircle size={16} /> Paiement enregistré avec succès !
-                    Un reçu a été généré.
-                </div>
-            )}
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                {/* Membre */}
-                <div>
-                    <label style={labelStyle}>Membre concerné</label>
-                    <select
-                        style={inputStyle}
-                        value={selectedMembre}
-                        onChange={(e) =>
-                            setSelectedMembre(Number(e.target.value))
-                        }
-                    >
-                        {membres.map((m) => (
-                            <option key={m.id} value={m.id}>
-                                {m.nom} — {m.role}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-
-                {/* Type de cotisation */}
-                <div>
-                    <label style={labelStyle}>Type de cotisation</label>
-                    <select
-                        style={inputStyle}
-                        value={selectedCotisation}
-                        onChange={handleCotisationChange}
-                    >
-                        {cotisations.map((c) => (
-                            <option key={c.id} value={c.id}>
-                                {c.nom} — Reste{" "}
-                                {fmt(Number(c.montant_restant || 0))} F
-                            </option>
-                        ))}
-                    </select>
-                </div>
-
-                {/* Année de cotisation */}
-                <div>
-                    <label style={labelStyle}>Année de cotisation</label>
-                    <select
-                        style={inputStyle}
-                        value={selectedYear}
-                        onChange={(e) =>
-                            setSelectedYear(Number(e.target.value))
-                        }
-                    >
-                        {years.map((year) => (
-                            <option key={year} value={year}>
-                                {year}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-
-                {/* Montant */}
-                <div>
-                    <label style={labelStyle}>Montant (F CFA)</label>
-                    <input
-                        type="number"
-                        style={inputStyle}
-                        value={montant}
-                        onChange={(e) =>
-                            setMontant(Number(e.target.value || 0))
-                        }
-                    />
-                    <p
-                        style={{
-                            fontSize: 11,
-                            color: "#888",
-                            margin: "4px 0 0",
-                        }}
-                    >
-                        Montant pré-rempli sur le reste à payer (modifiable)
-                    </p>
-                </div>
-
-                {/* Mode de paiement */}
-                <div>
-                    <label style={labelStyle}>Mode de paiement</label>
-                    <div
-                        style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr 1fr 1fr",
-                            gap: 8,
-                        }}
-                    >
-                        {[
-                            {
-                                id: "mobile",
-                                label: "Mobile Money",
-                                logo: (
-                                    <svg
-                                        viewBox="0 0 48 48"
-                                        width="32"
-                                        height="32"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                    >
-                                        <rect
-                                            width="48"
-                                            height="48"
-                                            rx="10"
-                                            fill="#f0effc"
-                                        />
-                                        <rect
-                                            x="14"
-                                            y="6"
-                                            width="20"
-                                            height="36"
-                                            rx="3"
-                                            fill="#3b2a8a"
-                                        />
-                                        <rect
-                                            x="16"
-                                            y="10"
-                                            width="16"
-                                            height="22"
-                                            rx="1"
-                                            fill="white"
-                                        />
-                                        <circle
-                                            cx="24"
-                                            cy="37"
-                                            r="2"
-                                            fill="white"
-                                        />
-                                        <rect
-                                            x="20"
-                                            y="8"
-                                            width="8"
-                                            height="1.5"
-                                            rx="1"
-                                            fill="#8b80cc"
-                                        />
-                                    </svg>
-                                ),
-                            },
-                            {
-                                id: "especes",
-                                label: "Espèces",
-                                logo: (
-                                    <svg
-                                        viewBox="0 0 48 48"
-                                        width="32"
-                                        height="32"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                    >
-                                        <rect
-                                            width="48"
-                                            height="48"
-                                            rx="10"
-                                            fill="#eaf3de"
-                                        />
-                                        <rect
-                                            x="6"
-                                            y="15"
-                                            width="36"
-                                            height="22"
-                                            rx="3"
-                                            fill="#1d9e75"
-                                        />
-                                        <rect
-                                            x="10"
-                                            y="19"
-                                            width="28"
-                                            height="14"
-                                            rx="2"
-                                            fill="#17855f"
-                                        />
-                                        <circle
-                                            cx="24"
-                                            cy="26"
-                                            r="5"
-                                            fill="#eaf3de"
-                                        />
-                                        <text
-                                            x="24"
-                                            y="30"
-                                            textAnchor="middle"
-                                            fontSize="8"
-                                            fontWeight="700"
-                                            fill="#1d9e75"
-                                        >
-                                            F
-                                        </text>
-                                        <rect
-                                            x="8"
-                                            y="13"
-                                            width="6"
-                                            height="4"
-                                            rx="1"
-                                            fill="#eaf3de"
-                                        />
-                                        <rect
-                                            x="34"
-                                            y="31"
-                                            width="6"
-                                            height="4"
-                                            rx="1"
-                                            fill="#eaf3de"
-                                        />
-                                    </svg>
-                                ),
-                            },
-                            {
-                                id: "virement",
-                                label: "Virement",
-                                logo: (
-                                    <svg
-                                        viewBox="0 0 48 48"
-                                        width="32"
-                                        height="32"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                    >
-                                        <rect
-                                            width="48"
-                                            height="48"
-                                            rx="10"
-                                            fill="#e6f1fb"
-                                        />
-                                        <rect
-                                            x="8"
-                                            y="28"
-                                            width="32"
-                                            height="12"
-                                            rx="2"
-                                            fill="#185fa5"
-                                        />
-                                        <rect
-                                            x="8"
-                                            y="22"
-                                            width="32"
-                                            height="7"
-                                            rx="0"
-                                            fill="#378add"
-                                        />
-                                        <path
-                                            d="M8 24 L24 14 L40 24"
-                                            fill="#185fa5"
-                                        />
-                                        <rect
-                                            x="20"
-                                            y="30"
-                                            width="8"
-                                            height="10"
-                                            rx="1"
-                                            fill="#b5d4f4"
-                                        />
-                                        <rect
-                                            x="12"
-                                            y="30"
-                                            width="5"
-                                            height="4"
-                                            rx="1"
-                                            fill="#b5d4f4"
-                                        />
-                                        <rect
-                                            x="31"
-                                            y="30"
-                                            width="5"
-                                            height="4"
-                                            rx="1"
-                                            fill="#b5d4f4"
-                                        />
-                                    </svg>
-                                ),
-                            },
-                            {
-                                id: "cheque",
-                                label: "Chèque",
-                                logo: (
-                                    <svg
-                                        viewBox="0 0 48 48"
-                                        width="32"
-                                        height="32"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                    >
-                                        <rect
-                                            width="48"
-                                            height="48"
-                                            rx="10"
-                                            fill="#fdeee0"
-                                        />
-                                        <rect
-                                            x="6"
-                                            y="12"
-                                            width="36"
-                                            height="24"
-                                            rx="3"
-                                            fill="#c9701d"
-                                        />
-                                        <rect
-                                            x="10"
-                                            y="17"
-                                            width="20"
-                                            height="3"
-                                            rx="1.5"
-                                            fill="#fdeee0"
-                                        />
-                                        <rect
-                                            x="10"
-                                            y="23"
-                                            width="28"
-                                            height="2.5"
-                                            rx="1.25"
-                                            fill="#f0b482"
-                                        />
-                                        <path
-                                            d="M12 31 C14 28.5 16 33 18 30.5 C20 28 22 32 24 29.5"
-                                            stroke="#fdeee0"
-                                            strokeWidth="1.5"
-                                            fill="none"
-                                        />
-                                        <circle
-                                            cx="34"
-                                            cy="30"
-                                            r="4"
-                                            fill="#f0b482"
-                                        />
-                                    </svg>
-                                ),
-                            },
-                        ].map((m) => (
-                            <div
-                                key={m.id}
-                                onClick={() => setPayMethod(m.id)}
-                                style={{
-                                    border:
-                                        payMethod === m.id
-                                            ? "2px solid #3b2a8a"
-                                            : "1px solid #e0e0e8",
-                                    borderRadius: 12,
-                                    padding: "14px 8px",
-                                    textAlign: "center",
-                                    cursor: "pointer",
-                                    background:
-                                        payMethod === m.id
-                                            ? "#f0effc"
-                                            : "white",
-                                    transition: "all .15s",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    gap: 8,
-                                }}
-                            >
-                                {m.logo}
-                                <div
-                                    style={{
-                                        fontSize: 12,
-                                        color:
-                                            payMethod === m.id
-                                                ? "#3b2a8a"
-                                                : "#555",
-                                        fontWeight:
-                                            payMethod === m.id ? 600 : 400,
-                                    }}
-                                >
-                                    {m.label}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Mobile sub-providers avec logos locaux */}
-                    {payMethod === "mobile" && (
-                        <div
-                            style={{
-                                display: "grid",
-                                gridTemplateColumns: "1fr 1fr 1fr",
-                                gap: 8,
-                                marginTop: 10,
-                            }}
-                        >
-                            {/* ── WAVE ── */}
-                            <div
-                                onClick={() => setMobileProvider("wave")}
-                                style={{
-                                    border:
-                                        mobileProvider === "wave"
-                                            ? "2px solid #1dc9fd"
-                                            : "1px solid #e0e0e8",
-                                    borderRadius: 10,
-                                    padding: "12px 8px",
-                                    textAlign: "center",
-                                    cursor: "pointer",
-                                    transition: "all .15s",
-                                    background:
-                                        mobileProvider === "wave"
-                                            ? "#e6faff"
-                                            : "white",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    gap: 6,
-                                }}
-                            >
-                                <img
-                                    src={withBasePath("", "/images/wave.jpg")}
-                                    alt="Wave"
-                                    style={{
-                                        width: 88,
-                                        height: 36,
-                                        objectFit: "contain",
-                                    }}
-                                />
-                                <span
-                                    style={{
-                                        fontSize: 11,
-                                        fontWeight:
-                                            mobileProvider === "wave"
-                                                ? 700
-                                                : 400,
-                                        color:
-                                            mobileProvider === "wave"
-                                                ? "#0099bb"
-                                                : "#888",
-                                    }}
-                                >
-                                    Wave
-                                </span>
-                            </div>
-
-                            {/* ── ORANGE MONEY ── */}
-                            <div
-                                onClick={() => setMobileProvider("orange")}
-                                style={{
-                                    border:
-                                        mobileProvider === "orange"
-                                            ? "2px solid #ff6600"
-                                            : "1px solid #e0e0e8",
-                                    borderRadius: 10,
-                                    padding: "12px 8px",
-                                    textAlign: "center",
-                                    cursor: "pointer",
-                                    transition: "all .15s",
-                                    background:
-                                        mobileProvider === "orange"
-                                            ? "#fff5ee"
-                                            : "white",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    gap: 6,
-                                }}
-                            >
-                                <img
-                                    src={withBasePath(
-                                        "",
-                                        "/images/OM-logo.jpg",
-                                    )}
-                                    alt="Orange Money"
-                                    style={{
-                                        width: 88,
-                                        height: 36,
-                                        objectFit: "contain",
-                                        background: "#111",
-                                        borderRadius: 6,
-                                        padding: 4,
-                                    }}
-                                />
-                                <span
-                                    style={{
-                                        fontSize: 11,
-                                        fontWeight:
-                                            mobileProvider === "orange"
-                                                ? 700
-                                                : 400,
-                                        color:
-                                            mobileProvider === "orange"
-                                                ? "#cc4400"
-                                                : "#888",
-                                    }}
-                                >
-                                    Orange Money
-                                </span>
-                            </div>
-
-                            {/* ── MTN MONEY ── */}
-                            <div
-                                onClick={() => setMobileProvider("mtn")}
-                                style={{
-                                    border:
-                                        mobileProvider === "mtn"
-                                            ? "2px solid #ffcc00"
-                                            : "1px solid #e0e0e8",
-                                    borderRadius: 10,
-                                    padding: "12px 8px",
-                                    textAlign: "center",
-                                    cursor: "pointer",
-                                    transition: "all .15s",
-                                    background:
-                                        mobileProvider === "mtn"
-                                            ? "#fffbe6"
-                                            : "white",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    gap: 6,
-                                }}
-                            >
-                                <img
-                                    src={withBasePath(
-                                        "",
-                                        "/images/mtn-logo.png",
-                                    )}
-                                    alt="MTN Money"
-                                    style={{
-                                        width: 88,
-                                        height: 36,
-                                        objectFit: "contain",
-                                        background: "#ffcc00",
-                                        borderRadius: 6,
-                                        padding: 4,
-                                    }}
-                                />
-                                <span
-                                    style={{
-                                        fontSize: 11,
-                                        fontWeight:
-                                            mobileProvider === "mtn"
-                                                ? 700
-                                                : 400,
-                                        color:
-                                            mobileProvider === "mtn"
-                                                ? "#996600"
-                                                : "#888",
-                                    }}
-                                >
-                                    MTN Money
-                                </span>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Espèces form */}
-                    {payMethod === "especes" && (
-                        <div
-                            style={{
-                                marginTop: 10,
-                                background: "#f8f8fc",
-                                borderRadius: 10,
-                                padding: 14,
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: 10,
-                            }}
-                        >
-                            <p
-                                style={{
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    color: "#444",
-                                    marginBottom: 2,
-                                }}
-                            >
-                                📋 Formulaire de remise en espèces
-                            </p>
-                            <div>
-                                <label style={labelStyle}>
-                                    Nom de la personne ayant reçu l'argent *
-                                </label>
-                                <input
-                                    style={inputStyle}
-                                    placeholder="Ex : Pasteur KOUAME"
-                                    value={cashForm.nom}
-                                    onChange={(e) =>
-                                        setCashForm((p) => ({
-                                            ...p,
-                                            nom: e.target.value,
-                                        }))
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <label style={labelStyle}>
-                                    Fonction / Rôle *
-                                </label>
-                                <input
-                                    style={inputStyle}
-                                    placeholder="Ex : Trésorier"
-                                    value={cashForm.fonction}
-                                    onChange={(e) =>
-                                        setCashForm((p) => ({
-                                            ...p,
-                                            fonction: e.target.value,
-                                        }))
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <label style={labelStyle}>
-                                    Date de remise *
-                                </label>
-                                <input
-                                    type="date"
-                                    style={inputStyle}
-                                    value={cashForm.date}
-                                    max={new Date().toISOString().split("T")[0]}
-                                    onChange={(e) =>
-                                        setCashForm((p) => ({
-                                            ...p,
-                                            date: e.target.value,
-                                        }))
-                                    }
-                                />
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Virement form */}
-                    {payMethod === "virement" && (
-                        <div
-                            style={{
-                                marginTop: 10,
-                                background: "#f8f8fc",
-                                borderRadius: 10,
-                                padding: 14,
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: 10,
-                            }}
-                        >
-                            <p
-                                style={{
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    color: "#444",
-                                    marginBottom: 2,
-                                }}
-                            >
-                                🏦 Détails du virement
-                            </p>
-                            <div>
-                                <label style={labelStyle}>
-                                    Référence du virement *
-                                </label>
-                                <input
-                                    style={inputStyle}
-                                    placeholder="Ex : VIR-2026-0042"
-                                    value={virementForm.reference}
-                                    onChange={(e) =>
-                                        setVirementForm((p) => ({
-                                            ...p,
-                                            reference: e.target.value,
-                                        }))
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <label style={labelStyle}>
-                                    Banque émettrice *
-                                </label>
-                                <input
-                                    style={inputStyle}
-                                    placeholder="Ex : SGBCI, BNI, BSIC…"
-                                    value={virementForm.banque}
-                                    onChange={(e) =>
-                                        setVirementForm((p) => ({
-                                            ...p,
-                                            banque: e.target.value,
-                                        }))
-                                    }
-                                />
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* Submit */}
-                <button
-                    onClick={handleSubmit}
-                    disabled={isSubmitting}
-                    style={{
-                        background: isSubmitting ? "#a09abe" : "#3b2a8a",
-                        color: "white",
-                        border: "none",
-                        borderRadius: 10,
-                        padding: "13px 0",
-                        fontSize: 14,
-                        fontWeight: 600,
-                        cursor: isSubmitting ? "not-allowed" : "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 8,
-                        transition: "background .2s",
-                    }}
-                >
-                    <CreditCard size={18} />
-                    {isSubmitting
-                        ? "Traitement…"
-                        : payMethod === "mobile"
-                          ? `Payer avec ${mobileProvider.charAt(0).toUpperCase() + mobileProvider.slice(1)} — ${fmt(montant)} XOF`
-                          : `Valider le paiement — ${fmt(montant)} XOF`}
-                </button>
-
-                <div
-                    style={{
-                        padding: "10px 14px",
-                        background:
-                            payMethod === "mobile" ? "#e6f1fb" : "#e6f1fb",
-                        borderRadius: 10,
-                        fontSize: 12,
-                        color: "#185fa5",
-                    }}
-                >
-                    {payMethod === "mobile"
-                        ? "💳 Confirmez votre paiement dans la fenêtre de paiement sécurisée."
-                        : "📝 Vous enregistrez manuellement ce paiement dans le système."}
-                </div>
-            </div>
-
-            {/* PaymentModal */}
-            <PaymentModal
-                isOpen={isPaymentModalOpen}
-                paymentUrl={paymentUrl}
-                paiementId={paymentPaiementId}
-                onClose={() => {
-                    setIsPaymentModalOpen(false);
-                    setPaymentUrl(null);
-                    setPaymentPaiementId(null);
-                }}
-                onSuccess={(result) => {
-                    setPaymentResult({
-                        status: "success",
-                        message: "Paiement réussi !",
-                        data: result,
-                    });
-                }}
-                onError={(error) => {
-                    setPaymentResult({
-                        status: "error",
-                        message: error || "Erreur lors du paiement",
-                    });
-                }}
-            />
-
-            {/* Résultat du paiement modal */}
-            {paymentResult && (
-                <div
-                    style={{
-                        position: "fixed",
-                        inset: 0,
-                        background: "rgba(0, 0, 0, 0.6)",
-                        zIndex: 1001,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        padding: "20px",
-                    }}
-                    onClick={() => setPaymentResult(null)}
-                >
-                    <div
-                        style={{
-                            background: "white",
-                            borderRadius: "12px",
-                            padding: "32px",
-                            maxWidth: "400px",
-                            boxShadow: "0 20px 60px rgba(0, 0, 0, 0.3)",
-                            textAlign: "center",
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        {paymentResult.status === "success" ? (
-                            <>
-                                <div
-                                    style={{
-                                        width: "64px",
-                                        height: "64px",
-                                        background: "#eaf3de",
-                                        borderRadius: "50%",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        margin: "0 auto 20px",
-                                    }}
-                                >
-                                    <CheckCircle
-                                        size={36}
-                                        style={{ color: "#1d9e75" }}
-                                    />
-                                </div>
-                                <h2
-                                    style={{
-                                        fontSize: "20px",
-                                        fontWeight: "600",
-                                        color: "#1a1a2e",
-                                        marginBottom: "12px",
-                                    }}
-                                >
-                                    {paymentResult.message}
-                                </h2>
-                                <p
-                                    style={{
-                                        fontSize: "14px",
-                                        color: "#888",
-                                        marginBottom: "24px",
-                                    }}
-                                >
-                                    Votre transaction a été traitée avec succès.
-                                </p>
-                            </>
-                        ) : (
-                            <>
-                                <div
-                                    style={{
-                                        width: "64px",
-                                        height: "64px",
-                                        background: "#fcebeb",
-                                        borderRadius: "50%",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        margin: "0 auto 20px",
-                                    }}
-                                >
-                                    <AlertTriangle
-                                        size={36}
-                                        style={{ color: "#e24b4a" }}
-                                    />
-                                </div>
-                                <h2
-                                    style={{
-                                        fontSize: "20px",
-                                        fontWeight: "600",
-                                        color: "#1a1a2e",
-                                        marginBottom: "12px",
-                                    }}
-                                >
-                                    Erreur de paiement
-                                </h2>
-                                <p
-                                    style={{
-                                        fontSize: "14px",
-                                        color: "#888",
-                                        marginBottom: "24px",
-                                    }}
-                                >
-                                    {paymentResult.message}
-                                </p>
-                            </>
-                        )}
-                        <button
-                            onClick={() => setPaymentResult(null)}
-                            style={{
-                                background: "#3b2a8a",
-                                color: "white",
-                                border: "none",
-                                padding: "10px 24px",
-                                borderRadius: "8px",
-                                fontSize: "14px",
-                                fontWeight: "600",
-                                cursor: "pointer",
-                            }}
-                        >
-                            Fermer
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
-function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
+function TabDons({ donsFamille }) {
     const { error, success } = useToast();
 
     // Notification au retour d'un paiement en ligne (PayDunya)
@@ -2039,7 +722,7 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
         const donStatus = params.get("don");
         if (!donStatus) return;
         if (donStatus === "success")
-            success("✅ Paiement confirmé. Merci pour votre don !");
+            success("Paiement confirmé. Merci pour votre don !");
         else if (donStatus === "cancelled")
             error("Paiement annulé.");
         else if (donStatus === "failed")
@@ -2047,7 +730,9 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
         else
             error("Erreur lors du traitement du don.");
         window.history.replaceState({}, "", window.location.pathname);
-    }, []);
+        // error/success proviennent de useToast (useCallback à deps vides) :
+        // stables, donc l'effet ne se redéclenche pas.
+    }, [error, success]);
 
     const totalDons = donsFamille.reduce((s, d) => s + (d.montant ?? 0), 0);
     const dons = donsFamille;
@@ -2061,7 +746,7 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
                 background: "#f0f4ff", border: "1px solid #d0d8f0",
                 borderRadius: 10, padding: "10px 14px", marginBottom: 18, fontSize: 13, color: "#444",
             }}>
-                <span style={{ fontSize: 18 }}>ℹ️</span>
+                <Info size={18} />
                 Les dons sont enregistrés par le trésorier de classe ou via un paiement en ligne. Voici l'historique des contributions de votre famille.
             </div>
 
@@ -2071,7 +756,7 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
                 borderRadius: 14, padding: "16px 20px", color: "white",
                 display: "flex", alignItems: "center", gap: 16, marginBottom: 20,
             }}>
-                <div style={{ fontSize: 28 }}>🎁</div>
+                <Gift size={28} />
                 <div>
                     <div style={{ fontSize: 11, opacity: 0.75, textTransform: "uppercase", letterSpacing: 1 }}>
                         Total des dons de la famille
@@ -2092,7 +777,7 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
                     textAlign: "center", padding: "40px 0", color: "#aaa", fontSize: 13,
                     background: "#fafafa", borderRadius: 12, border: "1px dashed #e0e0e0",
                 }}>
-                    <div style={{ fontSize: 32, marginBottom: 8 }}>🎁</div>
+                    <Gift size={32} style={{ marginBottom: 8 }} />
                     Aucun don enregistré pour votre famille.
                 </div>
             ) : (
@@ -2138,8 +823,7 @@ function TabDons({ membres, donsFamille, campagnesActives, familyInfo }) {
 /* ─────────────────────────────────────────
    TAB — HISTORIQUE
 ───────────────────────────────────────── */
-function TabHistorique({ historique, membres, cotisations, onOpenReceipt }) {
-    const [filterDate, setFilterDate] = useState("");
+function TabHistorique({ historique, membres, cotisations }) {
     const [filterType, setFilterType] = useState("");
     const [filterMembre, setFilterMembre] = useState("");
     const [filterStatus, setFilterStatus] = useState("");
@@ -2420,7 +1104,7 @@ function TabNotifications({ notifications }) {
                     background: "#fafafa", borderRadius: 12, border: "1px dashed #e0e0e0",
                     fontSize: 13,
                 }}>
-                    <div style={{ fontSize: 32, marginBottom: 8 }}>🔔</div>
+                    <Bell size={32} style={{ marginBottom: 8 }} />
                     Aucune notification pour le moment.
                 </div>
             )}
@@ -2514,22 +1198,6 @@ const sectionTitle = {
     color: "#1a1a2e",
     marginBottom: 16,
 };
-const labelStyle = {
-    display: "block",
-    fontSize: 11,
-    color: "#888",
-    marginBottom: 4,
-};
-const inputStyle = {
-    width: "100%",
-    padding: "9px 12px",
-    border: "0.5px solid #dde0ee",
-    borderRadius: 8,
-    fontSize: 13,
-    color: "#1a1a2e",
-    background: "white",
-    outline: "none",
-};
 const selectStyle = {
     padding: "6px 10px",
     border: "0.5px solid #dde0ee",
@@ -2616,7 +1284,7 @@ export default function ResponsableFamilleFinances({
             setFimecoEditing(false);
             success("Souscription enregistrée avec succès.");
             router.reload({ only: ["fimecoSouscription", "fimecoVersements"] });
-        } catch (e) {
+        } catch {
             error("Erreur lors de l'enregistrement de la souscription.");
         } finally {
             setFimecoSaving(false);
@@ -2663,12 +1331,12 @@ export default function ResponsableFamilleFinances({
     const unreadNotifs = notifs.filter((n) => !n.lu).length;
 
     const TABS = [
-        { id: "fimeco", label: "🏦 FIMECO" },
-        { id: "mes_cotisations", label: "📋 Mes cotisations" },
-        { id: "membres", label: "👥 Membres" },
-        { id: "dons", label: "🎁 Dons" },
-        { id: "historique", label: "📜 Historique" },
-        { id: "notifications", label: "🔔 Notifs", badge: unreadNotifs },
+        { id: "fimeco", label: "FIMECO" },
+        { id: "mes_cotisations", label: "Mes cotisations" },
+        { id: "membres", label: "Membres" },
+        { id: "dons", label: "Dons" },
+        { id: "historique", label: "Historique" },
+        { id: "notifications", label: "Notifs", badge: unreadNotifs },
     ];
 
     return (
@@ -2777,7 +1445,7 @@ export default function ResponsableFamilleFinances({
                             value: `${fmtCurrency(totalDues)}`,
                             color: totalDues > 0 ? "#e24b4a" : "#185fa5",
                             border: totalDues > 0 ? "#e24b4a" : "#185fa5",
-                            sub: totalDues > 0 ? "Action requise" : "À jour ✓",
+                            sub: totalDues > 0 ? "Action requise" : "À jour",
                             icon: (
                                 <CreditCard
                                     size={28}
