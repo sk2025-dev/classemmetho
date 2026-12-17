@@ -251,7 +251,13 @@ class ConducteurLiturgieFluxTest extends RoleTestCase
                 ->where('soumisesFlux.total', 3)
             );
 
-        // Recherche texte : référence, type, titre, contenu ou membre
+        // Recherche texte : référence, type, titre, contenu ou membre.
+        // Le LIKE est aussi appliqué au nom / prénom du membre (factory avec
+        // des noms aléatoires de Faker) : « Luc » doit rester un nom impossible
+        // à tirer, sinon un tirage chanceux produit un faux positif.
+        fake()->unique(true); // série Faker unique, indépendante du seed global
+        fake()->firstNameFemale();
+        fake()->lastName();
         $recherchee = $this->acte([
             'type_acte' => 'naissance',
             'statut' => 'SOUMISE',
