@@ -109,7 +109,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>📚 Documentation API - {{ config('app.name') }}</h1>
+        <h1>Documentation API - {{ config('app.name') }}</h1>
         <a href="{{ url('/') }}" class="back-link">← Retour à l'accueil</a>
     </div>
 

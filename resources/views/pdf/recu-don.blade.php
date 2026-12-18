@@ -192,7 +192,7 @@
                 <table class="info-table" cellpadding="0" cellspacing="0">
                     <tr>
                         <td class="info-label">Date</td>
-                        <td class="info-value">{{ $don->date_don->format('d/m/Y') }}</td>
+                        <td class="info-value">{{ $don->date_don?->format('d/m/Y') ?? '—' }}</td>
                     </tr>
                     <tr>
                         <td class="info-label">Mode de paiement</td>

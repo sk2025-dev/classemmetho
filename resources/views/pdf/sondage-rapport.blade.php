@@ -55,20 +55,20 @@
         $formatPercentage = fn ($value) => number_format((float) ($value ?? 0), 2, '.', '');
     @endphp
     <h1>Rapport de sondage</h1>
-    <div class="muted">{{ $scopeLabel ?? 'Sondage' }} - genere le {{ optional($generatedAt)->format('d/m/Y H:i') }}</div>
+    <div class="muted">{{ $scopeLabel ?? 'Sondage' }} - généré le {{ optional($generatedAt)->format('d/m/Y H:i') }}</div>
 
     <div class="section">
         <h2>{{ $survey['titre'] ?? 'Sondage' }}</h2>
         <div class="meta">
-            <div><strong>Code :</strong> {{ $survey['code'] ?? 'Non renseigne' }}</div>
-            <div><strong>Classe :</strong> {{ $survey['classe'] ?? 'Non renseignee' }}</div>
-            <div><strong>Createur :</strong> {{ $survey['createur'] ?? 'Non renseigne' }}</div>
-            <div><strong>Cible :</strong> {{ $survey['audience'] ?? 'Non renseignee' }}</div>
-            <div><strong>Statut :</strong> {{ $survey['statut'] ?? 'Non renseigne' }}</div>
-            <div><strong>Date de creation :</strong> {{ !empty($survey['dateCreation']) ? \Carbon\Carbon::parse($survey['dateCreation'])->format('d/m/Y') : 'Non definie' }}</div>
-            <div><strong>Date de cloture :</strong> {{ !empty($survey['dateEcheance']) ? \Carbon\Carbon::parse($survey['dateEcheance'])->format('d/m/Y') : 'Non definie' }}</div>
+            <div><strong>Code :</strong> {{ $survey['code'] ?? 'Non renseigné' }}</div>
+            <div><strong>Classe :</strong> {{ $survey['classe'] ?? 'Non renseignée' }}</div>
+            <div><strong>Créateur :</strong> {{ $survey['createur'] ?? 'Non renseigné' }}</div>
+            <div><strong>Cible :</strong> {{ $survey['audience'] ?? 'Non renseignée' }}</div>
+            <div><strong>Statut :</strong> {{ $survey['statut'] ?? 'Non renseigné' }}</div>
+            <div><strong>Date de création :</strong> {{ !empty($survey['dateCreation']) ? \Carbon\Carbon::parse($survey['dateCreation'])->format('d/m/Y') : 'Non définie' }}</div>
+            <div><strong>Date de clôture :</strong> {{ !empty($survey['dateEcheance']) ? \Carbon\Carbon::parse($survey['dateEcheance'])->format('d/m/Y') : 'Non définie' }}</div>
             <div><strong>Participants :</strong> {{ $survey['participants'] ?? 0 }}</div>
-            <div><strong>Reponses :</strong> {{ $survey['reponses'] ?? 0 }}</div>
+            <div><strong>Réponses :</strong> {{ $survey['reponses'] ?? 0 }}</div>
             <div><strong>Taux de participation :</strong> {{ $formatPercentage($survey['tauxParticipation'] ?? 0) }}%</div>
         </div>
         @if(!empty($survey['description']))
@@ -86,7 +86,7 @@
     </div>
 
     <div class="section">
-        <h2>Repartition des profils</h2>
+        <h2>Répartition des profils</h2>
         @foreach(($profileStats ?? []) as $profileSection)
             <h3>{{ $profileSection['title'] ?? 'Profil' }}</h3>
             <table class="grid">
@@ -100,13 +100,13 @@
                 <tbody>
                     @forelse(($profileSection['items'] ?? []) as $item)
                         <tr>
-                            <td>{{ $item['label'] ?? 'Non renseigne' }}</td>
+                            <td>{{ $item['label'] ?? 'Non renseigné' }}</td>
                             <td>{{ $item['count'] ?? 0 }}</td>
                             <td>{{ $formatPercentage($item['percentage'] ?? 0) }}%</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="3">Aucune donnee disponible.</td>
+                            <td colspan="3">Aucune donnée disponible.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -119,8 +119,8 @@
         @foreach(($responseStats ?? []) as $question)
             <h3>{{ $question['title'] ?? 'Question' }}</h3>
             <div class="muted">
-                Type : {{ $question['type'] ?? 'Non renseigne' }} |
-                Reponses enregistrees : {{ $question['answersCount'] ?? 0 }}
+                Type : {{ $question['type'] ?? 'Non renseigné' }} |
+                Réponses enregistrées : {{ $question['answersCount'] ?? 0 }}
             </div>
 
             @if(($question['type'] ?? null) !== 'text' && !empty($question['optionStats']))

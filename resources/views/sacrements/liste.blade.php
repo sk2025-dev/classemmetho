@@ -39,11 +39,55 @@
         .badge-info { background: #d1ecf1; color: #0c5460; }
     </style>
 </head>
+@php
+    // Libellés français : aucun statut ni type technique ne doit apparaître en brut.
+    $etatsListe = [
+        'brouillon' => 'Brouillon',
+        'bureau' => 'En cours de validation au bureau des conducteurs',
+        'pasteur' => 'En cours de validation par le pasteur',
+        'validee' => 'Validée',
+        'refusee' => 'Refusée',
+        'retour_conducteur' => 'Renvoyée au conducteur',
+        'retour_bureau' => 'Renvoyée au bureau des conducteurs',
+    ];
+    $etatsActions = [
+        'transmission_bureau' => 'Liste transmise au bureau des conducteurs',
+        'transmission_pasteur' => 'Liste transmise au pasteur',
+        'decision_candidat_pasteur' => 'Décision du pasteur sur le candidat',
+        'refus_candidat' => 'Candidat refusé par le bureau des conducteurs',
+        'valider_conducteur' => 'Liste validée par le conducteur',
+        'refuser_conducteur' => 'Liste refusée par le conducteur',
+        'retourner_conducteur' => 'Liste renvoyée au conducteur',
+        'valider_bureau' => 'Liste validée par le bureau des conducteurs',
+        'refuser_bureau' => 'Liste refusée par le bureau des conducteurs',
+        'retourner_bureau' => 'Liste renvoyée au bureau des conducteurs',
+        'valider_pasteur' => 'Liste validée par le pasteur',
+        'refuser_pasteur' => 'Liste refusée par le pasteur',
+        'retourner_pasteur' => 'Liste renvoyée au pasteur',
+        'archivage_campagne' => 'Campagne archivée',
+        'archivage' => 'Archivage',
+    ];
+    $typesSacrement = [
+        'bapteme' => 'Baptême',
+        'premiere_communion' => 'Première communion',
+        'bapteme_premiere_communion' => 'Baptême et première communion',
+    ];
+    $formaterDateJournal = function ($date) {
+        if (empty($date)) {
+            return '';
+        }
+        try {
+            return \Carbon\Carbon::parse($date)->format('d/m/Y H:i');
+        } catch (\Throwable $e) {
+            return (string) $date;
+        }
+    };
+@endphp
 <body>
     <div class="header">
         <h1>Inscriptions baptême et première communion</h1>
-        <p>{{ $liste->campagne->titre }} — Classe {{ $liste->classe->nom }} — Version {{ $liste->version }}</p>
-        <p>État : <span class="status">{{ $liste->statut }}</span>. Liste figée à la transmission.</p>
+        <p>{{ $liste->campagne?->titre ?? 'Campagne non renseignée' }} — Classe {{ $liste->classe?->nom ?? '—' }} — Version {{ $liste->version }}</p>
+        <p>État : <span class="status">{{ $etatsListe[mb_strtolower((string) ($liste->statut ?? ''))] ?? ucfirst(mb_strtolower((string) ($liste->statut ?? '—'))) }}</span>. Liste figée à la transmission.</p>
     </div>
 
     <table>
@@ -61,7 +105,7 @@
             <tr>
                 <td>{{ $c['reference'] ?? '' }}</td>
                 <td>{{ $c['nom'] ?? '' }}</td>
-                <td>{{ str_replace('_', ' ', $c['type'] ?? '') }}</td>
+                <td>{{ $typesSacrement[mb_strtolower((string) ($c['type'] ?? ''))] ?? ucfirst(mb_strtolower((string) ($c['type'] ?? '—'))) }}</td>
                 <td>
                     @if(isset($c['controle']['observe_le']))
                         {{ \Carbon\Carbon::parse($c['controle']['observe_le'])->format('d/m/Y') }}
@@ -92,7 +136,7 @@
     <div class="section">
         <h2>Décisions</h2>
         @foreach($liste->journal as $e)
-            <p>{{ $e['date'] ?? '' }} — {{ $e['acteur'] ?? '' }} : {{ $e['action'] ?? '' }}. {{ $e['commentaire'] ?? '' }}</p>
+            <p>{{ $formaterDateJournal($e['date'] ?? null) }} — {{ $e['acteur'] ?? '' }} : {{ $etatsActions[mb_strtolower((string) ($e['action'] ?? ''))] ?? ucfirst(mb_strtolower((string) ($e['action'] ?? '—'))) }}. {{ $e['commentaire'] ?? '' }}</p>
         @endforeach
     </div>
 </body>

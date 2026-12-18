@@ -19,19 +19,8 @@ $typeColors = [
     'annonce_liturgique' => '#6366f1',
 ];
 
-$typeEmojis = [
-    'priere' => '🙏',
-    'grace' => '🙌',
-    'deces' => '⚰️',
-    'felicitations' => '🎉',
-    'generale' => '📢',
-    'annonce' => '📣',
-    'annonce_liturgique' => '🕊️',
-];
-
 $typeLabel = $typeLabels[$acte->type_acte] ?? 'Annonce';
 $typeColor = $typeColors[$acte->type_acte] ?? '#10b981';
-$typeEmoji = $typeEmojis[$acte->type_acte] ?? '📣';
 
 $statusLabels = [
     'SOUMISE' => 'Soumise',
@@ -289,7 +278,6 @@ $statusLabels = [
                 </div>
             </div>
             <div class="header-right">
-                <div class="badge-emoji">{{ $typeEmoji }}</div>
                 <div class="badge-type">
                     <span class="dot"></span>
                     {{ strtoupper($typeLabel) }}
@@ -305,7 +293,7 @@ $statusLabels = [
                 </div>
                 <div class="card">
                     <div class="label">Statut</div>
-                    <div class="value">{{ $statusLabels[$acte->statut] ?? $acte->statut }}</div>
+                    <div class="value">{{ $statusLabels[$acte->statut] ?? 'Statut non renseigné' }}</div>
                 </div>
                 <div class="card">
                     <div class="label">Conducteur</div>

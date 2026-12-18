@@ -8,7 +8,18 @@ $classe = $createur->classe->nom ?? ($acte->classe->nom ?? '');
 $dateCulte = !empty($acte->date_souhaitee) ? Carbon::parse($acte->date_souhaitee)->format('d/m/Y') : '';
 $heureCulte = $details['heure'] ?? '';
 $nomEnfant = $details['nom_enfant'] ?? ($details['nom_concerne'] ?? '');
-$dateLieuNaissance = $details['date_naissance'] ?? ($details['lieu_naissance'] ?? '');
+// « Date et lieu de naissance » : on combine les deux informations au lieu
+// de faire retomber la date sur le lieu (bug de fallback en chaîne).
+$dateNaissance = '';
+if (!empty($details['date_naissance'])) {
+    try {
+        $dateNaissance = Carbon::parse($details['date_naissance'])->format('d/m/Y');
+    } catch (\Throwable $e) {
+        $dateNaissance = (string) $details['date_naissance'];
+    }
+}
+$lieuNaissance = trim((string) ($details['lieu_naissance'] ?? ''));
+$dateLieuNaissance = trim($dateNaissance . ($lieuNaissance !== '' ? ' — ' . $lieuNaissance : '')) ?: '—';
 
 $conducteur = $acte->conducteur ?? null;
 $pasteur = $acte->pasteur ?? null;

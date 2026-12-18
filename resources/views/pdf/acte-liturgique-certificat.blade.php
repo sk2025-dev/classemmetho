@@ -41,7 +41,7 @@
          *  ZONE 3 – Médiane     : 18mm  (séparateur décoratif)
          *  ZONE 4 – Signature   : 60mm  (pasteur + sceau + date)
          *  ZONE 5 – Pied        : 32mm  (réf + mention légale)
-         *  TOTAL                : 210mm ✓
+         *  TOTAL                : 210mm
          * ══════════════════════════════════════════════════════
          */
 
@@ -407,7 +407,7 @@
             */
             $typeIcons = [
 
-            // 💧 BAPTÊME — goutte d'eau
+            // BAPTÊME — goutte d'eau
             'bapteme' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <path d="M16 4 C16 4 7 16 7 21 C7 26 11 29 16 29 C21 29 25 26 25 21 C25 16 16 4 16 4Z"
                     fill="#1E40AF" opacity="0.85" />
@@ -416,7 +416,7 @@
                 <ellipse cx="12" cy="19" rx="2" ry="3" fill="#ffffff" opacity="0.4" />
             </svg>',
 
-            // 💍 MARIAGE — bague avec pierre
+            // MARIAGE — bague avec pierre
             'mariage' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="16" cy="18" r="9" fill="none" stroke="#B6C01A" stroke-width="3.5" />
                 <circle cx="16" cy="18" r="5.5" fill="none" stroke="#6B46C155" stroke-width="1" />
@@ -426,7 +426,7 @@
                     fill="#B6C01A" opacity="0.7" />
             </svg>',
 
-            // 🕊 FUNÉRAILLES — colombe stylisée
+            // FUNÉRAILLES — colombe stylisée
             'funerailles' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <ellipse cx="17" cy="17" rx="7" ry="5" fill="#9098b4" opacity="0.8" />
                 <path d="M10 17 C6 14 4 10 8 9 C10 8.5 11 10 10 12" fill="#6B46C1" opacity="0.75" />
@@ -436,7 +436,7 @@
                 <path d="M14 22 L15 26 L16 22" fill="#9098b4" opacity="0.6" />
             </svg>',
 
-            // ✝ DÉCÈS — croix latine
+            // DÉCÈS — croix latine
             'deces' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <rect x="14" y="4" width="4" height="24" rx="1" fill="#0F1E40" opacity="0.8" />
                 <rect x="7" y="10" width="18" height="4" rx="1" fill="#0F1E40" opacity="0.8" />
@@ -444,7 +444,7 @@
                 <rect x="7.5" y="10.5" width="17" height="3" rx="0.5" fill="#6B46C1" opacity="0.3" />
             </svg>',
 
-            // 🙏 REMERCIEMENT — étoile rayonnante
+            // REMERCIEMENT — étoile rayonnante
             'remerciement' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="16" cy="16" r="6" fill="#B6C01A" opacity="0.9" />
                 <line x1="16" y1="4" x2="16" y2="8" stroke="#B6C01A" stroke-width="2" stroke-linecap="round" />
@@ -458,7 +458,7 @@
                 <circle cx="16" cy="16" r="3" fill="#ffffff" opacity="0.6" />
             </svg>',
 
-            // 🌟 FÉLICITATIONS — étoile à 5 branches
+            // FÉLICITATIONS — étoile à 5 branches
             'felicitations' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <polygon points="16,3 19.5,12 29,12 21.5,18 24.5,28 16,22 7.5,28 10.5,18 3,12 12.5,12"
                     fill="#B6C01A" opacity="0.9" />
@@ -467,7 +467,7 @@
                 <circle cx="16" cy="16" r="3" fill="#6B46C1" opacity="0.7" />
             </svg>',
 
-            // 👶 NAISSANCE — petit soleil / étoile naissante
+            // NAISSANCE — petit soleil / étoile naissante
             'naissance' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="16" cy="16" r="7" fill="#B6C01A" opacity="0.9" />
                 <line x1="16" y1="3" x2="16" y2="7" stroke="#B6C01A" stroke-width="2.5" stroke-linecap="round" />
@@ -481,7 +481,7 @@
                 <circle cx="16" cy="16" r="4" fill="#ffffff" opacity="0.5" />
             </svg>',
 
-            // 🍞 COMMUNION — calice / coupe
+            // COMMUNION — calice / coupe
             'communion' => '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
                 <path d="M9 6 L23 6 L20 16 C20 20 18 22 16 22 C14 22 12 20 12 16 Z"
                     fill="#6B46C1" opacity="0.85" />
