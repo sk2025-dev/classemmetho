@@ -463,7 +463,7 @@ class SacrementController extends Controller
             // (format non de confiance force en attachment).
             DocumentAuditService::record(
                 $piece->acte->id,
-                'Piece jointe',
+                'Pièce jointe',
                 $piece->original_name,
                 $apercuEffectue ? 'apercu' : 'telechargement',
                 $request->user(),
@@ -474,7 +474,7 @@ class SacrementController extends Controller
 
         DocumentAuditService::record(
             $piece->acte->id,
-            'Piece jointe',
+            'Pièce jointe',
             $piece->original_name,
             'telechargement',
             $request->user(),
@@ -510,15 +510,25 @@ class SacrementController extends Controller
         }
         abort_unless($celebration, 422, 'Le sacrement doit avoir été confirmé par le pasteur.');
 
+        // Libellé lisible pour l'historique : aucun type technique en brut.
+        $libelleType = match ($type) {
+            'bapteme' => 'baptême',
+            'premiere_communion' => 'première communion',
+            'bapteme_premiere_communion' => 'baptême et première communion',
+            default => mb_strtolower(str_replace('_', ' ', $type)),
+        };
+        $referenceRegistre = trim((string) ($celebration['reference'] ?? '')) ?: ('registre-acte-'.$acte->id);
+        $nomFichier = $referenceRegistre.'-v'.($celebration['version'] ?? 1);
+
         DocumentAuditService::record(
             $acte->id,
-            'Certificat de '.str_replace('_', ' ', $type),
-            $celebration['reference'].'-v'.($celebration['version'] ?? 1),
+            'Certificat de '.$libelleType,
+            $nomFichier,
             'export',
             $request->user(),
         );
 
-        return Pdf::loadView('sacrements.certificat', compact('acte', 'celebration', 'type', 'ancienneVersion'))->download($celebration['reference'].'-v'.($celebration['version'] ?? 1).'.pdf');
+        return Pdf::loadView('sacrements.certificat', compact('acte', 'celebration', 'type', 'ancienneVersion'))->download($nomFichier.'.pdf');
     }
 
     public function listPdf(Request $request, ListeSacrement $liste)

@@ -65,21 +65,24 @@ class ClasseController extends Controller
      */
     public function show(Classe $classe)
     {
-        $classe->load(['users', 'families.responsable', 'families.members.user']);
+        // Correction : la relation 'members' n'existe pas sur Family — les
+        // membres d'une famille sont ses utilisateurs (Family::users(),
+        // hasMany User via family_id). L'ancien code levait une
+        // RelationNotFoundException (500) sur GET /admin/classes/{classe}.
+        $classe->load(['users', 'families.responsable', 'families.users']);
 
         // Préparer les données pour les familles
         $families = $classe->families->map(function ($family) {
-            $members = $family->members->map(function ($member) {
+            $members = $family->users->map(function ($member) {
                 return [
                     'id' => $member->id,
-                    'nom' => $member->user?->nom,
-                    'prenom' => $member->user?->prenom,
-                    'email' => $member->user?->email,
-                    'telephone' => $member->user?->telephone,
+                    'nom' => $member->nom,
+                    'prenom' => $member->prenom,
+                    'email' => $member->email,
+                    'telephone' => $member->telephone,
                     'relation' => $member->relation,
-                    'statut' => $member->statut,
+                    'statut' => $member->status,
                     'role' => $member->role,
-                    'baptise' => $member->baptise,
                 ];
             });
 
@@ -93,7 +96,7 @@ class ClasseController extends Controller
                 'responsable_tel' => optional($family->responsable)->telephone,
                 'quartier' => $family->quartier,
                 'adresse' => $family->adresse,
-                'members_count' => $family->members->count(),
+                'members_count' => $family->users->count(),
                 'members' => $members,
                 'created_at' => $family->created_at,
             ];
@@ -115,7 +118,7 @@ class ClasseController extends Controller
             'nombre_membres' => $classe->users->where('role', '!=', 'admin')->count(),
             'created_at' => $classe->created_at ? $classe->created_at->format('d/m/Y H:i') : '-',
             'total_families' => $classe->families->count(),
-            'total_members' => $classe->families->sum(fn($f) => $f->members->count()),
+            'total_members' => $classe->families->sum(fn($f) => $f->users->count()),
             'membres' => $classe->users->map(function ($u) {
                 return [
                     'id' => $u->id,

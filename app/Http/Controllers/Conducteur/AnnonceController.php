@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
 use App\Models\ActeLiturgiqueHistorique;
 use App\Models\User;
+use App\Services\DocumentAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -425,7 +426,13 @@ class AnnonceController extends Controller
             'logoDataUri' => $logoDataUri,
         ])->setPaper('a4', 'portrait');
 
+        $libelle = $acte->type_acte === 'priere' ? 'Fiche de prière' : "Fiche d'annonce";
+
+        // Consultation en ligne : tracée dans l'historique de l'annonce
+        DocumentAuditService::record($acte->id, $libelle, null, 'apercu', $user);
+
         $prefix = $acte->type_acte === 'priere' ? 'Priere' : 'Annonce';
+
         return $pdf->stream("{$prefix}_{$acte->reference}.pdf");
     }
 }

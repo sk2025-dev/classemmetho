@@ -1103,10 +1103,13 @@ class LiturgieController extends Controller
                 $filename = 'fiche-conducteur-' . ($actes->first()->reference ?: ('acte-' . $actes->first()->id)) . '.pdf';
 
                 if ($request->query('preview')) {
+                    // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+                    DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur (regroupée)', null, 'apercu', $user);
+
                     return $pdf->stream($filename);
                 }
 
-                DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur (regroupee)', null, 'telechargement', $user);
+                DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur (regroupée)', null, 'telechargement', $user);
 
                 return $pdf->download($filename);
             } catch (\Throwable $e) {
@@ -1175,6 +1178,9 @@ class LiturgieController extends Controller
             $filename = 'fiche-conducteur-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
             if ($request->query('preview')) {
+                // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+                DocumentAuditService::record($acte->id, 'Fiche du conducteur', null, 'apercu', $user);
+
                 return $pdf->stream($filename);
             }
 
@@ -1286,7 +1292,7 @@ class LiturgieController extends Controller
             ], 500);
         }
 
-        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur', 'envoyee par email a '.$payload['destinataire'], 'export', $user);
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur', 'envoyée par courriel à '.$payload['destinataire'], 'export', $user);
 
         $actes->each(function (ActeLiturgique $acte) use ($payload, $user) {
             $details = (array) ($acte->details ?? []);
@@ -1366,11 +1372,16 @@ class LiturgieController extends Controller
         $prefix = $acte->type_acte === 'priere' ? 'Priere' : 'Acte';
         $filename = "{$prefix}_{$acte->reference}.pdf";
 
+        $libelleFiche = $prefix === 'Priere' ? 'Fiche de prière' : 'Fiche de demande';
+
         if ($request->query('preview')) {
+            // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+            DocumentAuditService::record($acte->id, $libelleFiche, null, 'apercu', $user);
+
             return $pdf->stream($filename);
         }
 
-        DocumentAuditService::record($acte->id, $prefix === 'Priere' ? 'Fiche de priere' : 'Fiche de demande', null, 'telechargement', $user);
+        DocumentAuditService::record($acte->id, $libelleFiche, null, 'telechargement', $user);
 
         return $pdf->download($filename);
     }

@@ -52,29 +52,33 @@ class PresencesController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, ['Dashboard', 'Valeur']);
+            // Libellés français accentués ; le niveau d'alerte est traduit
+            // (aucun code technique type « high » dans le fichier).
+            $niveaux = ['high' => 'Élevé', 'medium' => 'Moyen', 'low' => 'Faible'];
+
+            fputcsv($out, ['Tableau de bord', 'Valeur']);
             fputcsv($out, ['Classes actives', $data['stats']['total_classes'] ?? 0]);
-            fputcsv($out, ['Total membres', $data['stats']['total_membres'] ?? 0]);
-            fputcsv($out, ['Presents derniere activite', $data['stats']['presents_dernier'] ?? 0]);
-            fputcsv($out, ['Absences recurrentes', $data['stats']['absences_recurrentes'] ?? 0]);
+            fputcsv($out, ['Total des membres', $data['stats']['total_membres'] ?? 0]);
+            fputcsv($out, ['Présents à la dernière activité', $data['stats']['presents_dernier'] ?? 0]);
+            fputcsv($out, ['Absences récurrentes', $data['stats']['absences_recurrentes'] ?? 0]);
             fputcsv($out, []);
 
             fputcsv($out, ['Par classe']);
-            fputcsv($out, ['Classe', 'Taux (%)', 'Presents', 'Total']);
+            fputcsv($out, ['Classe', 'Taux (%)', 'Présents', 'Total']);
             foreach ($data['classesData'] as $row) {
                 fputcsv($out, [$row['name'], $row['pct'], $row['present'], $row['total']]);
             }
             fputcsv($out, []);
 
-            fputcsv($out, ['Par activite']);
-            fputcsv($out, ['Activite', 'Taux (%)', 'Presents', 'Total']);
+            fputcsv($out, ['Par activité']);
+            fputcsv($out, ['Activité', 'Taux (%)', 'Présents', 'Total']);
             foreach ($data['activitesData'] as $row) {
                 fputcsv($out, [$row['name'], $row['pct'], $row['present'], $row['total']]);
             }
             fputcsv($out, []);
 
-            fputcsv($out, ['Par periode']);
-            fputcsv($out, ['Mois', 'Taux (%)', 'Presents', 'Total']);
+            fputcsv($out, ['Par période']);
+            fputcsv($out, ['Mois', 'Taux (%)', 'Présents', 'Total']);
             foreach ($data['periodesData'] as $row) {
                 fputcsv($out, [$row['mois'], $row['pct'], $row['present'], $row['total']]);
             }
@@ -83,7 +87,8 @@ class PresencesController extends Controller
             fputcsv($out, ['Alertes absences']);
             fputcsv($out, ['Nom', 'Classe', 'Absences', 'Niveau']);
             foreach ($data['alertesData'] as $row) {
-                fputcsv($out, [$row['name'], $row['classe'], $row['absences'], $row['level']]);
+                $niveau = mb_strtolower((string) ($row['level'] ?? ''));
+                fputcsv($out, [$row['name'], $row['classe'], $row['absences'], $niveaux[$niveau] ?? ucfirst($niveau)]);
             }
             fputcsv($out, []);
 

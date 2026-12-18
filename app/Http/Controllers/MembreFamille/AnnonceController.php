@@ -5,6 +5,7 @@ namespace App\Http\Controllers\MembreFamille;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
+use App\Services\DocumentAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -88,7 +89,17 @@ class AnnonceController extends Controller
             'logoDataUri' => $logoDataUri,
         ])->setPaper('a4', 'portrait');
 
+        // Tracé dans l'historique de l'annonce, comme les autres espaces
+        DocumentAuditService::record(
+            $acte->id,
+            $acte->type_acte === 'priere' ? 'Fiche de prière' : "Fiche d'annonce",
+            null,
+            'telechargement',
+            $user,
+        );
+
         $prefix = $acte->type_acte === 'priere' ? 'Priere' : 'Annonce';
+
         return $pdf->download("{$prefix}_{$acte->reference}.pdf");
     }
 }

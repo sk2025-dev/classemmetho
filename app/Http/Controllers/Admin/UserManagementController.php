@@ -336,6 +336,12 @@ class UserManagementController extends Controller
         $callback = function () use ($users) {
             $file = fopen('php://output', 'w');
 
+            // Libellés français : aucun code technique brut dans l'export.
+            $libellesStatut = [
+                'active'   => 'Actif',
+                'inactive' => 'Inactif',
+            ];
+
             // En-têtes CSV
             fputcsv($file, [
                 'ID',
@@ -361,8 +367,8 @@ class UserManagementController extends Controller
                     $user->prenom,
                     $user->email,
                     $user->telephone,
-                    $user->role,
-                    $user->statut,
+                    User::roleLabel($user->role),
+                    $libellesStatut[$user->status] ?? ($user->status ? ucfirst($user->status) : '—'),
                     $user->genre,
                     $user->date_naissance ? $user->date_naissance->format('d/m/Y') : '',
                     $user->profession,

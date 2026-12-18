@@ -7,6 +7,7 @@ use App\Models\ActeLiturgique;
 use App\Models\ActeLiturgiquePieceJointe;
 use App\Models\User;
 use App\Services\ActeLiturgiqueService;
+use App\Services\DocumentAuditService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -420,6 +421,16 @@ class LiturgieController extends Controller
                 ])->setPaper('a4', 'portrait');
 
                 $filename = 'fiche-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
+
+                // Tracé dans l'historique, comme pour les autres espaces
+                DocumentAuditService::record(
+                    $acte->id,
+                    'Fiche liturgique',
+                    null,
+                    $preview ? 'apercu' : 'telechargement',
+                    $user,
+                );
+
                 return $this->respondWithPdf($pdf, $filename, $preview);
             } catch (\Throwable $e) {
                 Log::error('Echec generation fiche membre-famille', [
@@ -471,6 +482,15 @@ class LiturgieController extends Controller
             ])->setPaper('a4', 'landscape');
 
             $filename = 'certificat-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
+
+            // Tracé dans l'historique, comme pour les autres espaces
+            DocumentAuditService::record(
+                $acte->id,
+                'Certificat liturgique',
+                null,
+                $preview ? 'apercu' : 'telechargement',
+                $user,
+            );
 
             return $this->respondWithPdf($pdf, $filename, $preview);
         } catch (\Throwable $e) {

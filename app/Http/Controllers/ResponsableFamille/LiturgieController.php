@@ -307,7 +307,10 @@ class LiturgieController extends Controller
 
                 $filename = 'fiche-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
-                if (! $preview) {
+                if ($preview) {
+                    // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+                    DocumentAuditService::record($acte->id, 'Fiche liturgique', null, 'apercu', $user);
+                } else {
                     DocumentAuditService::record($acte->id, 'Fiche liturgique', null, 'telechargement', $user);
                 }
 
@@ -388,7 +391,10 @@ class LiturgieController extends Controller
 
             $filename = 'certificat-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
-            if (! $preview) {
+            if ($preview) {
+                // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+                DocumentAuditService::record($acte->id, 'Certificat liturgique', null, 'apercu', $user);
+            } else {
                 DocumentAuditService::record($acte->id, 'Certificat liturgique', null, 'telechargement', $user);
             }
 
@@ -658,7 +664,7 @@ class LiturgieController extends Controller
 
             $prefix = $acte->type_acte === 'priere' ? 'Priere' : 'Acte';
 
-            DocumentAuditService::record($acte->id, $prefix === 'Priere' ? 'Fiche de priere' : 'Fiche de demande', null, 'telechargement', $user);
+            DocumentAuditService::record($acte->id, $prefix === 'Priere' ? 'Fiche de prière' : 'Fiche de demande', null, 'telechargement', $user);
 
             return $pdf->download("{$prefix}_{$acte->reference}.pdf");
         } catch (\Throwable $e) {

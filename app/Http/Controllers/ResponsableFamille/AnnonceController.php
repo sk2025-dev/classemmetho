@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ResponsableFamille;
 use App\Http\Controllers\Controller;
 use App\Models\ActeLiturgique;
 use App\Models\User;
+use App\Services\DocumentAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -292,8 +293,24 @@ class AnnonceController extends Controller
             'methoDataUri' => $methoDataUri,
         ])->setPaper('a4', 'portrait');
 
+        // Consultation en ligne : tracée dans l'historique de l'annonce
+        DocumentAuditService::record($acte->id, $this->libelleFicheAnnonce($typeActe), null, 'apercu', $user);
+
         $prefix = in_array($typeActe, ['priere', 'grace', 'felicitations']) ? 'Priere' : 'Fiche';
+
         return $pdf->stream("{$prefix}_{$acte->reference}.pdf");
+    }
+
+    /** Libellé lisible de la fiche, pour l'historique et les rapports. */
+    private function libelleFicheAnnonce(string $typeActe): string
+    {
+        return match ($typeActe) {
+            'priere' => 'Fiche de prière',
+            'grace' => 'Fiche de grâce',
+            'felicitations' => 'Fiche de félicitations',
+            'deces' => "Fiche d'annonce (décès)",
+            default => "Fiche d'annonce",
+        };
     }
 
     private function buildImageDataUri(string $path): ?string

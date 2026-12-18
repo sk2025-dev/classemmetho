@@ -875,7 +875,7 @@ class LiturgieController extends Controller
                     'logoDataUri' => $logoDataUri,
                     'generatedBy' => $actes->first()->conducteur ?? $actes->first()->classe?->conducteur,
                     'generatedAt' => $actes->first()->updated_at ?? now(),
-                    'documentLabel' => 'Fiche recue du conducteur',
+                    'documentLabel' => 'Fiche reçue du conducteur',
                 ])->setPaper('a4', 'portrait');
             } catch (\Throwable $e) {
                 $firstActe = $actes->first();
@@ -903,7 +903,7 @@ class LiturgieController extends Controller
                 return $pdf->stream($filename);
             }
 
-            DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche conducteur (regroupee)', null, 'telechargement', $request->user());
+            DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche du conducteur (regroupée)', null, 'telechargement', $request->user());
 
             return $pdf->download($filename);
         }
@@ -946,7 +946,7 @@ class LiturgieController extends Controller
             'logoDataUri' => $logoDataUri,
             'generatedBy' => $acte->conducteur ?? $acte->classe?->conducteur,
             'generatedAt' => $acte->updated_at ?? now(),
-            'documentLabel' => 'Fiche recue du conducteur',
+            'documentLabel' => 'Fiche reçue du conducteur',
             'signatureBureauConducteurDataUri' => $bureauSig,
             'bureauConducteurSignatureDataUri' => $bureauSig,
         ];
@@ -980,10 +980,13 @@ class LiturgieController extends Controller
         $filename = 'fiche-conducteur-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
         if ($request->query('preview')) {
+            // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+            DocumentAuditService::record($acte->id, 'Fiche reçue du conducteur', null, 'apercu', $request->user());
+
             return $pdf->stream($filename);
         }
 
-        DocumentAuditService::record($acte->id, 'Fiche recue du conducteur', null, 'telechargement', $request->user());
+        DocumentAuditService::record($acte->id, 'Fiche reçue du conducteur', null, 'telechargement', $request->user());
 
         return $pdf->download($filename);
     }
@@ -1058,6 +1061,9 @@ class LiturgieController extends Controller
             $filename = 'fiche-pasteur-mariage-' . now()->format('Ymd-His') . '.pdf';
 
             if ($request->query('preview')) {
+                // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+                DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des mariages', null, 'apercu', $request->user());
+
                 return $pdf->stream($filename);
             }
 
@@ -1124,6 +1130,9 @@ class LiturgieController extends Controller
         $filename = 'fiche-pasteur-' . ($acte->reference ?: ('acte-' . $acte->id)) . '.pdf';
 
         if ($request->query('preview')) {
+            // Aperçu en ligne : tracé dans l'historique comme les téléchargements
+            DocumentAuditService::record($acte->id, 'Fiche du pasteur', null, 'apercu', $request->user());
+
             return $pdf->stream($filename);
         }
 
@@ -1246,7 +1255,7 @@ class LiturgieController extends Controller
             ], 500);
         }
 
-        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des mariages', 'envoyee par email a '.$payload['destinataire'], 'export', $user);
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des mariages', 'envoyée par courriel à '.$payload['destinataire'], 'export', $user);
 
         $actes->each(function (ActeLiturgique $acte) use ($payload, $user) {
             $details = (array) ($acte->details ?? []);
@@ -1291,6 +1300,10 @@ class LiturgieController extends Controller
             'documentLabel' => 'Fiche finale des baptêmes',
             'generatedAt' => now(),
         ])->setPaper('a4', 'landscape');
+
+        // La liste est toujours affichée en ligne : tracée dans l'historique
+        // de chaque baptême comme un aperçu du document.
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des baptêmes', null, 'apercu', $request->user());
 
         return $pdf->stream('liste-baptemes-' . now()->format('Ymd') . '.pdf');
     }
@@ -1379,7 +1392,7 @@ class LiturgieController extends Controller
             ], 500);
         }
 
-        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des baptemes', 'envoyee par email a '.$payload['destinataire'], 'export', $user);
+        DocumentAuditService::recordForMany($actes->pluck('id'), 'Fiche finale des baptêmes', 'envoyée par courriel à '.$payload['destinataire'], 'export', $user);
 
         $actes->each(function (ActeLiturgique $acte) use ($payload, $user) {
             $details = (array) ($acte->details ?? []);
@@ -1452,7 +1465,7 @@ class LiturgieController extends Controller
 
         $ref = $acte->reference ?? $acte->id;
 
-        DocumentAuditService::record($acte->id, 'Fiche de priere', null, 'telechargement', Auth::user());
+        DocumentAuditService::record($acte->id, 'Fiche de prière', null, 'telechargement', Auth::user());
 
         return $pdf->download("Fiche-Priere_{$ref}.pdf");
     }

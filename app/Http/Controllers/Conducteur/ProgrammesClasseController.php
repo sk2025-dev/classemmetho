@@ -383,6 +383,13 @@ class ProgrammesClasseController extends Controller
             )
         );
 
+        // Date au format français (dd/mm/yyyy) : aucun format technique sur la fiche imprimée.
+        try {
+            $dateEvenementFrancaise = Carbon::parse((string) $event->date)->format('d/m/Y');
+        } catch (\Throwable) {
+            $dateEvenementFrancaise = (string) $event->date;
+        }
+
         $html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{font-family:DejaVu Sans,sans-serif;padding:30px;color:#111827}
             .box{border:2px solid #e5e7eb;border-radius:16px;padding:24px;text-align:center}
@@ -393,10 +400,10 @@ class ProgrammesClasseController extends Controller
         </style></head><body>
             <div class="box">
                 <h1>Fiche QR - Programme</h1>
-                <div class="meta"><strong>Titre:</strong> '.e($event->title).'</div>
-                <div class="meta"><strong>Date:</strong> '.e((string) $event->date).'</div>
-                <div class="meta"><strong>Heure:</strong> '.e((string) $event->time).'</div>
-                <div class="meta"><strong>Lieu:</strong> '.e((string) $event->lieu).'</div>
+                <div class="meta"><strong>Titre :</strong> '.e($event->title).'</div>
+                <div class="meta"><strong>Date :</strong> '.e($dateEvenementFrancaise).'</div>
+                <div class="meta"><strong>Heure :</strong> '.e((string) $event->time).'</div>
+                <div class="meta"><strong>Lieu :</strong> '.e((string) $event->lieu).'</div>
                 <div class="qr"><img src="'.$result->getDataUri().'" width="280" height="280" /></div>
                 <div class="url">'.$scanUrl.'</div>
             </div>
