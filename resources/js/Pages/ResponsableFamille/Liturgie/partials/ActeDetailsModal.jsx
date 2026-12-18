@@ -1,6 +1,8 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { router as inertiaRouter } from "@inertiajs/react";
 import { Download, Eye, FileText, History, Info, Paperclip, Users, XCircle } from "lucide-react";
 import ActeStepline from "./ActeStepline";
+import HistoriqueActeModal from "./HistoriqueActeModal";
 import { buildHistorique, buildStepline } from "./acteTimeline";
 import { badgeActe, sectionsDetails } from "./acteInfos";
 import { formatDateHeure, typeLabel } from "./acteFormat";
@@ -62,14 +64,35 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
         ? acte.pieces_jointes
         : (Array.isArray(acte.piecesJointes) ? acte.piecesJointes : []);
 
+    // Modale « historique complet » empilée par-dessus celle-ci : tant qu'elle est
+    // ouverte, Échap ne doit fermer que la modale du dessus (voir HistoriqueActeModal).
+    const [historiqueCompletOuvert, setHistoriqueCompletOuvert] = useState(false);
+
     useEffect(() => {
-        const onKey = (e) => e.key === "Escape" && onClose();
+        const onKey = (e) => {
+            if (e.key !== "Escape") return;
+            if (historiqueCompletOuvert) return;
+            onClose();
+        };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+    }, [onClose, historiqueCompletOuvert]);
+
+    // Après un aperçu ou un téléchargement, le serveur écrit la trace d'audit ;
+    // on recharge donc la page un court instant plus tard pour que la modale
+    // affiche le nouvel événement d'historique sans action manuelle.
+    const rafraichissement = useRef(null);
+    const programmerRafraichissement = () => {
+        if (rafraichissement.current) window.clearTimeout(rafraichissement.current);
+        rafraichissement.current = window.setTimeout(() => inertiaRouter.reload(), 2500);
+    };
+    useEffect(() => () => {
+        if (rafraichissement.current) window.clearTimeout(rafraichissement.current);
+    }, []);
 
     const ouvrirDocument = () => {
         if (!doc.disponible) return;
+        programmerRafraichissement();
         if (doc.priere) window.open(fichePriereUrl || urlFichePriere(acte, ficheBase), "_blank", "noopener");
         else onPreview(acte);
     };
@@ -163,6 +186,7 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                                                         rel="noopener noreferrer"
                                                         title="Aperçu du document"
                                                         className="uf-file-btn"
+                                                        onClick={programmerRafraichissement}
                                                     >
                                                         <Eye size={13} /> Aperçu
                                                     </a>
@@ -177,6 +201,7 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                                                         download
                                                         title="Télécharger le document (téléchargement tracé dans l'historique)"
                                                         className="uf-file-btn"
+                                                        onClick={programmerRafraichissement}
                                                     >
                                                         <Download size={13} /> Télécharger
                                                     </a>
@@ -203,19 +228,21 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                         <ActeStepline steps={steps} variante="detail" />
                     </section>
 
-                    {/* Historique complet (y compris les entrées d'audit de
+                    {/* Historique (y compris les entrées d'audit de consultation /
                         téléchargement) réservé aux personnes autorisées :
-                        canViewHistorique = false masque toute la section. */}
+                        canViewHistorique = false masque toute la section.
+                        Seules les 5 entrées les plus récentes sont affichées ici ;
+                        au-delà, le bouton ouvre la modale dédiée (filtres + pagination). */}
                     {canViewHistorique && (
                         <section className="uf-section">
                             <h3 className="uf-section-title">
-                                <History size={14} /> Historique complet
+                                <History size={14} /> Historique
                             </h3>
                             {historique.length === 0 ? (
                                 <p className="rf-empty-details">Aucun événement enregistré.</p>
                             ) : (
                                 <ol className="uf-journal">
-                                    {historique.map((evt) => (
+                                    {historique.slice(-5).map((evt) => (
                                         <li key={evt.key} className={evt.refus ? "is-refus" : ""}>
                                             <div className="uf-journal-head">
                                                 <strong>{evt.label}</strong>
@@ -228,6 +255,16 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                                         </li>
                                     ))}
                                 </ol>
+                            )}
+                            {historique.length > 5 && (
+                                <button
+                                    type="button"
+                                    className="btn-see"
+                                    style={{ marginTop: 10 }}
+                                    onClick={() => setHistoriqueCompletOuvert(true)}
+                                >
+                                    <History size={13} /> Voir plus (historique complet)
+                                </button>
                             )}
                         </section>
                     )}
@@ -248,6 +285,13 @@ export default function ActeDetailsModal({ acte, onClose, onPreview, ficheBase =
                     </button>
                 </div>
             </div>
+
+            {historiqueCompletOuvert && (
+                <HistoriqueActeModal
+                    acte={acte}
+                    onClose={() => setHistoriqueCompletOuvert(false)}
+                />
+            )}
         </div>
     );
 }
