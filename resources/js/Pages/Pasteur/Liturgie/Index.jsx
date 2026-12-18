@@ -13,6 +13,7 @@ import AnnonceDetailsModal from "../../Liturgie/components/AnnonceDetailsModal";
 import { CheckCircle2, Clock, XCircle, BookOpen, Sparkles, Droplets, Heart, Flame, Baby, Wheat, Cross, HandHeart, Megaphone, Calendar, FileText, Check, X, Star, Bird, Eye, ExternalLink, ArrowRight } from "lucide-react";
 import useToast from "../../../Hooks/useToast";
 import ToastContainer from "../../../Components/ToastContainer";
+import { useClientPagination, Pagination } from "../../../Components/Pagination";
 
 const SACRAMENT_TYPES = ["bapteme", "premiere_communion", "bapteme_premiere_communion"];
 
@@ -468,6 +469,8 @@ export default function Index({
     const [mesTabCategorie, setMesTabCategorie] = useState("all");
     const [mesTabPeriodeDu, setMesTabPeriodeDu] = useState("");
     const [mesTabPeriodeAu, setMesTabPeriodeAu] = useState("");
+    // Pagination client-side : 10 par page, réinitialisée à tout changement de filtre.
+    const MES_DEMANDES_PER_PAGE = 10;
     const resetMesTabFilters = () => {
         setMesTabSearch("");
         setMesTabType("all");
@@ -842,6 +845,14 @@ export default function Index({
             return true;
         });
     }, [mesDemandes, mesTabSearch, mesTabType, mesTabStatut, mesTabCategorie, mesTabPeriodeDu, mesTabPeriodeAu]);
+
+    // Pagination client-side pour « Mes demandes » (10 par page, reset sur filtre).
+    const {
+        pageItems: mesDemandesPaged,
+        page: mesDemandesCurrentPage,
+        totalPages: mesDemandesTotalPages,
+        setPage: setMesDemandesPageSafe,
+    } = useClientPagination(mesDemandesFiltered, MES_DEMANDES_PER_PAGE);
 
     const unsentCeremonyActes = useMemo(() => {
         const isFicheMarkedAsSent = (value) => {
@@ -5690,7 +5701,7 @@ export default function Index({
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {mesDemandesFiltered.map((d, i) => {
+                                            {mesDemandesPaged.map((d, i) => {
                                                 const statutColors = {
                                                     SOUMISE: ["#dbeafe","#1d4ed8"],
                                                     EN_ATTENTE_CONDUCTEUR: ["#fef3c7","#b45309"],
@@ -5773,6 +5784,22 @@ export default function Index({
                                             })}
                                         </tbody>
                                     </table>
+                                    {mesDemandesTotalPages > 1 && (
+                                        <div style={{ marginTop: 16 }}>
+                                            <Pagination
+                                                page={mesDemandesCurrentPage}
+                                                totalPages={mesDemandesTotalPages}
+                                                totalItems={mesDemandesFiltered.length}
+                                                from={(mesDemandesCurrentPage - 1) * MES_DEMANDES_PER_PAGE + 1}
+                                                to={Math.min(
+                                                    mesDemandesCurrentPage * MES_DEMANDES_PER_PAGE,
+                                                    mesDemandesFiltered.length,
+                                                )}
+                                                onChange={setMesDemandesPageSafe}
+                                                noun="demandes"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             )}
                             </div>

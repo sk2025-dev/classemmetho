@@ -126,6 +126,9 @@ class DashboardController extends Controller
         // IMPORTANT: requête directe avec eager loading pour forcer le rechargement
         // complet depuis la DB (évite le cache session sur les relations pivot)
         $user = User::with('fonction', 'fonctions')->find(Auth::id());
+        // Relation classe rechargée pour l'état de la carte virtuelle du
+        // dashboard (carteVirtuelleActive passe à la vue Inertia).
+        $user->loadMissing('classe');
         $normalizedFonction = strtr(
             mb_strtolower(trim((string) ($user->fonction?->nom ?? ''))),
             [
@@ -190,6 +193,7 @@ class DashboardController extends Controller
             'isClassPresenceMarker' => $isClassPresenceMarker,
             'pendingTransfers' => $pendingTransfers,
             'secretariatPendingCount' => $secretariatPendingCount,
+            'carteVirtuelleActive' => (bool) $user->classe?->carte_virtuelle_active,
         ]);
     }
 
