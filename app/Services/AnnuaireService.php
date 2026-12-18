@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Pagination\LengthAwarePaginator;
-use App\Exports\AnnuaireExport;
 use Barryvdh\DomPDF\Facade\Pdf;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Collection;
 
@@ -740,15 +740,110 @@ class AnnuaireService
         return $users->map(fn($user) => $this->formatMemberForComponent($user))->toArray();
     }
 
+    /**
+     * Colonnes de l'export annuaire : libellé français + clé de donnée.
+     * Les dates sont formatées en dd/mm/yyyy, jamais en format technique.
+     */
+    protected function colonnesExportAnnuaire(): array
+    {
+        return [
+            ['Prénom', 'prenoms'],
+            ['Nom', 'nom'],
+            ['Sexe', 'sexe'],
+            ['Famille', 'famille'],
+            ['Classe méthodiste', 'classeMethodiste'],
+            ['Téléphone', 'telephone'],
+            ['Email', 'email'],
+            ['N° membre', 'code_membre'],
+            ['Relation', 'relation'],
+            ['Profession', 'profession'],
+            ["Niveau d'étude", 'niveau_etude'],
+            ['Date de naissance', 'dateNaissance'],
+            ['Lieu de naissance', 'lieu_naissance'],
+            ['Numéro CNI', 'numero_cni'],
+            ['Statut marital', 'statut_marital'],
+        ];
+    }
+
+    /**
+     * Convertit une date ISO (Y-m-d) en date française (dd/mm/yyyy).
+     * Toute autre valeur est retournée telle quelle (ou vide).
+     */
+    protected function dateFrancaiseExport(?string $valeur): string
+    {
+        if (blank($valeur)) {
+            return '—';
+        }
+
+        try {
+            return \Carbon\Carbon::parse($valeur)->format('d/m/Y');
+        } catch (\Throwable) {
+            return $valeur;
+        }
+    }
+
     public function generateExcel($data)
     {
-        return app('excel')->download(new AnnuaireExport($data), 'annuaire-paroisse.xlsx');
+        // Génération native PhpSpreadsheet : le projet n'embarque pas
+        // maatwebsite/excel (l'ancien appel app('excel') échouait à chaud).
+        $colonnes = $this->colonnesExportAnnuaire();
+
+        $spreadsheet = new Spreadsheet();
+        $feuille = $spreadsheet->getActiveSheet();
+        $feuille->setTitle('Annuaire');
+
+        // En-têtes
+        foreach ($colonnes as $index => [$libelle, $_cle]) {
+            $feuille->setCellValue(chr(65 + $index) . '1', $libelle);
+        }
+        $derniereColonne = chr(65 + count($colonnes) - 1);
+        $feuille->getStyle('A1:' . $derniereColonne . '1')
+            ->getFont()->setBold(true);
+
+        // Lignes de données (dates françaises, valeurs vides → tiret)
+        $ligne = 2;
+        foreach ($data as $membre) {
+            foreach ($colonnes as $index => [$libelle, $cle]) {
+                $valeur = $membre[$cle] ?? null;
+                if ($cle === 'dateNaissance') {
+                    $valeur = $this->dateFrancaiseExport($valeur);
+                } elseif (is_bool($valeur)) {
+                    $valeur = $valeur ? 'Oui' : 'Non';
+                }
+                $feuille->setCellValueExplicit(
+                    chr(65 + $index) . $ligne,
+                    (string) ($valeur ?? '—'),
+                    \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+                );
+            }
+            $ligne++;
+        }
+
+        $feuille->freezePane('A2');
+        foreach (range(0, count($colonnes) - 1) as $index) {
+            $feuille->getColumnDimension(chr(65 + $index))->setAutoSize(true);
+        }
+
+        $nomFichier = 'annuaire-paroisse-' . now()->format('Ymd-His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $nomFichier, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function generatePDF($data)
     {
-        $pdf = Pdf::loadView('exports.annuaire-pdf', ['data' => $data]);
-        return $pdf->download('annuaire-paroisse.pdf');
+        $pdf = Pdf::loadView('pdf.annuaire', [
+            'data' => $data,
+            'colonnes' => $this->colonnesExportAnnuaire(),
+        ]);
+
+        $nomFichier = 'annuaire-paroisse-' . now()->format('Ymd-His') . '.pdf';
+
+        return $pdf->download($nomFichier);
     }
 
     /**

@@ -79,7 +79,7 @@ class PieceJointeAccesAuditTest extends RoleTestCase
         ]);
         $this->assertDatabaseHas('actes_liturgiques_historiques', [
             'acte_id' => $acte->id,
-            'commentaire' => 'Telechargement de document : Piece jointe (piece-acte.pdf)',
+            'commentaire' => 'Téléchargement de document : Pièce jointe (piece-acte.pdf)',
         ]);
     }
 
@@ -144,7 +144,7 @@ class PieceJointeAccesAuditTest extends RoleTestCase
             'acteur_id' => $pasteur->id,
         ]);
         $this->assertDatabaseHas('actes_liturgiques_historiques', [
-            'commentaire' => 'Aperçu du document : Piece jointe (piece-acte.pdf)',
+            'commentaire' => 'Aperçu du document : Pièce jointe (piece-acte.pdf)',
         ]);
     }
 
@@ -181,7 +181,7 @@ class PieceJointeAccesAuditTest extends RoleTestCase
         $this->assertDatabaseHas('actes_liturgiques_historiques', [
             'acte_id' => $acte->id,
             'statut_nouveau' => 'DOCUMENT_TELECHARGE',
-            'commentaire' => 'Telechargement de document : Piece jointe (piege.svg)',
+            'commentaire' => 'Téléchargement de document : Pièce jointe (piege.svg)',
         ]);
     }
 

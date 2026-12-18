@@ -193,7 +193,7 @@ class DonationController extends Controller
 
         $pdf = Pdf::loadView('pdf.recu-don', [
             'don'        => $don,
-            'modeLabel'  => $modeLabels[$don->mode_paiement] ?? $don->mode_paiement,
+            'modeLabel'  => $modeLabels[$don->mode_paiement] ?? 'Non renseigné',
             'qrDataUri'  => $qrDataUri,
             'logoDataUri'=> $logoDataUri,
         ])->setPaper('a4', 'portrait');

@@ -277,7 +277,7 @@ class TresorerieReportService
             ['Periode', data_get($meta, 'label', '-')],
             ['Du', data_get($meta, 'start_display', '-')],
             ['Au', data_get($meta, 'end_display', '-')],
-            ['Genere le', data_get($meta, 'generated_at_display', '-')],
+            ['Généré le', data_get($meta, 'generated_at_display', '-')],
             [],
             ['Indicateur', 'Valeur'],
             ['Total paiements', (int) ($summary['total_paiements'] ?? 0)],
@@ -435,20 +435,22 @@ class TresorerieReportService
     private function formatMode(?string $mode): string
     {
         return match ($mode) {
-            Paiement::MODE_ESPECES => 'Especes',
+            Paiement::MODE_ESPECES => 'Espèces',
             Paiement::MODE_VIREMENT => 'Virement',
-            Paiement::MODE_CHEQUE => 'Cheque',
-            default => 'Mobile Money',
+            Paiement::MODE_CHEQUE => 'Chèque',
+            Paiement::MODE_MOBILE_MONEY => 'Mobile Money',
+            default => 'Non renseigné',
         };
     }
 
     private function formatPaiementStatus(?string $status): string
     {
         return match ($status) {
-            Paiement::STATUT_PARTIELLEMENT_PAYE => 'Partiellement paye',
+            Paiement::STATUT_PAYE => 'Payé',
+            Paiement::STATUT_PARTIELLEMENT_PAYE => 'Partiellement payé',
             Paiement::STATUT_EN_RETARD => 'En retard',
-            Paiement::STATUT_ANNULE => 'Annule',
-            default => 'Paye',
+            Paiement::STATUT_ANNULE => 'Annulé',
+            default => 'Non renseigné',
         };
     }
 }

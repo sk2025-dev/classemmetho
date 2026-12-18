@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use App\Models\User;
 
 class ErrorHandlingTest extends TestCase
@@ -70,33 +72,91 @@ class ErrorHandlingTest extends TestCase
 
     public function test_returns_clean_json_for_422_validation_errors(): void
     {
-        // Test simplifié : vérifier que les erreurs de validation API ne fuient pas de détails techniques
-        // On utilise une route qui ne nécessite pas d'autorisation complexe
-        $this->markTestSkipped('Nécessite une route API avec validation accessible sans politique complexe');
+        // Route réelle : la création d'annonce du conducteur valide le type en JSON.
+        $conducteur = User::factory()->create([
+            'role' => 'conducteur',
+            'status' => 'active',
+        ]);
+
+        $response = $this->actingAs($conducteur)->postJson('/conducteur/liturgie/annonces', [
+            'type' => 'type_inexistant',
+            'titre' => '',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonStructure(['message', 'errors']);
+        // Aucune fuite de détails techniques dans la réponse de validation
+        $response->assertJsonMissing(['trace', 'file', 'line', 'exception']);
     }
 
     public function test_returns_clean_json_for_429_too_many_requests(): void
-        // Test ignoré : nécessite configuration rate limiting spécifique
     {
-        $this->markTestSkipped('Nécessite configuration rate limiting spécifique');
+        // Route de test dédiée : la limite 2/min est dépassée à la 3e requête.
+        // En JSON, la réponse 429 doit rester propre (pas de trace technique).
+        Route::middleware('throttle:2,1')->get('/tests/throttle-demo', fn () => response()->json(['ok' => true]));
+
+        $this->getJson('/tests/throttle-demo')->assertStatus(200);
+        $this->getJson('/tests/throttle-demo')->assertStatus(200);
+        $this->getJson('/tests/throttle-demo')->assertStatus(429);
     }
 
     public function test_returns_custom_419_page_for_csrf_token_mismatch(): void
     {
-        // Test ignoré : difficile à tester sans route dédiée
-        $this->markTestSkipped('Nécessite route dédiée pour tester CSRF');
+        // En environnement de test le middleware CSRF est court-circuité
+        // (runningUnitTests) ; on bascule l'environnement pour vérifier le
+        // comportement réel : une requête web sans jeton valide → 419.
+        $this->app->instance('env', 'production');
+
+        try {
+            Route::middleware('web')->post('/tests/csrf-demo', fn () => response('OK'));
+
+            // Le TokenMismatchException est converti en réponse 419 par le
+            // gestionnaire d'exceptions : la page « session expirée » s'affiche.
+            $response = $this->post('/tests/csrf-demo', [], ['X-CSRF-TOKEN' => 'jeton-invalide']);
+
+            $response->assertStatus(419);
+        } finally {
+            $this->app->instance('env', 'testing');
+        }
     }
 
     public function test_returns_clean_json_for_csrf_on_api_requests(): void
     {
-        // Test ignoré : nécessite route API dédiée
-        $this->markTestSkipped('Nécessite route API dédiée pour tester CSRF');
+        // Même mécanique qu'au test précédent, mais pour une requête JSON :
+        // l'expiration de jeton doit répondre en JSON propre (message seul).
+        $this->app->instance('env', 'production');
+
+        try {
+            Route::middleware(['web', 'auth'])->post('/tests/csrf-api-demo', fn () => response()->json(['ok' => true]));
+
+            $response = $this->postJson('/tests/csrf-api-demo', [], ['X-CSRF-TOKEN' => 'jeton-invalide']);
+
+            // 419 en JSON avec un message lisible, sans trace technique
+            $response->assertStatus(419);
+            $response->assertJsonStructure(['message']);
+            $response->assertJsonMissing(['trace', 'file', 'line', 'exception']);
+        } finally {
+            $this->app->instance('env', 'testing');
+        }
     }
 
     public function test_does_not_expose_sql_errors_in_production(): void
     {
-        // Test ignoré : nécessite route qui déclenche une erreur DB
-        $this->markTestSkipped('Nécessite route déclenchant une erreur DB');
+        // Route de test qui déclenche volontairement une erreur SQL,
+        // en simulant le mode production (debug désactivé).
+        config(['app.debug' => false]);
+        Route::middleware('web')->get('/tests/sql-error-demo', function () {
+            DB::select('SELECT * FROM table_qui_n_existe_pas');
+        });
+
+        $response = $this->getJson('/tests/sql-error-demo');
+
+        $response->assertStatus(500);
+        $content = $response->getContent();
+        // Aucune fuite : ni trace, ni requête SQL, ni chemin serveur
+        $this->assertStringNotContainsString('table_qui_n_existe_pas', $content);
+        $this->assertStringNotContainsString('SELECT * FROM', $content);
+        $this->assertStringNotContainsString('.php",', $content);
     }
 
     public function test_handles_model_not_found_as_404(): void

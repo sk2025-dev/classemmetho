@@ -41,7 +41,7 @@ final class DocumentAuditService
         $libelleAction = match ($action) {
             'export' => 'Export de document',
             'apercu' => 'Aperçu du document',
-            default => 'Telechargement de document',
+            default => 'Téléchargement de document',
         };
         $commentaire = $libelleAction.' : '.$documentLibelle;
         if ($detail) {
