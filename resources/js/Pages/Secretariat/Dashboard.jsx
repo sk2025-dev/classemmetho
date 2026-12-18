@@ -288,8 +288,8 @@ const styles = `
 .sec-search-clear:hover{color:#374151;background:#f3f4f6}
 .sec-empty{background:rgba(255,255,255,.95);border-radius:12px;padding:40px;text-align:center;color:#6b7280;font-weight:600}
 .sec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
-.sec-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;flex-direction:column;gap:8px;min-width:0}
-.sec-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sec-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 4px 14px rgba(0,0,0,.1);display:flex;flex-direction:column;gap:8px}
+.sec-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sec-badge{font-size:11px;font-weight:700;color:#7c3aed;background:#ede9fe;padding:3px 10px;border-radius:20px}
 .sec-statut{font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px}
 .sec-statut-pending{background:#fef3c7;color:#d97706}
@@ -297,10 +297,8 @@ const styles = `
 .sec-card-name{font-size:15px;font-weight:800;color:#111827}
 .sec-card-meta{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:#6b7280;font-weight:600}
 .sec-card-msg{font-size:12.5px;color:#374151;background:#f9fafb;border-radius:8px;padding:8px 10px;line-height:1.5}
-/* Barre d'actions : les boutons passent à la ligne dans les cartes étroites
-   (colonne de grille à partir de 280px) au lieu de déborder de la carte. */
-.sec-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;min-width:0}
-.sec-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;border:none;cursor:pointer;text-decoration:none;max-width:100%}
+.sec-card-actions{display:flex;gap:8px;margin-top:4px}
+.sec-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;border:none;cursor:pointer;text-decoration:none}
 .sec-btn-ghost{background:#f3f4f6;color:#374151}
 .sec-btn-ghost:hover{background:#e5e7eb}
 .sec-btn-primary{background:#1d4ed8;color:#fff}

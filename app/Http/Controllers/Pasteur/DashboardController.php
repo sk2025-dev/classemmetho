@@ -113,7 +113,6 @@ class DashboardController extends Controller
             'flashAnnouncements' => $this->buildFlashAnnouncements(),
             'familyStats' => $familyStats,
             'familyData' => $familyData,
-            'carteVirtuelleActive' => (bool) $classe?->carte_virtuelle_active,
         ]);
     }
 

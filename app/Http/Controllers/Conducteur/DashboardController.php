@@ -49,7 +49,6 @@ class DashboardController extends Controller
                 'users' => [],
                 'className' => 'Aucune classe assignée',
                 'familyName' => $familyName,
-                'carteVirtuelleActive' => (bool) $user->classe?->carte_virtuelle_active,
             ]);
         }
 
@@ -207,7 +206,6 @@ class DashboardController extends Controller
                     return in_array((string) $classeId, $classIdsStr, true);
                 })
                 ->count(),
-            'carteVirtuelleActive' => (bool) $user->classe?->carte_virtuelle_active,
         ]);
     }
 
