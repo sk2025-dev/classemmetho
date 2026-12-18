@@ -22,6 +22,35 @@ trait TestsRoleAccess
     {
         parent::setUp();
 
+        // Les contrôleurs Présences (Admin/Pasteur) utilisent YEAR(), MONTH()
+        // et DATE_FORMAT(..., "%x-%v") — des fonctions MySQL inexistantes en
+        // SQLite. On enregistre des équivalents pour que les tableaux de bord
+        // ne renvoient pas 500 dans les tests en mémoire.
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $pdo = DB::connection()->getPdo();
+            $toTs = static fn ($v) => ($v === null || $v === '') ? false : strtotime((string) $v);
+            $pdo->sqliteCreateFunction('YEAR', static function ($v) use ($toTs) {
+                $t = $toTs($v);
+                return $t === false ? null : (int) date('Y', $t);
+            }, 1);
+            $pdo->sqliteCreateFunction('MONTH', static function ($v) use ($toTs) {
+                $t = $toTs($v);
+                return $t === false ? null : (int) date('n', $t);
+            }, 1);
+            $pdo->sqliteCreateFunction('DATE_FORMAT', static function ($v, $fmt) use ($toTs) {
+                $t = $toTs($v);
+                if ($t === false) {
+                    return null;
+                }
+                // Seul le format semaine ISO "%x-%v" est utilisé par les
+                // contrôleurs Présences ; date('o-W') fournit l'équivalent.
+                if ($fmt === '%x-%v') {
+                    return date('o-W', $t);
+                }
+                return date($fmt, $t);
+            }, 2);
+        }
+
         // Désactiver les contraintes FK pour SQLite en mémoire
         DB::statement('PRAGMA foreign_keys = OFF;');
 
@@ -298,6 +327,12 @@ trait TestsRoleAccess
             $table->text('contenu');
             $table->string('statut')->default('en_attente');
             $table->text('commentaire')->nullable();
+            // Colonnes JSON présentes en production : les tableaux de bord
+            // filtrent dessus via orWhereJsonContains (json_each). Sans ces
+            // colonnes, SQLite interprète le nom comme littéral et l'erreur
+            // « malformed JSON » remonte dès la première ligne insérée.
+            $table->json('destinataires_data')->nullable();
+            $table->json('commentaires_data')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -306,6 +341,28 @@ trait TestsRoleAccess
             $table->id();
             $table->foreignId('priere_id')->constrained()->onDelete('cascade');
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
+            // viewed_at + index unique : requis par PriereView::upsert
+            // (Admin/PrieresController::index) sur SQLite.
+            $table->timestamp('viewed_at')->nullable();
+            $table->unique(['user_id', 'priere_id']);
+            $table->timestamps();
+        });
+
+        // Activités permanentes (programme fixe) : la route POST
+        // /conducteur/presences/{activite} lie le modèle PermanentActivity,
+        // dont la table doit exister pour éviter un 500 au binding.
+        if (!Schema::hasTable('permanent_activities')) Schema::create('permanent_activities', function (Blueprint $table) {
+            $table->id();
+            $table->string('type')->nullable();
+            $table->string('tag')->nullable();
+            $table->string('day')->nullable();
+            $table->string('time')->nullable();
+            $table->string('title')->nullable();
+            $table->string('speaker')->nullable();
+            $table->string('prayer')->nullable();
+            $table->string('master')->nullable();
+            $table->string('choir')->nullable();
+            $table->boolean('is_parish')->default(false);
             $table->timestamps();
         });
 
@@ -321,14 +378,45 @@ trait TestsRoleAccess
             $table->softDeletes();
         });
 
+        // Aligné sur 2026_04_11_120000_create_presences_table +
+        // 2026_04_12 (special_event_id) + 2026_08_21 (justification).
+        // L'ancienne version (user_id/programme_id/date/present) faisait
+        // planter le tableau de bord Présences du Pasteur (colonnes statut,
+        // membre_famille_id, activite_id absentes).
         if (!Schema::hasTable('presences')) Schema::create('presences', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('programme_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('marqueur_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->date('date');
-            $table->boolean('present')->default(false);
-            $table->text('justification')->nullable();
+            $table->foreignId('activite_id')->nullable()->constrained('permanent_activities')->nullOnDelete();
+            $table->foreignId('special_event_id')->nullable()->constrained('special_events')->nullOnDelete();
+            $table->foreignId('membre_famille_id')->constrained('users')->cascadeOnDelete();
+            $table->string('statut')->default('present');
+            $table->boolean('justifiee')->default(false);
+            $table->string('motif_justification')->nullable();
+            $table->string('motif_justification_detail', 500)->nullable();
+            $table->foreignId('justifiee_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('justifiee_le')->nullable();
+            $table->foreignId('marquee_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('marquee_le')->nullable();
+            $table->string('methode')->nullable();
+            $table->string('notes', 255)->nullable();
+            $table->timestamps();
+        });
+
+        // Demandes de transfert de tribu (modèle TribuTransfertDemande).
+        // Requis par la fixture ParoisseTestFixtures et par
+        // MembreFamille\TribuController::validerTransfert (liaison de modèle).
+        if (!Schema::hasTable('tribu_transfert_demandes')) Schema::create('tribu_transfert_demandes', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('membre_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('demandeur_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('tribu_origine_id')->constrained('tribus')->cascadeOnDelete();
+            $table->foreignId('tribu_destination_id')->nullable()->constrained('tribus')->nullOnDelete();
+            $table->string('statut')->default('en_attente_origine');
+            $table->text('motif')->nullable();
+            $table->foreignId('origine_valide_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('origine_valide_le')->nullable();
+            $table->foreignId('traite_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('traite_le')->nullable();
+            $table->text('commentaire')->nullable();
             $table->timestamps();
         });
 
@@ -355,6 +443,14 @@ trait TestsRoleAccess
         if (!Schema::hasTable('special_events')) Schema::create('special_events', function (Blueprint $table) {
             $table->id();
             $table->string('title');
+            // Colonnes de plage de dates (migration 2026_04_15) utilisées par
+            // ProgrammesPasteurController::getClassProgrammes (orderBy start_date).
+            $table->date('start_date')->nullable();
+            $table->date('end_date')->nullable();
+            $table->time('start_time')->nullable();
+            // Migration 2026_04_14 : horaire de fin, sélectionné par les
+            // tableaux de bord Présences (select explicite des colonnes).
+            $table->time('end_time')->nullable();
             $table->date('date');
             $table->time('time');
             $table->string('orateur')->nullable();
@@ -394,26 +490,10 @@ trait TestsRoleAccess
             $table->softDeletes();
         });
 
-        if (!Schema::hasTable('users')) Schema::create('user_sacrements', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->boolean('baptise')->default(false);
-            $table->date('bapteme_date')->nullable();
-            $table->string('bapteme_lieu')->nullable();
-            $table->boolean('premiere_communion')->default(false);
-            $table->date('premiere_communion_date')->nullable();
-            $table->string('premiere_communion_lieu')->nullable();
-            $table->boolean('confirme')->default(false);
-            $table->boolean('marie_religieusement')->default(false);
-            $table->date('mariage_religieux_date')->nullable();
-            $table->string('mariage_religieux_lieu')->nullable();
-            $table->boolean('est_marie')->default(false);
-            $table->date('mariage_civil_date')->nullable();
-            $table->boolean('dote')->default(false);
-            $table->boolean('est_veuf')->default(false);
-            $table->boolean('est_divorce')->default(false);
-            $table->timestamps();
-        });
+        // Bloc user_sacrements incomplet supprimé : deux définitions concurrentes
+        // de cette table (celle-ci sans mariage_civil_lieu) faisaient planter
+        // PUT /conducteur/members/{memberId} (500 "no column named
+        // mariage_civil_lieu"). La définition complète plus bas fait foi.
 
         if (!Schema::hasTable('site_settings')) Schema::create('site_settings', function (Blueprint $table) {
             $table->id();
@@ -433,26 +513,8 @@ trait TestsRoleAccess
             $table->softDeletes();
         });
 
-        if (!Schema::hasTable('user_sacrements')) Schema::create('user_sacrements', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->boolean('baptise')->default(false);
-            $table->date('bapteme_date')->nullable();
-            $table->string('bapteme_lieu')->nullable();
-            $table->boolean('premiere_communion')->default(false);
-            $table->date('premiere_communion_date')->nullable();
-            $table->string('premiere_communion_lieu')->nullable();
-            $table->boolean('confirme')->default(false);
-            $table->boolean('marie_religieusement')->default(false);
-            $table->date('mariage_religieux_date')->nullable();
-            $table->string('mariage_religieux_lieu')->nullable();
-            $table->boolean('est_marie')->default(false);
-            $table->date('mariage_civil_date')->nullable();
-            $table->boolean('dote')->default(false);
-            $table->boolean('est_veuf')->default(false);
-            $table->boolean('est_divorce')->default(false);
-            $table->timestamps();
-        });
+        // Doublon user_sacrements supprimé (voir le commentaire au bloc
+        // site_settings) : c'est la définition complète, plus bas, qui fait foi.
 
         if (!Schema::hasTable('demandes_transfert_classe')) Schema::create('demandes_transfert_classe', function (Blueprint $table) {
             $table->id();
@@ -465,7 +527,9 @@ trait TestsRoleAccess
             $table->softDeletes();
         });
 
-        if (!Schema::hasTable('users')) Schema::create('class_transfer_requests', function (Blueprint $table) {
+        // Correction : le garde original vérifiait 'users' (copier-coller),
+        // ce qui empêchait jamais la création de cette table.
+        if (!Schema::hasTable('class_transfer_requests')) Schema::create('class_transfer_requests', function (Blueprint $table) {
             $table->id();
             $table->foreignId('classe_source_id')->constrained('classes')->onDelete('cascade');
             $table->foreignId('classe_cible_id')->constrained('classes')->onDelete('cascade');
@@ -563,6 +627,12 @@ trait TestsRoleAccess
             $table->date('date_ouverture');
             $table->date('date_fermeture');
             $table->string('statut')->default('ouverte');
+            // Colonnes de la fermeture de campagne (migration 2026_09_19) :
+            // la route POST /admin/liturgie/campagne-sacrements/{id}/fermer
+            // met à jour statut, fermee_at, fermee_par et journal.
+            $table->foreignId('fermee_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('fermee_at')->nullable();
+            $table->json('journal')->nullable();
             $table->timestamp('archivee_at')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
@@ -659,14 +729,26 @@ trait TestsRoleAccess
             $table->softDeletes();
         });
 
+        // Aligné sur 2026_04_11_120000_create_presences_table +
+        // 2026_04_12 (special_event_id) + 2026_08_21 (justification).
+        // L'ancienne version (user_id/programme_id/date/present) faisait
+        // planter le tableau de bord Présences du Pasteur (colonnes statut,
+        // membre_famille_id, activite_id absentes).
         if (!Schema::hasTable('presences')) Schema::create('presences', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('programme_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('marqueur_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->date('date');
-            $table->boolean('present')->default(false);
-            $table->text('justification')->nullable();
+            $table->foreignId('activite_id')->nullable()->constrained('permanent_activities')->nullOnDelete();
+            $table->foreignId('special_event_id')->nullable()->constrained('special_events')->nullOnDelete();
+            $table->foreignId('membre_famille_id')->constrained('users')->cascadeOnDelete();
+            $table->string('statut')->default('present');
+            $table->boolean('justifiee')->default(false);
+            $table->string('motif_justification')->nullable();
+            $table->string('motif_justification_detail', 500)->nullable();
+            $table->foreignId('justifiee_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('justifiee_le')->nullable();
+            $table->foreignId('marquee_par')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('marquee_le')->nullable();
+            $table->string('methode')->nullable();
+            $table->string('notes', 255)->nullable();
             $table->timestamps();
         });
 
@@ -680,13 +762,21 @@ trait TestsRoleAccess
             $table->timestamps();
         });
 
+        // Aligné sur 2026_01_16_000000_create_notifications_table (journal
+        // d'envoi) + 2026_05_08 (soft deletes). Le modèle App\Models\Notification
+        // utilise SoftDeletes : sans deleted_at, /admin/notifications renvoyait
+        // une erreur 500.
         if (!Schema::hasTable('notifications')) Schema::create('notifications', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->string('type');
-            $table->text('message');
-            $table->boolean('lu')->default(false);
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('channel')->nullable();
+            $table->string('to')->nullable();
+            $table->string('subject')->nullable();
+            $table->text('body')->nullable();
+            $table->json('data')->nullable();
+            $table->timestamp('sent_at')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         if (!Schema::hasTable('login_histories')) Schema::create('login_histories', function (Blueprint $table) {
@@ -697,11 +787,22 @@ trait TestsRoleAccess
             $table->timestamps();
         });
 
+        // Colonnes du modèle App\Models\Media (fillable) : showMedia filtre sur
+        // class_id et charge la relation specialEvent — sans ces colonnes la
+        // requête lève une QueryException que le contrôleur convertit en 500.
         if (!Schema::hasTable('media')) Schema::create('media', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('title')->nullable();
+            $table->text('description')->nullable();
+            $table->date('date')->nullable();
             $table->string('path');
             $table->string('type')->nullable();
+            $table->string('url')->nullable();
+            $table->string('thumbnail')->nullable();
+            $table->foreignId('class_id')->nullable()->constrained('classes')->nullOnDelete();
+            $table->foreignId('special_event_id')->nullable()->constrained('special_events')->nullOnDelete();
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->json('metadata')->nullable();
             $table->timestamps();
         });

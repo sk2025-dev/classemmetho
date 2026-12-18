@@ -16,6 +16,7 @@ use App\Models\Ville;
 use App\Models\Fonction;
 use App\Models\Cotisation;
 use App\Models\Campagne;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -34,8 +35,179 @@ class ParoisseTestFixtures
         $this->createCampagnesSacraments();
         $this->createFimeco();
         $this->createSondages();
+        $this->createAutresFixtures();
 
         return $this->ids;
+    }
+
+    /**
+     * Fixtures dédiées aux routes paramétrées des tests de rôles :
+     * activités de programmes, prières, transferts, annonces validées
+     * et flash info. Elles permettent d'exercer les routes avec
+     * {event}, {priere}, {id} (transfert), {id} (annonce) et
+     * {flashInfo} sans laisser de markTestSkipped.
+     */
+    private function createAutresFixtures(): void
+    {
+        $classes = Classe::pluck('id')->toArray();
+        $users = User::pluck('id')->toArray();
+
+        // Activités du module Programmes (routes /presences/programme/{event}
+        // et /programmes/classe/{id}). start_date/start_time : colonnes de
+        // plage de dates utilisées par getClassProgrammes.
+        DB::table('special_events')->insert([
+            [
+                'title' => 'Culte spécial fixture',
+                'date' => now()->toDateString(),
+                'time' => '09:00',
+                'start_date' => now()->toDateString(),
+                'start_time' => '09:00',
+                'lieu' => 'Temple',
+                'class_id' => $classes[0] ?? null,
+                'created_by' => $users[0] ?? null,
+                'is_parish' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'title' => 'Veillée de prière fixture',
+                'date' => now()->addDays(7)->toDateString(),
+                'time' => '20:00',
+                'start_date' => now()->addDays(7)->toDateString(),
+                'start_time' => '20:00',
+                'lieu' => 'Salle annexe',
+                'class_id' => $classes[1] ?? null,
+                'created_by' => $users[0] ?? null,
+                'is_parish' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+        $this->ids['evenements'] = DB::table('special_events')->pluck('id')->toArray();
+
+        // Inscription en attente (routes /inscriptions/{inscriptionId}/approve).
+        DB::table('inscriptions')->insert([
+            'user_id' => $users[0] ?? null,
+            'family_id' => isset($this->ids['families'][0]) ? $this->ids['families'][0] : null,
+            'classe_id' => $classes[0] ?? null,
+            'type' => 'nouveau',
+            'status' => 'en_attente',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->ids['inscriptions'] = DB::table('inscriptions')->pluck('id')->toArray();
+
+        // Demande de transfert de tribu (routes /tribu/demandes/{demande}/valider
+        // et /refuser) : statut d'attente, le guardChef renvoie 403 sans
+        // déclencher le workflow complet.
+        // Tribus fixture : la table est vide par défaut, le conducteur
+        // n'avait aucun ID à tester pour /conducteur/tribus/{tribu}.
+        foreach (array_slice($classes, 0, 2) as $tribuClasseId) {
+            DB::table('tribus')->insert([
+                'nom' => 'Tribu fixture ' . $tribuClasseId,
+                'classe_id' => $tribuClasseId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+        $tribus = DB::table('tribus')->pluck('id')->toArray();
+        // Exposées pour les routes /conducteur/tribus/{tribu}.
+        $this->ids['tribus'] = $tribus;
+        DB::table('tribu_transfert_demandes')->insert([
+            'membre_id' => $users[0],
+            'demandeur_id' => $users[0],
+            'tribu_origine_id' => $tribus[0] ?? 1,
+            'tribu_destination_id' => $tribus[1] ?? ($tribus[0] ?? 1),
+            'statut' => 'en_attente_origine',
+            'motif' => 'Transfert de tribu fixture',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->ids['demandes'] = DB::table('tribu_transfert_demandes')->pluck('id')->toArray();
+
+        // Activité permanente (route POST /conducteur/presences/{activite} :
+        // le binding PermanentActivity doit retrouver une ligne).
+        DB::table('permanent_activities')->insert([
+            'type' => 'culte',
+            'tag' => 'DIMANCHE',
+            'day' => 'dimanche',
+            'time' => '09:00',
+            'title' => 'Culte dominical fixture',
+            'is_parish' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->ids['activites'] = DB::table('permanent_activities')->pluck('id')->toArray();
+
+        // Demandes de prière (routes /prieres/{priere}/commentaire).
+        DB::table('prieres')->insert([
+            'user_id' => $users[0],
+            'contenu' => 'Prière fixture pour les tests de rôles',
+            'statut' => 'en_attente',
+            // JSON vides et non NULL : les tableaux de bord passent ces
+            // colonnes à json_each() (orWhereJsonContains).
+            'destinataires_data' => '[]',
+            'commentaires_data' => '[]',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->ids['prieres'] = DB::table('prieres')->pluck('id')->toArray();
+
+        // Notification (route /admin/notifications/{id} : findOrFail doit
+        // retrouver une ligne pour éviter le 404 puis le skip du test).
+        DB::table('notifications')->insert([
+            'user_id' => $users[0],
+            'channel' => 'database',
+            'to' => 'fixture@example.com',
+            'subject' => 'Notification fixture',
+            'body' => 'Corps de la notification fixture pour les tests de rôles',
+            'sent_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->ids['notifications'] = DB::table('notifications')->pluck('id')->toArray();
+
+        // Demande de transfert (route /pasteur/transferts/{id}/approve) :
+        // statut volontairement hors EN_ATTENTE_PASTEUR pour tester
+        // l'accessibilité de la route sans déclencher le workflow complet.
+        DB::table('class_transfer_requests')->insert([
+            'classe_source_id' => $classes[0],
+            'classe_cible_id' => $classes[1],
+            'user_id' => $users[0],
+            'statut' => 'EN_ATTENTE_SOURCE',
+            'motif' => 'Transfert fixture',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->ids['transferts'] = DB::table('class_transfer_requests')->pluck('id')->toArray();
+
+        // Annonce validée (routes /annonces/{id}/archiver du secrétariat
+        // et de l'admin, + fiche PDF) : statut VALIDEE exigé par archiver().
+        $annonceValidee = ActeLiturgique::create([
+            'reference' => 'ANC-' . strtoupper(uniqid()),
+            'type_acte' => 'priere',
+            'statut' => 'VALIDEE',
+            'membre_id' => $users[array_rand($users)],
+            'classe_id' => $classes[array_rand($classes)],
+            'created_by' => $users[0],
+            'details' => ['titre' => 'Prière fixture', 'contenu' => 'Contenu fixture'],
+            'est_annonce' => true,
+            'date_souhaitee' => now(),
+        ]);
+        $this->ids['annonces_valid'] = [$annonceValidee->id];
+
+        // Flash info paroissiale (routes /flash-info/{flashInfo}).
+        $flashInfo = ActeLiturgique::create([
+            'reference' => 'FLASH-' . strtoupper(uniqid()),
+            'type_acte' => 'annonce_liturgique',
+            'statut' => 'PUBLIEE',
+            'classe_id' => $classes[array_rand($classes)],
+            'created_by' => $users[0],
+            'details' => ['titre' => 'Flash fixture', 'contenu' => 'Contenu fixture'],
+            'est_annonce' => true,
+            'date_publication' => now(),
+        ]);
+        $this->ids['flash_infos'] = [$flashInfo->id];
     }
 
     private function createVilles(): void
