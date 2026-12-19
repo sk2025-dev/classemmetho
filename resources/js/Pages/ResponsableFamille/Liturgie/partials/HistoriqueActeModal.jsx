@@ -20,6 +20,7 @@ const LIBELLES_DOCUMENT = [
     "Aperçu du document",
     "Export de document",
     "Téléchargement de document",
+    "Ajout de pièces jointes",
 ];
 
 function estDocument(evt) {

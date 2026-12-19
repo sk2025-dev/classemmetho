@@ -368,6 +368,9 @@ function libelleTransition(h) {
         if (c.startsWith("export de document")) return "Export de document";
         return getStatusLabel("DOCUMENT_TELECHARGE");
     }
+    // Ajout de pièces jointes d'archivage (Secrétariat) : statut synthétique,
+    // sans transition d'état.
+    if (nouveau === "DOCUMENT_AJOUTE") return "Ajout de pièces jointes";
     if (!precedent) return `Création — ${getStatusLabel(nouveau)}`;
     if (precedent === nouveau) return `Mise à jour — ${getStatusLabel(nouveau)}`;
     return getStatusLabel(nouveau);

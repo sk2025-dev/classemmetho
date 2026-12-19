@@ -1,9 +1,10 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import axios from "axios";
 import {
     ArrowLeft, Archive, Printer, Inbox, CheckCircle2, Search, X, Eye,
     HandHeart, Heart, Cross, Baby, Church, Droplets, PartyPopper, Megaphone,
+    Paperclip,
 } from "lucide-react";
 import DashboardIntro from "@/Components/DashboardIntro";
 import ActeDetailsModal from "../ResponsableFamille/Liturgie/partials/ActeDetailsModal";
@@ -35,10 +36,41 @@ function formatDateTime(value) {
     return d.toLocaleDateString("fr-FR") + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
-function AnnonceCard({ item, onArchive, onViewDetail, archiving }) {
+// Règles d'upload des pièces jointes d'archivage (miroir des validations
+// serveur : max 5 fichiers par envoi, jpg/jpeg/png/pdf, 5 Mo par fichier).
+const PJ_MAX_FICHIERS = 5;
+const PJ_TAILLE_MAX = 5 * 1024 * 1024;
+const PJ_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
+
+function AnnonceCard({ item, onArchive, onViewDetail, archiving, onUploadPieces, onNotify, uploading }) {
     const type = ANNONCE_LABELS[item.type_acte] || { label: item.type_acte, icon: Megaphone };
     const membre = item.membre ? `${item.membre.prenom} ${item.membre.nom}` : "—";
     const isArchivee = item.statut === "ARCHIVEE";
+    const inputPjRef = useRef(null);
+    const nbPieces = Array.isArray(item.pieces_jointes) ? item.pieces_jointes.length : 0;
+
+    const handlePjChange = (event) => {
+        const fichiers = Array.from(event.target.files || []);
+        event.target.value = ""; // permet de re-sélectionner le même fichier
+        if (fichiers.length === 0) return;
+
+        if (fichiers.length > PJ_MAX_FICHIERS) {
+            onNotify(`Maximum ${PJ_MAX_FICHIERS} fichiers par envoi.`, "error");
+            return;
+        }
+        const invalide = fichiers.find((f) => {
+            const ext = (f.name.split(".").pop() || "").toLowerCase();
+            return !PJ_EXTENSIONS.includes(ext) || f.size > PJ_TAILLE_MAX;
+        });
+        if (invalide) {
+            onNotify(
+                `« ${invalide.name} » refusé : formats acceptés jpg, jpeg, png et pdf, 5 Mo maximum par fichier.`,
+                "error",
+            );
+            return;
+        }
+        onUploadPieces(item.id, fichiers);
+    };
 
     return (
         <div className="sec-card">
@@ -87,6 +119,25 @@ function AnnonceCard({ item, onArchive, onViewDetail, archiving }) {
                         <Archive size={14} /> {archiving ? "Archivage..." : "Archiver"}
                     </button>
                 )}
+                <button
+                    type="button"
+                    className="sec-btn sec-btn-upload"
+                    disabled={uploading}
+                    title="Ajouter des pièces jointes d'archivage (jpg, jpeg, png, pdf — 5 Mo max par fichier, 5 fichiers max par envoi)"
+                    onClick={() => inputPjRef.current?.click()}
+                >
+                    <Paperclip size={14} />
+                    {uploading ? "Envoi..." : nbPieces > 0 ? `Pièces jointes (${nbPieces})` : "Ajouter des pièces jointes"}
+                </button>
+                <input
+                    ref={inputPjRef}
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    style={{ display: "none" }}
+                    onChange={handlePjChange}
+                    aria-label="Ajouter des pièces jointes d'archivage"
+                />
             </div>
         </div>
     );
@@ -97,6 +148,7 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
     const [localEnAttente, setLocalEnAttente] = useState(enAttente);
     const [localArchivees, setLocalArchivees] = useState(archivees);
     const [archivingId, setArchivingId] = useState(null);
+    const [uploadingId, setUploadingId] = useState(null);
     const [toast, setToast] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
     const [detailItem, setDetailItem] = useState(null);
@@ -145,6 +197,36 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
             notify(e?.response?.data?.message || "Une erreur est survenue.", "error");
         } finally {
             setArchivingId(null);
+        }
+    };
+
+    // Ajout de pièces jointes d'archivage : jusqu'à 5 fichiers par envoi,
+    // indépendamment de ceux déjà présents sur le dossier.
+    const handleUploadPieces = async (id, fichiers) => {
+        try {
+            setUploadingId(id);
+            const formulaire = new FormData();
+            fichiers.forEach((fichier) => formulaire.append("pieces_jointes[]", fichier));
+            const { data } = await axios.post(
+                withBasePath("", `/secretariat/annonces/${id}/pieces`),
+                formulaire,
+                { headers: { "Content-Type": "multipart/form-data" } },
+            );
+            const fusionner = (list) => list.map((item) => (
+                item.id === id
+                    ? { ...item, pieces_jointes: [...(item.pieces_jointes || []), ...(data.pieces_jointes || [])] }
+                    : item
+            ));
+            setLocalEnAttente(fusionner);
+            setLocalArchivees(fusionner);
+            notify(data?.message || "Pièces jointes ajoutées.");
+        } catch (e) {
+            const premierErreur = e?.response?.data?.errors
+                ? Object.values(e.response.data.errors).flat()[0]
+                : null;
+            notify(premierErreur || e?.response?.data?.message || "Une erreur est survenue lors de l'ajout.", "error");
+        } finally {
+            setUploadingId(null);
         }
     };
 
@@ -239,23 +321,27 @@ export default function SecretariatDashboard({ enAttente = [], archivees = [] })
                                 onArchive={handleArchive}
                                 onViewDetail={setDetailItem}
                                 archiving={archivingId === item.id}
+                                onUploadPieces={handleUploadPieces}
+                                onNotify={notify}
+                                uploading={uploadingId === item.id}
                             />
                         ))}
                     </div>
                 )}
             </div>
 
-            {/* Modale de détails complète — mêmes règles de visibilité que le
-                reste de l'app : pas de pièces jointes ni d'historique complet
-                pour le secrétariat (espace limité à l'archivage). */}
+            {/* Modale de détails complète : le secrétariat est autorisé par
+                SacrementAccess::reads à consulter les dossiers et leurs pièces
+                jointes (hors brouillons, filtré côté serveur), et accède à
+                l'historique complet paginé/filtré de ses dossiers. */}
             {detailItem && (
                 PRIERE_LITURGIQUE_TYPES.includes(detailItem.type_acte) ? (
                     <ActeDetailsModal
                         acte={detailItem}
                         onClose={() => setDetailItem(null)}
                         ficheBase="/secretariat"
-                        canViewPieces={false}
-                        canViewHistorique={false}
+                        canViewPieces={true}
+                        canViewHistorique={true}
                     />
                 ) : (
                     <AnnonceDetailsModal
@@ -307,6 +393,9 @@ const styles = `
 .sec-btn-primary:hover{background:#1e40af}
 .sec-btn-gold{background:linear-gradient(90deg,#d97706,#b45309);color:#fff}
 .sec-btn-gold:disabled{opacity:.6;cursor:not-allowed}
+.sec-btn-upload{background:#fff;color:#1d4ed8;border:1px solid #bfdbfe}
+.sec-btn-upload:hover:not(:disabled){background:#eff6ff;border-color:#93c5fd}
+.sec-btn-upload:disabled{opacity:.6;cursor:not-allowed}
 
 /* ── Socle des modales partagées (ActeDetailsModal + AnnonceDetailsModal) :
    l'overlay et la coquille .modal doivent exister sur cette page ; les styles
