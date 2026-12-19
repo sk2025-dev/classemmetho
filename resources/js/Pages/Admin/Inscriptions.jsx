@@ -5,6 +5,7 @@ import ConfirmationModal from "@/Components/ConfirmationModal";
 import ProfilePhoto from "@/Components/ProfilePhoto";
 import { ToastContainer } from "@/Components/Toast";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateTimeFr } from "../../Utils/dateFormat";
 import { Trash2 } from "lucide-react";
 
 const STATUS_MAP = {
@@ -639,7 +640,7 @@ export default function Inscriptions() {
                                                     {inscription.ville || "N/A"}
                                                 </td>
                                                 <td className="px-4 py-3 text-gray-500">
-                                                    {inscription.created_at}
+                                                    {formatDateTimeFr(inscription.created_at) ?? inscription.created_at ?? "N/A"}
                                                 </td>
                                                 <td className="px-4 py-3">
                                                     <span

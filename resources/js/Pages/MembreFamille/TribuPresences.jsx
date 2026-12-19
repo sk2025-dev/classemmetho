@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, Head, router } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateFr } from "../../Utils/dateFormat";
 import {
     ArrowLeft,
     CalendarCheck,
@@ -685,7 +686,7 @@ export default function TribuPresences({
                                 </option>
                                 {activites.map((a) => (
                                     <option key={a.id} value={a.id}>
-                                        {a.titre} · {a.date}
+                                        {a.titre} · {formatDateFr(a.date) ?? a.date}
                                     </option>
                                 ))}
                             </select>
@@ -1076,9 +1077,9 @@ export default function TribuPresences({
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
                                                         <div>
-                                                            {a.date || "-"}
+                                                            {formatDateFr(a.date) ?? "-"}
                                                             {a.dateFin &&
-                                                                ` → ${a.dateFin}`}
+                                                                ` → ${formatDateFr(a.dateFin) ?? a.dateFin}`}
                                                         </div>
                                                         {a.heure && (
                                                             <div className="text-xs text-gray-400">
@@ -1155,7 +1156,7 @@ export default function TribuPresences({
                                                     <span className="font-semibold text-gray-700">
                                                         {a.titre}{" "}
                                                         <span className="text-gray-400 font-normal">
-                                                            {a.date}
+                                                            {formatDateFr(a.date) ?? a.date}
                                                         </span>
                                                     </span>
                                                     <span className="font-bold text-gray-700">
@@ -1558,7 +1559,7 @@ export default function TribuPresences({
                                                             </td>
                                                             <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
                                                                 <div>
-                                                                    {p.activite_date ||
+                                                                    {(formatDateFr(p.activite_date) ?? p.activite_date) ||
                                                                         "-"}
                                                                 </div>
                                                                 {p.activite_heure && (
@@ -1632,7 +1633,7 @@ export default function TribuPresences({
                                                     {a.titre}
                                                 </span>
                                                 <span className="text-gray-400 ml-2">
-                                                    {a.date}
+                                                    {formatDateFr(a.date) ?? a.date}
                                                 </span>
                                             </div>
                                             {a.justifiee ? (
@@ -1821,7 +1822,7 @@ export default function TribuPresences({
                                                         {a.titre}
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500">
-                                                        {a.date || "-"}
+                                                        {formatDateFr(a.date) ?? "-"}
                                                     </td>
                                                     <td className="px-4 py-2 text-center">
                                                         <PointageBadge

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { router, usePage } from "@inertiajs/react";
 import { BarChart3, Globe, TrendingUp, Users, Send, Clock, CheckCircle } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import { formatDateTimeFr } from "../../../Utils/dateFormat";
 import Pagination, { useClientPagination } from "@/Components/Pagination";
 
 export default function TabTresorerie({
@@ -615,7 +616,7 @@ export default function TabTresorerie({
                                                 <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0 mt-1.5" />
                                                 <div className="flex-1 min-w-0">
                                                     <p className="text-sm text-gray-800">{enc.message}</p>
-                                                    <p className="text-xs text-gray-400 mt-1">{enc.created_at}</p>
+                                                    <p className="text-xs text-gray-400 mt-1">{formatDateTimeFr(enc.created_at) ?? enc.created_at}</p>
                                                 </div>
                                                 <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium flex-shrink-0">
                                                     Publié

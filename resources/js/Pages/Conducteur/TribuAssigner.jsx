@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, router, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateFr } from "../../Utils/dateFormat";
 import { EMPLOYMENT_STATUS_OPTIONS } from "../../Helpers/select2SingleOptions";
 import {
     ArrowLeft,
@@ -675,7 +676,7 @@ export default function TribuAssigner({
                                                         {m.famille}
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
-                                                        {m.date_naissance || "-"}
+                                                        {formatDateFr(m.date_naissance) ?? "-"}
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
                                                         {m.relation || "Non renseigné"}

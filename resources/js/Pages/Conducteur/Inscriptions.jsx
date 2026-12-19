@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { Link, router, useForm, Head, usePage } from "@inertiajs/react";
 import axios from "axios";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateFr } from "../../Utils/dateFormat";
 import FormField from "@/Components/FormField";
 import Select2Fonction from "../../Components/Select2Fonction";
 import Select2Single from "../../Components/Select2Single";
@@ -4466,8 +4467,8 @@ setSelectedMember(normalized);
                                                         Date Naissance
                                                     </label>
                                                     <p className="text-slate-800 font-medium">
-                                                        {selectedInscription.date_naissance ||
-                                                            selectedInscription.responsable_date_naissance ||
+                                                        {formatDateFr(selectedInscription.date_naissance) ??
+                                                            formatDateFr(selectedInscription.responsable_date_naissance) ??
                                                             "N/A"}
                                                     </p>
                                                 </div>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { router, usePage } from "@inertiajs/react";
 import { Send, CheckCircle, Pencil, Trash2, Megaphone } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import { formatDateTimeFr } from "../../../Utils/dateFormat";
 import Pagination, { useClientPagination } from "../../../Components/Pagination";
 
 const TARGET_OPTIONS = [
@@ -204,7 +205,7 @@ export default function TabFlashInfo({ flashInfos: flashInfosProp = [] }) {
                                             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">
                                                 {targetLabel(item.target_role)}
                                             </span>
-                                            <span className="text-xs text-gray-400">{item.created_at}</span>
+                                            <span className="text-xs text-gray-400">{formatDateTimeFr(item.created_at) ?? item.created_at}</span>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-1 flex-shrink-0">

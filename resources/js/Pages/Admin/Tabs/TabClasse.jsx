@@ -26,6 +26,7 @@ import {
 import { resolveMemberPhotoUrl } from "../../../Helpers/PhotoHelper";
 import { sanitizeUppercasePrenom } from "../../../Helpers/nameSanitizers";
 import { withBasePath } from "../../../Utils/urlHelper";
+import { formatDateTimeFr } from "../../../Utils/dateFormat";
 import {
     GENDER_OPTIONS,
     MEMBER_MARITAL_STATUS_OPTIONS,
@@ -863,7 +864,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                             {displayData.created_at && (
                                 <InfoItem
                                     label="Créé le"
-                                    value={displayData.created_at}
+                                    value={formatDateTimeFr(displayData.created_at) ?? displayData.created_at}
                                     icon={
                                         <Calendar className="w-4 h-4 text-gray-500" />
                                     }
@@ -872,7 +873,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                             {displayData.updated_at ? (
                                 <InfoItem
                                     label="Modifié le"
-                                    value={displayData.updated_at}
+                                    value={formatDateTimeFr(displayData.updated_at) ?? displayData.updated_at}
                                     icon={
                                         <Calendar className="w-4 h-4 text-gray-500" />
                                     }
@@ -881,7 +882,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                                 displayData.created_at && (
                                     <InfoItem
                                         label="Modifié le"
-                                        value={displayData.created_at}
+                                        value={formatDateTimeFr(displayData.created_at) ?? displayData.created_at}
                                         icon={
                                             <Calendar className="w-4 h-4 text-gray-500" />
                                         }
@@ -2091,10 +2092,10 @@ const ClasseDetailsModal = ({
                                                     )}
                                                 </td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600 text-center text-xs">
-                                                    {m.created_at || "-"}
+                                                    {formatDateTimeFr(m.created_at) ?? m.created_at ?? "-"}
                                                 </td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-sm text-gray-600 text-center text-xs">
-                                                    {m.updated_at || "-"}
+                                                    {formatDateTimeFr(m.updated_at) ?? m.updated_at ?? "-"}
                                                 </td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-sm text-center">
                                                     <span

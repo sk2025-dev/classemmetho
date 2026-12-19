@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import Select2Fonction from "../../../Components/Select2Fonction";
 import { withBasePath } from "../../../Utils/urlHelper";
+import { formatDateTimeFr, formatDateFr } from "../../../Utils/dateFormat";
 import Select2Single from "../../../Components/Select2Single";
 import { ToastContainer, useToast } from "../../../Components/Toast";
 import ProfilePhoto from "../../../Components/ProfilePhoto";
@@ -837,7 +838,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                             </div>
                             <InfoItem
                                 label="Créé le"
-                                value={member.created_at || "-"}
+                                value={formatDateTimeFr(member.created_at) ?? member.created_at ?? "-"}
                                 icon={
                                     <Calendar className="w-4 h-4 text-gray-500" />
                                 }
@@ -845,7 +846,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                             {member.updated_at ? (
                                 <InfoItem
                                     label="Modifié le"
-                                    value={member.updated_at}
+                                    value={formatDateTimeFr(member.updated_at) ?? member.updated_at}
                                     icon={
                                         <Calendar className="w-4 h-4 text-gray-500" />
                                     }
@@ -854,7 +855,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }) => {
                                 member.created_at && (
                                     <InfoItem
                                         label="Modifié le"
-                                        value={member.created_at}
+                                        value={formatDateTimeFr(member.created_at) ?? member.created_at}
                                         icon={
                                             <Calendar className="w-4 h-4 text-gray-500" />
                                         }
@@ -3057,10 +3058,10 @@ const TabUtilisateurs = ({
                                                 </span>
                                             </td>
                                             <td className="px-3 py-3 text-sm text-gray-600 text-center whitespace-nowrap">
-                                                {m.created_at || "-"}
+                                                {formatDateTimeFr(m.created_at) ?? m.created_at ?? "-"}
                                             </td>
                                             <td className="px-3 py-3 text-sm text-gray-600 text-center whitespace-nowrap">
-                                                {m.updated_at || "-"}
+                                                {formatDateTimeFr(m.updated_at) ?? m.updated_at ?? "-"}
                                             </td>
                                             <td className="px-3 py-3 text-sm text-gray-700 text-center font-semibold">
                                                 {m.ancienne_classe ? (
@@ -3091,7 +3092,7 @@ const TabUtilisateurs = ({
                                                             : ""
                                                     }
                                                 >
-                                                    {m.date_naissance || "-"}
+                                                    {formatDateFr(m.date_naissance) ?? m.date_naissance ?? "-"}
                                                 </span>
                                             </td>
                                             <td className="px-3 py-3 text-sm text-gray-700 text-center whitespace-nowrap">

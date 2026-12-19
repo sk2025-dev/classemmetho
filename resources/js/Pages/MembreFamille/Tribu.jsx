@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, router, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateFr } from "../../Utils/dateFormat";
 import {
     X,
     Users,
@@ -739,7 +740,7 @@ export default function Tribu({
                                                                             }
                                                                         </td>
                                                                         <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
-                                                                            {m.date_naissance ||
+                                                                            {formatDateFr(m.date_naissance) ??
                                                                                 "-"}
                                                                         </td>
                                                                         <td className="px-4 py-2 text-gray-500 whitespace-nowrap">

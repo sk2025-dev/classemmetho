@@ -17,6 +17,7 @@ import {
     MapPin,
 } from "lucide-react";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateTimeFr } from "../../Utils/dateFormat";
 import useToast from "../../Hooks/useToast";
 
 // --- DONNÉES SIMULÉES (Pour la démonstration) ---
@@ -604,7 +605,7 @@ const ClassDetailModal = (props) => {
                                             </div>
                                             <div className="text-xs text-slate-500">
                                                 Type: {ins.type} — Déposé:{" "}
-                                                {ins.created_at}
+                                                {formatDateTimeFr(ins.created_at) ?? ins.created_at}
                                             </div>
                                             {ins.family && (
                                                 <div className="text-xs text-slate-500">

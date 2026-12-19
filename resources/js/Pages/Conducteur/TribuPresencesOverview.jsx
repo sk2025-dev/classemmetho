@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, Head } from "@inertiajs/react";
 import { withBasePath } from "../../Utils/urlHelper";
+import { formatDateFr } from "../../Utils/dateFormat";
 import Select2Single from "../../Components/Select2Single";
 import {
     ArrowLeft,
@@ -638,7 +639,7 @@ export default function TribuPresencesOverview({
                                 </option>
                                 {activites.map((a) => (
                                     <option key={a.id} value={a.id}>
-                                        {a.titre} · {a.date}
+                                        {a.titre} · {formatDateFr(a.date) ?? a.date}
                                     </option>
                                 ))}
                             </select>
@@ -1062,7 +1063,7 @@ export default function TribuPresencesOverview({
                                                         {a.titre}
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500">
-                                                        {a.date || "-"}
+                                                        {formatDateFr(a.date) ?? "-"}
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500">
                                                         <div className="flex items-center gap-1.5">
@@ -1133,7 +1134,7 @@ export default function TribuPresencesOverview({
                                                     <span className="font-semibold text-gray-700">
                                                         {a.titre}{" "}
                                                         <span className="text-gray-400 font-normal">
-                                                            {a.date}
+                                                            {formatDateFr(a.date) ?? a.date}
                                                         </span>
                                                     </span>
                                                     <span className="font-bold text-gray-700">
@@ -1492,7 +1493,7 @@ export default function TribuPresencesOverview({
                                                             </td>
                                                             <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
                                                                 <div>
-                                                                    {p.activite_date ||
+                                                                    {(formatDateFr(p.activite_date) ?? p.activite_date) ||
                                                                         "-"}
                                                                 </div>
                                                                 {p.activite_heure && (
@@ -1562,7 +1563,7 @@ export default function TribuPresencesOverview({
                                                 {a.titre}
                                             </span>
                                             <span className="text-gray-400">
-                                                {a.date}
+                                                {formatDateFr(a.date) ?? a.date}
                                             </span>
                                         </li>
                                     ),
@@ -1642,7 +1643,7 @@ export default function TribuPresencesOverview({
                                                         {a.titre}
                                                     </td>
                                                     <td className="px-4 py-2 text-gray-500">
-                                                        {a.date || "-"}
+                                                        {formatDateFr(a.date) ?? "-"}
                                                     </td>
                                                     <td className="px-4 py-2 text-center">
                                                         <PointageBadge

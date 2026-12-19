@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import { ArrowLeft, BarChart3, Globe, TrendingUp, Users, Send, Clock, CheckCircle } from "lucide-react";
 import { withBasePath } from "../../../Utils/urlHelper";
+import { formatDateTimeFr } from "../../../Utils/dateFormat";
 
 export default function PasteurTresorerie({
     globalStats: globalStatsProp,
@@ -264,14 +265,14 @@ export default function PasteurTresorerie({
                                             Cohesion paroissiale forte
                                         </p>
                                     </div>
-                                    <div className="p-6 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg ">
-                                        <p className="text-sm text-purple-900 font-semibold">
+                                    <div className="p-6 bg-gradient-to-br from-sky-50 to-sky-100 rounded-lg ">
+                                        <p className="text-sm text-sky-900 font-semibold">
                                             Solidarite collective
                                         </p>
-                                        <p className="text-2xl font-bold text-purple-600 mt-2">
+                                        <p className="text-2xl font-bold text-sky-600 mt-2">
                                             {formatAmount(donsTotaux)} F CFA
                                         </p>
-                                        <p className="text-xs text-purple-700 mt-2">
+                                        <p className="text-xs text-sky-700 mt-2">
                                             Dons et contributions libres
                                         </p>
                                     </div>
@@ -637,7 +638,7 @@ export default function PasteurTresorerie({
                                                     <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0 mt-1.5" />
                                                     <div className="flex-1 min-w-0">
                                                         <p className="text-sm text-gray-800">{enc.message}</p>
-                                                        <p className="text-xs text-gray-400 mt-1">{enc.created_at}</p>
+                                                        <p className="text-xs text-gray-400 mt-1">{formatDateTimeFr(enc.created_at) ?? enc.created_at}</p>
                                                     </div>
                                                     <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium flex-shrink-0">
                                                         Publié
