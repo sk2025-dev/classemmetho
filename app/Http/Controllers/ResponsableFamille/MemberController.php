@@ -35,10 +35,43 @@ class MemberController extends Controller
         return app(TransferWorkflowService::class)->isTransferLocked($record);
     }
 
+    /**
+     * Les colonnes de statut matrimonial (statut_marital, date_mariage,
+     * lieu_mariage) ont été retirées de la table users : la donnée vit
+     * désormais dans user_sacrements. On injecte ici une valeur dérivée
+     * (même patron que Admin\UserManagementController) pour que :
+     *  - la fiche ShowMember affiche le vrai statut matrimonial ;
+     *  - le formulaire EditMember soit pré-rempli — sans cela, update()
+     *      reçoivent un statut vide et effacent est_marie/divorce/veuf/dot.
+     */
+    private function injectStatutMatrimonial(User $member): User
+    {
+        $sacrements = $member->sacrements;
+        $statutMarital = 'Célibataire';
+        if ($sacrements) {
+            if ($sacrements->est_marie) {
+                $statutMarital = 'Marié(e)';
+            } elseif ($sacrements->est_divorce) {
+                $statutMarital = 'Divorcé(e)';
+            } elseif ($sacrements->est_veuf) {
+                $statutMarital = 'Veuf(ve)';
+            } elseif ($sacrements->dot_effectue) {
+                $statutMarital = 'Dote';
+            }
+        }
+        $member->setAttribute('statut_marital', $statutMarital);
+        $member->setAttribute(
+            'date_mariage',
+            $sacrements?->mariage_civil_date?->toDateString()
+        );
+        $member->setAttribute('lieu_mariage', $sacrements?->mariage_civil_lieu);
+        return $member;
+    }
+
     public function show($id)
     {
         // Récupérer le membre (utilisateur) avec ses relations et sacrements
-        $member = User::with('family', 'classe', 'fonctions', 'ville', 'sacrements')
+        $member = User::with('family', 'classe', 'tribu', 'fonctions', 'ville', 'sacrements')
             ->findOrFail($id);
 
         // S'assurer que l'utilisateur connecté est responsable de cette famille
@@ -53,6 +86,18 @@ class MemberController extends Controller
         $member->is_responsable = $member->id === $member->family->responsable_id;
         $member->profile_photo_url = $member->profile_photo_url
             ?: PhotoHelper::getPhotoUrl($member->photo_path, $member->prenom, $member->nom);
+
+        // Statut matrimonial dérivé des sacrements (colonnes users supprimées)
+        $this->injectStatutMatrimonial($member);
+
+        // Libellés français : le rôle réel (et non « Responsable/Membre » binaire)
+        // et le vrai statut du compte (users.status : active/inactive),
+        // pour que la fiche ne masche jamais une valeur en dur.
+        $member->setAttribute('role_label', User::roleLabel($member->role));
+        $member->setAttribute(
+            'status_label',
+            $member->status === 'inactive' ? 'Inactif' : 'Actif'
+        );
 
         return Inertia::render('ResponsableFamille/Members/ShowMember', [
             'member' => $member,
@@ -313,6 +358,9 @@ class MemberController extends Controller
             'fonction_ids',
             $member->fonctions()->pluck('fonctions.id')->values()->all()
         );
+        // Pré-remplit statut matrimonial / mariage civil depuis user_sacrements
+        // pour que la soumission du formulaire ne les efface pas.
+        $this->injectStatutMatrimonial($member);
 
         return Inertia::render('ResponsableFamille/Members/EditMember', [
             'member' => $member,

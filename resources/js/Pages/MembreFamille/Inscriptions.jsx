@@ -10,19 +10,6 @@ import {
 import ProfilePhoto from "@/Components/ProfilePhoto";
 import { withBasePath } from "../../Utils/urlHelper";
 
-// Formate une date (ISO ou "YYYY-MM-DD") en "jj/mm/aaaa" ; renvoie "—" si absente/invalide.
-const formatDate = (value) => {
-    if (!value) return "—";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "—";
-    return date.toLocaleDateString("fr-FR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        timeZone: "UTC",
-    });
-};
-
 // Composant Badge pour le Rôle
 const StatusBadge = ({ role }) => {
     const isResp = role === "responsable";
@@ -64,8 +51,11 @@ const PER_PAGE = 10;
 export default function Inscriptions({ family, members, familyStats, currentUserClasse }) {
     const { auth } = usePage().props;
     const [searchTerm, setSearchTerm] = useState("");
-    const [selectedMember, setSelectedMember] = useState(null);
     const [page, setPage] = useState(1);
+
+    // Ouvre la fiche détaillée (lecture seule) d'un membre de la famille.
+    const openMemberSheet = (memberId) =>
+        router.get(withBasePath("", `/membre-famille/members/${memberId}`));
 
     const filteredMembers = members.filter(
         (member) =>
@@ -198,14 +188,7 @@ export default function Inscriptions({ family, members, familyStats, currentUser
 
                     <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
                         <button
-                            onClick={() =>
-                                router.get(
-                                    withBasePath(
-                                        "",
-                                        "/membre-famille/profile/edit",
-                                    ),
-                                )
-                            }
+                            onClick={() => openMemberSheet(auth.user.id)}
                             className="flex items-center justify-center gap-2 px-4 py-2.5 text-white font-medium rounded-lg transition-all text-sm shadow-sm"
                             style={{ backgroundColor: "#1E40AF" }}
                             onMouseEnter={(e) =>
@@ -215,7 +198,9 @@ export default function Inscriptions({ family, members, familyStats, currentUser
                                 (e.target.style.backgroundColor = "#1E40AF")
                             }
                         >
-                            <Edit className="w-4 h-4" />
+                            {/* Icône « œil » : le bouton ouvre la fiche détaillée
+                                de mon profil, pas directement le formulaire. */}
+                            <Eye className="w-4 h-4" />
                             <span className="hidden sm:inline">Mon Profil</span>
                         </button>
                     </div>
@@ -357,7 +342,18 @@ export default function Inscriptions({ family, members, familyStats, currentUser
                                                 </td>
                                                 <td className="px-6 py-4 text-center">
                                                     <div className="flex items-center justify-center gap-2">
-                                                        {isCurrentUser ? (
+                                                        {/* Fiche détaillée : pour tous,
+                                                            y compris le membre connecté. */}
+                                                        <button
+                                                            onClick={() => openMemberSheet(member.id)}
+                                                            className="text-blue-600 hover:text-blue-800 hover:bg-blue-50 p-1.5 rounded transition-colors"
+                                                            title="Voir les détails"
+                                                        >
+                                                            <Eye className="w-4 h-4" />
+                                                        </button>
+                                                        {/* Modification : réservée au
+                                                            membre connecté, via son profil. */}
+                                                        {isCurrentUser && (
                                                             <button
                                                                 onClick={() =>
                                                                     router.get(
@@ -368,18 +364,6 @@ export default function Inscriptions({ family, members, familyStats, currentUser
                                                                 title="Modifier mes informations"
                                                             >
                                                                 <Edit className="w-4 h-4" />
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                onClick={() =>
-                                                                    setSelectedMember(
-                                                                        member,
-                                                                    )
-                                                                }
-                                                                className="text-blue-600 hover:text-blue-800 hover:bg-blue-50 p-1.5 rounded transition-colors"
-                                                                title="Voir les détails"
-                                                            >
-                                                                <Eye className="w-4 h-4" />
                                                             </button>
                                                         )}
                                                     </div>
@@ -454,75 +438,9 @@ export default function Inscriptions({ family, members, familyStats, currentUser
                         </div>
                     )}
                 </div>
-                {/* Member Details Modal */}
-                {selectedMember && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-                        <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full p-6">
-                            <div className="flex items-start justify-between">
-                                <h3 className="text-lg font-bold">
-                                    Détails de {selectedMember.prenom}{" "}
-                                    {selectedMember.nom}
-                                </h3>
-                                <button
-                                    onClick={() => setSelectedMember(null)}
-                                    className="text-gray-500 hover:text-gray-700"
-                                >
-                                    Fermer
-                                </button>
-                            </div>
-                            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <p className="text-sm text-gray-600">
-                                        Email
-                                    </p>
-                                    <p className="font-medium">
-                                        {selectedMember.email || "—"}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-sm text-gray-600">
-                                        Téléphone
-                                    </p>
-                                    <p className="font-medium">
-                                        {selectedMember.telephone || "—"}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-sm text-gray-600">
-                                        Ville
-                                    </p>
-                                    <p className="font-medium">
-                                        {selectedMember.ville_name || "—"}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-sm text-gray-600">
-                                        Profession
-                                    </p>
-                                    <p className="font-medium">
-                                        {selectedMember.profession || "—"}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-sm text-gray-600">
-                                        Fonction
-                                    </p>
-                                    <p className="font-medium">
-                                        {selectedMember.fonction_name || "—"}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-sm text-gray-600">
-                                        Date de naissance
-                                    </p>
-                                    <p className="font-medium">
-                                        {formatDate(selectedMember.date_naissance)}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
+            {/* Ancienne modale « détails » (6 champs) supprimée : le bouton
+                « Voir » ouvre désormais la fiche détaillée complète
+                (/membre-famille/members/{id}). */}
             </div>
         </div>
     );

@@ -18,6 +18,8 @@ Route::middleware(['auth', 'role:membre_famille'])->group(function () {
     Route::get('/membre-famille/sondages/{id}', [\App\Http\Controllers\MembreFamille\Sondage\SondageController::class, 'show'])->whereNumber('id')->name('membre_famille.sondages.show');
     Route::post('/membre-famille/sondages/{id}/reponses', [\App\Http\Controllers\MembreFamille\Sondage\SondageController::class, 'storeResponse'])->whereNumber('id')->name('membre_famille.sondages.responses.store');
     Route::get('/membre-famille/inscriptions', [\App\Http\Controllers\MembreFamille\InscriptionsController::class, 'index'])->name('membre_famille.inscriptions');
+    // Fiche détaillée d'un membre de sa propre famille — lecture seule.
+    Route::get('/membre-famille/members/{id}', [\App\Http\Controllers\MembreFamille\InscriptionsController::class, 'show'])->whereNumber('id')->name('membre_famille.members.show');
     Route::get('/membre-famille/tribu', [\App\Http\Controllers\MembreFamille\TribuController::class, 'index'])->name('membre_famille.tribu.index');
     Route::get('/membre-famille/tribu/finances', [\App\Http\Controllers\MembreFamille\TribuController::class, 'finances'])->name('membre_famille.tribu.finances');
     Route::post('/membre-famille/tribu/membres/{user}/relancer', [\App\Http\Controllers\MembreFamille\TribuController::class, 'relancerMembre'])->name('membre_famille.tribu.membres.relancer');

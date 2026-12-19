@@ -190,7 +190,7 @@ export default function ShowMember({ member, family }) {
                         <div className="flex flex-col md:flex-row items-center md:items-start gap-8 md:gap-10">
                             {/* Photo de profil */}
                             <div className="flex-shrink-0 relative group">
-                                <div className="absolute -inset-1 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-[2rem] blur opacity-25 group-hover:opacity-50 transition duration-500"></div>
+                                <div className="absolute -inset-1 bg-gradient-to-tr from-indigo-500 to-teal-500 rounded-[2rem] blur opacity-25 group-hover:opacity-50 transition duration-500"></div>
                                 <div className="relative w-36 h-36 md:w-44 md:h-44 rounded-[1.8rem] bg-gray-100 border-4 border-white shadow-xl overflow-hidden flex items-center justify-center">
                                     <img
                                         src={photoUrl}
@@ -308,6 +308,18 @@ export default function ShowMember({ member, family }) {
                                         icon={Calendar}
                                         colorClass="blue"
                                     />
+                                    <InfoField
+                                        label="Lieu de Naissance"
+                                        value={member.lieu_naissance}
+                                        icon={MapPin}
+                                        colorClass="blue"
+                                    />
+                                    <InfoField
+                                        label="N° CNI"
+                                        value={member.numero_cni}
+                                        icon={UserIcon}
+                                        colorClass="blue"
+                                    />
                                 </div>
                             </SectionCard>
                         </div>
@@ -337,7 +349,13 @@ export default function ShowMember({ member, family }) {
                                         colorClass="emerald"
                                     />
                                     <InfoField
-                                        label="Téléphone Sec."
+                                        label="Niveau d'étude"
+                                        value={member.niveau_etude}
+                                        icon={Briefcase}
+                                        colorClass="emerald"
+                                    />
+                                    <InfoField
+                                        label="Téléphone Secours"
                                         value={member.telephone2}
                                         icon={Phone}
                                         colorClass="emerald"
@@ -779,19 +797,30 @@ export default function ShowMember({ member, family }) {
                                             colorClass="cyan"
                                         />
                                     )}
+                                    {member.tribu?.nom && (
+                                        <InfoField
+                                            label="Tribu"
+                                            value={member.tribu.nom}
+                                            icon={Users}
+                                            colorClass="cyan"
+                                        />
+                                    )}
                                     <InfoField
-                                        label="Statut"
-                                        value={member.statut || "Actif"}
+                                        label="Statut du compte"
+                                        // users.status (active/inactive) — jamais de
+                                        // valeur en dur : la fiche reflète la base.
+                                        value={
+                                            member.status_label ||
+                                            (member.status === "inactive"
+                                                ? "Inactif"
+                                                : "Actif")
+                                        }
                                         icon={Award}
                                         colorClass="cyan"
                                     />
                                     <InfoField
                                         label="Rôle"
-                                        value={
-                                            member.is_responsable
-                                                ? "Responsable"
-                                                : "Membre"
-                                        }
+                                        value={member.role_label}
                                         icon={Award}
                                         colorClass="cyan"
                                     />
