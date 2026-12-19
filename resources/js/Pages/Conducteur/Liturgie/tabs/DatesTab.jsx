@@ -1,5 +1,25 @@
 import { useMemo, useState } from "react";
 
+// Créneau de cérémonie : libellés lisibles plutôt que les codes bruts
+// stockés dans details.ceremonie_creneau (« matin », « apres_midi »).
+function ceremonyCreneauLabel(value) {
+    if (value === "matin") return "Matin (09h – 10h)";
+    if (value === "apres_midi") return "Après-midi (15h – 16h)";
+    return value || "—";
+}
+
+// Nom du conjoint(e) du futur époux, quel que soit le jeu de champs rempli
+// dans details (conjoint_prenom/nom, epoux_prenom/nom, conjoint_1/2).
+function ceremonyConjointName(acte) {
+    const d = acte?.details || {};
+    return (
+        [d.conjoint_prenom, d.conjoint_nom].filter(Boolean).join(" ") ||
+        [d.epoux_prenom, d.epoux_nom].filter(Boolean).join(" ") ||
+        [d.conjoint_1, d.conjoint_2].filter(Boolean).join(" ") ||
+        ""
+    );
+}
+
 export default function DatesTab({
     ceremonyActs,
     ceremonyHistoryRows,
@@ -210,6 +230,8 @@ export default function DatesTab({
                                                 {ceremonyStatusLabel(statut)}
                                             </span>
                                         </div>
+                                        {/* Date + créneau en pastille lisible,
+                                            créneau traduit en libellé clair. */}
                                         <div className="date-card-meta">
                                             {formatDate(
                                                 acte.date_souhaitee,
@@ -217,9 +239,10 @@ export default function DatesTab({
                                             <span className="date-card-sep">
                                                 •
                                             </span>
-                                            {acte.details
-                                                ?.ceremonie_creneau ||
-                                                "—"}
+                                            {ceremonyCreneauLabel(
+                                                acte.details
+                                                    ?.ceremonie_creneau,
+                                            )}
                                         </div>
                                         <div className="date-card-body">
                                             <div className="date-card-field">
@@ -230,34 +253,24 @@ export default function DatesTab({
                                                     {acte.classe?.nom || "—"}
                                                 </span>
                                             </div>
+                                            {/* Conjoint(e) mis en avant : le couple
+                                                concerné est l'information clé. */}
                                             <div className="date-card-field">
                                                 <span className="date-card-label">
                                                     Conjoint(e)
                                                 </span>
-                                                <span className="date-card-value">
-                                                    {[
-                                                        acte.details?.conjoint_prenom,
-                                                        acte.details?.conjoint_nom,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(" ") ||
-                                                        [
-                                                            acte.details
-                                                                ?.epoux_prenom,
-                                                            acte.details
-                                                                ?.epoux_nom,
-                                                        ]
-                                                            .filter(Boolean)
-                                                            .join(" ") ||
-                                                        [
-                                                            acte.details
-                                                                ?.conjoint_1,
-                                                            acte.details
-                                                                ?.conjoint_2,
-                                                        ]
-                                                            .filter(Boolean)
-                                                            .join(" ") ||
-                                                        "—"}
+                                                <span
+                                                    className={
+                                                        ceremonyConjointName(
+                                                            acte,
+                                                        )
+                                                            ? "date-card-value date-card-couple"
+                                                            : "date-card-value"
+                                                    }
+                                                >
+                                                    {ceremonyConjointName(
+                                                        acte,
+                                                    ) || "—"}
                                                 </span>
                                             </div>
                                             <div className="date-card-field">
@@ -311,8 +324,10 @@ export default function DatesTab({
                                                     Voir détails
                                                 </button>
                                             )}
+                                            {/* Action principale de la carte :
+                                                style dégradé violet, bord à bord. */}
                                             <button
-                                                className="btn-see date-card-button"
+                                                className="btn-see date-card-button date-card-button-primary"
                                                 type="button"
                                                 onClick={() =>
                                                     openModal(

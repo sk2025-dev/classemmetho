@@ -422,25 +422,31 @@ export default function SoumisesTab({
                                         style={{ display: "flex", alignItems: "center", gap: 8 }}
                                     >
                                         {acte.membre?.prenom} {acte.membre?.nom}
-                                        <button
-                                            className="btn-small btn-fiche"
-                                            title="Voir la fiche de cette demande"
-                                            style={{
-                                                marginLeft: 8,
-                                                background: "#e0e7ff",
-                                                color: "#3730a3",
-                                                border: "1px solid #a5b4fc",
-                                                borderRadius: 4,
-                                                padding: "2px 8px",
-                                                fontSize: 12,
-                                            }}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                onPreview(acte);
-                                            }}
-                                        >
-                                            <FileText size={12} /> voir la fiche
-                                        </button>
+                                        {/* Le bouton n'apparaît que si la fiche PDF
+                                            est réellement disponible pour cet acte
+                                            (can_download_fiche calculé côté serveur) ;
+                                            sinon il est masqué complètement. */}
+                                        {acte.can_download_fiche === true && (
+                                            <button
+                                                className="btn-small btn-fiche"
+                                                title="Voir la fiche de cette demande"
+                                                style={{
+                                                    marginLeft: 8,
+                                                    background: "#e0e7ff",
+                                                    color: "#3730a3",
+                                                    border: "1px solid #a5b4fc",
+                                                    borderRadius: 4,
+                                                    padding: "2px 8px",
+                                                    fontSize: 12,
+                                                }}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onPreview(acte);
+                                                }}
+                                            >
+                                                <FileText size={12} /> voir la fiche
+                                            </button>
+                                        )}
                                     </div>
                                     <div className="demande-type">
                                         {prettyType(acte.type_acte)} · Soumis le{" "}

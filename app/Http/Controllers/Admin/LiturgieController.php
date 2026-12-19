@@ -37,7 +37,7 @@ class LiturgieController extends Controller
             });
 
         // 2. Annonces flash info paroissiales (family_id = null) - annonces paroissiales uniquement
-        $annoncesFlash = ActeLiturgique::with(['membre.family', 'classe', 'createur.family', 'historiques.acteur', 'conducteur', 'family'])
+        $annoncesFlash = ActeLiturgique::with(['membre.family', 'classe', 'createur.family', 'historiques.acteur', 'conducteur', 'family', 'piecesJointes'])
             ->annoncesParoissiales()
             ->whereNull('family_id')
             ->latest()
@@ -47,7 +47,7 @@ class LiturgieController extends Controller
             });
 
         // 3. Demandes de prière familiales (family_id != null, types prière/grâce/félicitations)
-        $demandesPriereFamille = ActeLiturgique::with(['membre.family', 'classe', 'createur.family', 'historiques.acteur', 'conducteur', 'family'])
+        $demandesPriereFamille = ActeLiturgique::with(['membre.family', 'classe', 'createur.family', 'historiques.acteur', 'conducteur', 'family', 'piecesJointes'])
             ->prieresFamiliales()
             ->whereNotNull('family_id')
             ->latest()

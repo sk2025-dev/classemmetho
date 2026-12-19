@@ -1635,12 +1635,23 @@ export default function Index({
                         <div className="page-heading">
                             <h1 className="page-title">Gestion des demandes</h1>
                         </div>
-                        <Link
-                            href={withBasePath("", "/conducteur/liturgie/selection")}
-                            className="btn-create"
-                        >
-                            <Plus size={14} /> Créer un acte
-                        </Link>
+                        <div className="top-actions-col">
+                            <Link
+                                href={withBasePath("", "/conducteur/liturgie/selection")}
+                                className="btn-create"
+                            >
+                                <Plus size={14} /> Créer un acte
+                            </Link>
+                            {/* Accès direct au module baptême et communion,
+                                déplacé ici depuis les onglets. */}
+                            <Link
+                                href={withBasePath("", "/sacrements")}
+                                className="btn-sacrements-module"
+                                title="Ouvrir le module baptême et communion"
+                            >
+                                <BookOpen size={14} /> <Sparkles size={14} /> Ouvrir le module baptême et communion
+                            </Link>
+                        </div>
                     </div>
 
                     {/* ALERT BANNERS */}
@@ -2788,57 +2799,90 @@ export default function Index({
                             )}
                             {modal === "ceremony" && selected && (
                                 <div className="ceremony-tab">
+                                    {/* En-tête explicite : référence du dossier et
+                                        couple concerné, avec le statut de la date. */}
+                                    <div className="ceremony-headline">
+                                        <div className="ceremony-headline-main">
+                                            <span className="ceremony-ref">
+                                                {selected?.reference ||
+                                                    "Référence indisponible"}
+                                            </span>
+                                            <span className="ceremony-couple">
+                                                {[
+                                                    selected?.membre?.prenom,
+                                                    selected?.membre?.nom,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(" ") ||
+                                                    "Membre concerné"}
+                                                {ceremonyConjointName(
+                                                    selected,
+                                                ) && (
+                                                    <>
+                                                        {" "}
+                                                        avec{" "}
+                                                        {ceremonyConjointName(
+                                                            selected,
+                                                        )}
+                                                    </>
+                                                )}
+                                            </span>
+                                        </div>
+                                        <span
+                                            className={`badge ${
+                                                String(
+                                                    selected?.details
+                                                        ?.ceremonie_statut ||
+                                                        "",
+                                                ).includes("REFUSEE")
+                                                    ? "badge-refuse"
+                                                    : "badge-valide"
+                                            }`}
+                                        >
+                                            <span className="badge-dot" />
+                                            {ceremonyStatusLabel(
+                                                selected?.details
+                                                    ?.ceremonie_statut,
+                                            )}
+                                        </span>
+                                    </div>
+
+                                    {/* Grille d'informations structurée : date avec
+                                        heure, créneau, lieu et témoins. */}
                                     <div className="ceremony-summary">
                                         <div>
-                                            <strong>Date choisie</strong>
+                                            <strong>Date souhaitée</strong>
                                             <span className="modal-detail-val">
-                                                {formatDate(
+                                                {formatDateTime(
                                                     selected?.date_souhaitee ||
                                                         selected?.details
                                                             ?.date_souhaitee,
-                                                ) || "—"}
+                                                )}
                                             </span>
                                         </div>
                                         <div>
                                             <strong>Créneau</strong>
                                             <span className="modal-detail-val">
-                                                {selected?.details
-                                                    ?.ceremonie_creneau ===
-                                                "matin"
-                                                    ? "Matin 09h-10h"
-                                                    : selected?.details
-                                                            ?.ceremonie_creneau ===
-                                                        "apres_midi"
-                                                      ? "Après-midi 15h-16h"
-                                                      : "—"}
-                                            </span>
-                                        </div>
-                                        <div>
-                                            <strong>Statut</strong>
-                                            <span className="modal-detail-val">
-                                                {ceremonyStatusLabel(
+                                                {ceremonyCreneauLabel(
                                                     selected?.details
-                                                        ?.ceremonie_statut,
+                                                        ?.ceremonie_creneau,
                                                 )}
                                             </span>
                                         </div>
-                                    </div>
-                                    <div className="modal-detail-row">
-                                        <span className="modal-detail-key">
-                                            Lieu
-                                        </span>
-                                        <span className="modal-detail-val">
-                                            {selected?.details
-                                                ?.lieu_ceremonie || "—"}
-                                        </span>
-                                    </div>
-                                    <div className="modal-detail-row">
-                                        <span className="modal-detail-key">
-                                            Témoins
-                                        </span>
-                                        <span className="modal-detail-val">
-                                            {selected?.details?.temoins || "—"}
-                                        </span>
+                                        <div>
+                                            <strong>Lieu</strong>
+                                            <span className="modal-detail-val">
+                                                {selected?.details
+                                                    ?.lieu_ceremonie || "—"}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <strong>Témoins</strong>
+                                            <span className="modal-detail-val">
+                                                {selected?.details?.temoins ||
+                                                    "—"}
+                                            </span>
+                                        </div>
                                     </div>
                                     {selected?.details
                                         ?.ceremonie_commentaire_conducteur && (
@@ -2978,7 +3022,7 @@ export default function Index({
                                             submitCeremonyDecision bloque un refus sans
                                             commentaire — le champ doit donc être visible
                                             avant les boutons de décision. */}
-                                        <div className="modal-field" style={{ marginTop: 16 }}>
+                                        <div className="ceremony-refus-motif">
                                             <label className="modal-label">
                                                 Motif du refus{" "}
                                                 <span className="modal-optional">
@@ -2991,39 +3035,38 @@ export default function Index({
                                                 onChange={(e) =>
                                                     setCommentaire(e.target.value)
                                                 }
-                                                placeholder="Précisez le motif si vous refusez la date choisie…"
+                                                placeholder="Expliquez pourquoi la date choisie doit être revue…"
                                             />
                                         </div>
-                                        <div
-                                            className="modal-actions-inline"
-                                            style={{ marginTop: 12 }}
-                                        >
-                                        <button
-                                            className="btn-modal btn-modal-gold"
-                                            onClick={() =>
-                                                submitCeremonyDecision(
-                                                    "CEREMONIE_TRANSMISE_AU_PASTEUR",
-                                                )
-                                            }
-                                            disabled={processing}
-                                        >
-                                            {processing
-                                                ? "Traitement..."
-                                                : "Valider la date"}
-                                        </button>
-                                        <button
-                                            className="btn-modal btn-modal-red"
-                                            onClick={() =>
-                                                submitCeremonyDecision(
-                                                    "CEREMONIE_REFUSEE_PAR_CONDUCTEUR",
-                                                )
-                                            }
-                                            disabled={processing}
-                                        >
-                                            {processing
-                                                ? "Traitement..."
-                                                : "Refuser la date"}
-                                        </button>
+                                        {/* Boutons d'action équilibrés : même largeur
+                                            minimale, retour à la ligne sur mobile. */}
+                                        <div className="ceremony-actions">
+                                            <button
+                                                className="btn-modal btn-modal-gold"
+                                                onClick={() =>
+                                                    submitCeremonyDecision(
+                                                        "CEREMONIE_TRANSMISE_AU_PASTEUR",
+                                                    )
+                                                }
+                                                disabled={processing}
+                                            >
+                                                {processing
+                                                    ? "Traitement..."
+                                                    : "Valider et transmettre au pasteur"}
+                                            </button>
+                                            <button
+                                                className="btn-modal btn-modal-red"
+                                                onClick={() =>
+                                                    submitCeremonyDecision(
+                                                        "CEREMONIE_REFUSEE_PAR_CONDUCTEUR",
+                                                    )
+                                                }
+                                                disabled={processing}
+                                            >
+                                                {processing
+                                                    ? "Traitement..."
+                                                    : "Refuser la date"}
+                                            </button>
                                         </div>
                                     </>
                                 )}
@@ -4035,6 +4078,26 @@ function ceremonyStatusLabel(status) {
     };
     return labels[status] || "Date proposée";
 }
+
+// Créneau de cérémonie : libellés lisibles plutôt que les codes bruts
+// stockés dans details.ceremonie_creneau (exigence « zéro code technique »).
+function ceremonyCreneauLabel(value) {
+    if (value === "matin") return "Matin (09h – 10h)";
+    if (value === "apres_midi") return "Après-midi (15h – 16h)";
+    return value || "—";
+}
+
+// Nom du conjoint(e) du futur époux, quel que soit le jeu de champs rempli
+// dans details (conjoint_prenom/nom, epoux_prenom/nom, conjoint_1/2).
+function ceremonyConjointName(acte) {
+    const d = acte?.details || {};
+    return (
+        [d.conjoint_prenom, d.conjoint_nom].filter(Boolean).join(" ") ||
+        [d.epoux_prenom, d.epoux_nom].filter(Boolean).join(" ") ||
+        [d.conjoint_1, d.conjoint_2].filter(Boolean).join(" ") ||
+        ""
+    );
+}
 function tone(type) {
     const m = {
         bapteme: "blue",
@@ -4100,11 +4163,13 @@ function formatDateTime(value) {
     if (!value) return "—";
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return (
-        d.toLocaleDateString("fr-FR") +
-        " à " +
-        d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-    );
+    // Format conventionnel de l'application : jj/mm/aaaa HH:mm.
+    const date = d.toLocaleDateString("fr-FR");
+    const time = d.toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+    return `${date} ${time}`;
 }
 
 function Field({ label, required, children }) {
@@ -4163,6 +4228,11 @@ const styles = `
 .page-heading{flex:1}.page-title{font-size:22px;font-weight:700;color:white;text-shadow:0 1px 3px rgba(0,0,0,.2);line-height:1.2;}
 .btn-create{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:var(--gold);color:#1a1a00;border:none;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px var(--gold-glow);transition:all .2s;}
 .btn-create:hover{transform:translateY(-1px);box-shadow:0 8px 20px var(--gold-glow)}
+/* Colonne d'actions de l'en-tête : « Créer un acte » puis, juste en dessous,
+   l'accès au module baptême et communion. */
+.top-actions-col{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0}
+.btn-sacrements-module{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border:none;border-radius:8px;font-size:12.5px;font-weight:700;text-decoration:none;box-shadow:0 2px 8px rgba(124,58,237,.3);transition:all .2s;max-width:100%;text-align:right}
+.btn-sacrements-module:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(124,58,237,.35);color:#fff}
 
 /* ── ALERTS ── */
 .alerts-row{display:flex;gap:8px;margin-bottom:22px}
@@ -4231,16 +4301,23 @@ const styles = `
 .date-card-heading{display:flex;flex-direction:column;gap:6px;min-width:0}
 .date-card-title{font-size:17px;font-weight:800;color:var(--text);line-height:1.15;text-transform:none}
 .date-card-ref{font-size:11px;font-weight:700;color:#94a3b8;letter-spacing:.04em;text-transform:uppercase}
-.date-card-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#475569;font-weight:600}
+/* Bandeau date + créneau : pastille blanche lisible sur le dégradé de carte. */
+.date-card-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#334155;font-weight:700;background:rgba(255,255,255,.85);border:1px solid rgba(15,23,42,.06);border-radius:8px;padding:7px 10px;width:fit-content;max-width:100%}
 .date-card-sep{color:#cbd5e1}
 .date-card-body{display:flex;flex-direction:column;gap:12px;padding-top:4px}
 .date-card-field{display:flex;flex-direction:column;gap:4px}
 .date-card-label{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}
 .date-card-value{font-size:14px;font-weight:700;color:var(--text);line-height:1.45;word-break:break-word}
-.date-card-actions{display:flex;justify-content:flex-end;align-items:flex-end;margin-top:auto}
+/* Valeur « conjoint(e) » mise en avant : le couple concerné est l'info clé. */
+.date-card-value.date-card-couple{color:#5b21b6}
+/* Boutons alignés et équilibrés : pleine largeur, retour à la ligne si besoin. */
+.date-card-actions{display:flex;gap:8px;margin-top:auto;flex-wrap:wrap}
 .date-card .badge{font-size:10px;padding:3px 10px}
-.date-card-button{display:flex;align-items:center;gap:6px;padding:10px 18px;border-radius:9px;background:rgba(255,255,255,.88);color:var(--text2);border:1px solid var(--border2);font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;font-family:inherit}
-.date-card-button:hover{background:rgba(255,255,255,.2);color:var(--text)}
+.date-card-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border-radius:9px;background:#fff;color:var(--text2);border:1px solid var(--border2);font-size:12px;font-weight:700;cursor:pointer;transition:all .2s;font-family:inherit;flex:1 1 0;min-width:0}
+.date-card-button:hover{background:#f1f5f9;color:var(--text);border-color:#cbd5e1}
+/* Action principale : « Voir la date choisie » en dégradé violet. */
+.date-card-button-primary{background:linear-gradient(90deg,#7C3AED,#4F46E5);color:#fff;border-color:transparent}
+.date-card-button-primary:hover{background:linear-gradient(90deg,#6D28D9,#4338CA);color:#fff}
 .history-table{border-collapse:collapse;width:100%;margin:0;background:rgba(255,255,255,.94);border-radius:8px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.08)}
 .history-table thead{background:linear-gradient(135deg,rgba(0,71,171,0.95) 0%,rgba(30,64,175,0.95) 100%);color:#fff;font-weight:600;font-size:12px}
 .history-table thead tr th{padding:12px 16px;text-align:left;border-bottom:2px solid rgba(0,71,171,0.3);white-space:nowrap}
@@ -4446,7 +4523,18 @@ const styles = `
 .modal-detail-tab:hover{background:rgba(15,23,42,.2)}
 .modal-detail-tab.active{background:var(--surface);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .ceremony-tab{display:flex;flex-direction:column;gap:12px;padding-top:8px}
-.ceremony-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;padding:12px;border-radius:10px;background:#f5f5f5;border:1px solid rgba(0,0,0,.06)}
+/* En-tête de la modale « Date choisie » : référence + couple concerné. */
+.ceremony-headline{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:12px;background:linear-gradient(180deg,#f8faff,#f1f5fd);border:1px solid rgba(30,64,175,.12)}
+.ceremony-headline-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ceremony-ref{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#64748b}
+.ceremony-couple{font-size:15.5px;font-weight:800;color:var(--text);line-height:1.3;overflow-wrap:break-word}
+.ceremony-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;padding:14px;border-radius:12px;background:linear-gradient(180deg,#ffffff,#f8fafc);border:1px solid rgba(15,23,42,.08)}
+.ceremony-summary strong{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);font-weight:700;margin-bottom:4px}
+/* Bloc « motif du refus » : teinte ambre douce, visuellement distincte. */
+.ceremony-refus-motif{margin-top:14px;padding:14px;border-radius:12px;background:#fff8f1;border:1px solid rgba(217,119,6,.2)}
+/* Boutons d'action équilibrés : largeur minimale identique, retour à la ligne. */
+.ceremony-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.ceremony-actions .btn-modal{flex:1 1 220px;justify-content:center}
 .modal-detail-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.05);font-size:13px;gap:12px}
 .modal-detail-row:last-child{border-bottom:none}
 .modal-actions-inline{display:flex;gap:8px;flex-wrap:wrap;}

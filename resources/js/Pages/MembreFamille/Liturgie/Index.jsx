@@ -638,9 +638,10 @@ export default function Index({
                         onClose={() => setSelectedActe(null)}
                         onPreview={setPreviewActe}
                         ficheBase="/membre-famille"
-                        // Espace lecture seule : pièces jointes et historique
-                        // complet réservés aux personnes autorisées.
-                        canViewPieces={false}
+                        // Les pièces jointes ne sont transmises que si le
+                        // contrôleur les autorise (SacrementAccess::reads côté
+                        // serveur) : l'affichage est donc sécurisé en amont.
+                        canViewPieces={true}
                         canViewHistorique={false}
                     />
                 )}

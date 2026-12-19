@@ -81,7 +81,7 @@ class LiturgieController extends Controller
 
         // bureauConducteur et pasteur servent au repli de la stepline (buildStepline
         // du Responsable Famille lit acte.conducteur / bureau_conducteur / pasteur).
-        $query = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur', 'createur', 'conducteur', 'bureauConducteur:id,prenom,nom', 'pasteur:id,prenom,nom'])
+        $query = ActeLiturgique::with(['membre', 'classe', 'historiques.acteur', 'createur', 'conducteur', 'bureauConducteur:id,prenom,nom', 'pasteur:id,prenom,nom', 'piecesJointes'])
             ->whereIn('classe_id', $classIds)
             // ne pas mélanger les annonces dans les actes liturgiques
             ->whereNotIn('type_acte', ActeLiturgique::ANNOUNCE_TYPES)
@@ -99,7 +99,7 @@ class LiturgieController extends Controller
         });
 
         // Récupérer les annonces paroissiales (flash info) et demandes de prière séparément
-        $annoncesParoissiales = ActeLiturgique::with(['createur', 'family', 'membre'])
+        $annoncesParoissiales = ActeLiturgique::with(['createur', 'family', 'membre', 'piecesJointes'])
             ->annoncesParoissiales()
             ->where(function ($q) use ($classIds) {
                 $q->whereIn('classe_id', $classIds)
@@ -111,7 +111,7 @@ class LiturgieController extends Controller
                 return $this->enrichActeWithPermissions($acte, $user);
             });
 
-        $demandesPriere = ActeLiturgique::with(['createur', 'family', 'membre'])
+        $demandesPriere = ActeLiturgique::with(['createur', 'family', 'membre', 'piecesJointes'])
             ->prieresFamiliales()
             ->where(function ($q) use ($classIds) {
                 $q->whereIn('classe_id', $classIds)

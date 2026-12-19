@@ -55,7 +55,9 @@ class LiturgieController extends Controller
             'historiques.acteur',
             'piecesJointes',
         ])
-            ->latest()
+            // Le dossier le plus récemment modifié apparaît toujours en haut.
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->paginate(5, ['*'], 'actes_page')
             ->through(function (ActeLiturgique $acte) use ($user) {
                 return $this->enrichActeWithPermissions($acte, $user);
@@ -83,8 +85,11 @@ class LiturgieController extends Controller
                     });
             })
             ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'CELEBRE', 'TERMINE'])
-            ->latest()
             ->get()
+            // Le dossier le plus récemment modifié apparaît toujours en haut :
+            // tri par updated_at de l'acte lié, puis par id.
+            ->sortByDesc(fn ($item) => optional($item->acte?->updated_at)->timestamp ?? 0)
+            ->sortByDesc(fn ($item) => (int) ($item->acte?->id ?? 0))
             ->map(function ($item) {
                 $acte = $item->acte;
                 return [
@@ -186,7 +191,8 @@ class LiturgieController extends Controller
         ])
             ->annoncesParoissiales()
             ->where('statut', 'TRANSMISE_AU_PASTEUR')
-            ->orderBy('created_at', 'desc')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->paginate(5, ['*'], 'annonces_page')
             ->through(function (ActeLiturgique $acte) use ($user) {
                 return $this->enrichActeWithPermissions($acte, $user);
@@ -203,7 +209,8 @@ class LiturgieController extends Controller
         ])
             ->prieresFamiliales()
             ->where('statut', 'TRANSMISE_AU_PASTEUR')
-            ->orderBy('created_at', 'desc')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->paginate(5, ['*'], 'demandes_page')
             ->through(function (ActeLiturgique $acte) use ($user) {
                 return $this->enrichActeWithPermissions($acte, $user);
@@ -219,6 +226,7 @@ class LiturgieController extends Controller
             'acte.classe',
             'acte.membre.family',
             'acte.conducteur',
+            'acte.piecesJointes',
         ])
             ->whereHas('acte', function ($q) {
                 $q->annoncesParoissiales();
@@ -230,8 +238,12 @@ class LiturgieController extends Controller
                     });
             })
             ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'PUBLIEE', 'ARCHIVEE'])
-            ->latest()
             ->get()
+            // Le dossier le plus récemment modifié apparaît toujours en haut :
+            // tri par updated_at de l'acte lié, puis par id.
+            ->sortByDesc(fn ($item) => optional($item->acte?->updated_at)->timestamp ?? 0)
+            ->sortByDesc(fn ($item) => (int) ($item->acte?->id ?? 0))
+            ->values()
             ->map(function ($item) use ($user) {
                 $acte = $item->acte;
                 $enriched = $acte ? $this->enrichActeWithPermissions($acte, $user) : null;
@@ -265,6 +277,7 @@ class LiturgieController extends Controller
             'acte.classe',
             'acte.membre.family',
             'acte.conducteur',
+            'acte.piecesJointes',
         ])
             ->whereHas('acte', function ($q) {
                 $q->prieresFamiliales();
@@ -276,8 +289,12 @@ class LiturgieController extends Controller
                     });
             })
             ->whereIn('statut_nouveau', ['VALIDEE', 'REFUSEE_PAR_PASTEUR', 'PUBLIEE', 'ARCHIVEE'])
-            ->latest()
             ->get()
+            // Le dossier le plus récemment modifié apparaît toujours en haut :
+            // tri par updated_at de l'acte lié, puis par id.
+            ->sortByDesc(fn ($item) => optional($item->acte?->updated_at)->timestamp ?? 0)
+            ->sortByDesc(fn ($item) => (int) ($item->acte?->id ?? 0))
+            ->values()
             ->map(function ($item) use ($user) {
                 $acte = $item->acte;
                 $enriched = $acte ? $this->enrichActeWithPermissions($acte, $user) : null;
@@ -365,7 +382,9 @@ class LiturgieController extends Controller
                 'piecesJointes',
             ])
             ->where('created_by', $user->id)
-            ->latest()
+            // Le dossier le plus récemment modifié apparaît toujours en haut.
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->get()
             ->map(function (ActeLiturgique $a) use ($user) {
                 $categorie = $a->isAnnonceParoissiale()
@@ -399,7 +418,8 @@ class LiturgieController extends Controller
         ])
             ->where('statut', 'pasteur')
             ->whereHas('campagne', fn ($q) => $q->whereNull('archivee_at'))
-            ->latest()
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->get()
             ->map(function ($liste) {
                 $candidats = $liste->dossiers->map(function ($acte) use ($liste) {
@@ -451,7 +471,8 @@ class LiturgieController extends Controller
             'dossiers' => fn ($q) => $q->with(['membre.family', 'classe', 'conducteur', 'piecesJointes'])
         ])
             ->withPastoralDecisions()
-            ->latest('updated_at')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->get()
             ->map(function ($list) {
                 $candidats = $list->pastoralCandidates();

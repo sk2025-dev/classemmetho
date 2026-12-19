@@ -96,6 +96,15 @@ const Icon = ({ name, className }) => {
                 d="M3 10h18M5 10V8l7-4 7 4v2M6 10v8m4-8v8m4-8v8m4-8v8M4 18h16v2H4z"
             />
         ),
+        // Icône carte bancaire : même icône que la carte « Ma carte virtuelle »
+        // de l'espace Membre de famille.
+        carte: (
+            <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0018.75 4.5H5.25A2.25 2.25 0 003 6.75v10.5A2.25 2.25 0 005.25 19.5z"
+            />
+        ),
     };
     return (
         <svg
@@ -139,6 +148,7 @@ export default function Dashboard({
     auth,
     className = "Ma Classe",
     familyName = null,
+    carteVirtuelleActive = false,
 }) {
     const menuItems = [
         {
@@ -249,6 +259,18 @@ export default function Dashboard({
                   },
               ]
             : []),
+        {
+            // Accès direct à la carte virtuelle du membre connecté, comme dans
+            // l'espace Membre de famille (même carte, même destination).
+            title: "Ma carte virtuelle",
+            desc: carteVirtuelleActive
+                ? "Votre carte de membre avec QR code"
+                : "Activation en attente pour votre classe",
+            icon: "carte",
+            href: "/ma-carte-virtuelle",
+            color: "text-amber-600",
+            bg: "bg-amber-100",
+        },
     ];
 
     const isBureauConducteurs = auth?.user?.role === 'bureau_conducteur' || !!auth?.user?.is_president_conducteurs;
