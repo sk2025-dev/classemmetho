@@ -557,6 +557,9 @@ export default function TransferCreateModal({
   if (form.type === "member_attach" && form.motif_type === "autre" && !form.autre_motif) {
     validationErrors.push("Veuillez préciser le motif du rattachement");
   }
+  if (!(form.reason || "").trim()) {
+    validationErrors.push("Veuillez indiquer le motif du transfert");
+  }
   if (form.type?.includes("external")) {
     if (!form.destination_city) validationErrors.push("Veuillez indiquer la ville de destination");
     if (!form.destination_church) validationErrors.push("Veuillez indiquer l'église de destination");
@@ -742,22 +745,42 @@ export default function TransferCreateModal({
         </div>
       )}
 
-      <label style={inputLabel}>
-        <span style={inputLabelText}>Motif</span>
-        <textarea
-          className="field"
-          rows={4}
-          value={form.reason}
-          onChange={(e) =>
-            setForm((cur) => ({
-              ...cur,
-              reason: e.target.value,
-            }))
-          }
-          placeholder="Expliquez la raison du transfert…"
-          style={{ resize: "vertical" }}
-        />
-      </label>
+      <div>
+        <label style={inputLabel}>
+          <span style={inputLabelText}>
+            Motif du transfert <span style={{ color: "#dc2626" }}>*</span>
+          </span>
+          <textarea
+            className="field"
+            rows={4}
+            maxLength={500}
+            value={form.reason}
+            onChange={(e) =>
+              setForm((cur) => ({
+                ...cur,
+                reason: e.target.value,
+              }))
+            }
+            placeholder="Expliquez la raison du transfert — ce texte sera visible par le conducteur et le pasteur…"
+            style={{ resize: "vertical", minHeight: 96 , padding: 10}}
+          />
+        </label>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            fontSize: 11,
+            marginTop: 4,
+          }}
+        >
+          <span style={{ color: (form.reason || "").trim() ? "#16a34a" : "#dc2626" }}>
+            {(form.reason || "").trim()
+              ? "Motif renseigné"
+              : "Le motif est obligatoire pour justifier la demande"}
+          </span>
+          <span style={{ color: "#94a3b8" }}>{(form.reason || "").length}/500</span>
+        </div>
+      </div>
     </div>
   );
 

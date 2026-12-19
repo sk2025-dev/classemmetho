@@ -1,6 +1,20 @@
 import { useState } from "react";
 import { CheckCircle, XCircle, User, Users, MapPin } from "lucide-react";
 
+// Formatage central : jj/mm/aaaa HH:mm (aucune date ISO affichée à l'utilisateur)
+const formatDateTimeFr = (value) => {
+    if (!value) return null;
+    const d = new Date(String(value).replace(" ", "T"));
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleString("fr-FR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+};
+
 export default function ExternalPendingCard({ transfer, onApprove, onRefuse }) {
     const [showRefuse, setShowRefuse] = useState(false);
     const [reason, setReason] = useState("");
@@ -51,7 +65,7 @@ export default function ExternalPendingCard({ transfer, onApprove, onRefuse }) {
                                 : transfer.created_by}
                         </strong></span>
                     )}
-                    {transfer.created_at && <span>le <strong style={{ color: "#1e1b4b" }}>{transfer.created_at}</strong></span>}
+                    {transfer.created_at && <span>le <strong style={{ color: "#1e1b4b" }}>{formatDateTimeFr(transfer.created_at) ?? transfer.created_at}</strong></span>}
                 </div>
                 {transfer.reason && (
                     <div style={{ fontSize: 13, color: "#334155", background: "#f8fafc", borderRadius: 10, padding: "8px 12px", borderLeft: "3px solid #c4b5fd" }}>

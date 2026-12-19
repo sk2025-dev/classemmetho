@@ -226,24 +226,81 @@ const StatusBadge = ({ status }) => {
 };
 
 // ─────────────────────────────────────────
-// STEP PROGRESS BAR — 3 étapes
+// STEP PROGRESS BAR — adaptée au circuit réel du transfert
+// (externe : Soumis → Pasteur ; même classe / émancipation : Soumis →
+// Conducteur source ; inter-classes : + Conducteur destinataire)
 // ─────────────────────────────────────────
-const StepProgressBar = ({ status }) => {
+const formatDateTimeFrStep = (value) => {
+    if (!value) return null;
+    const d = new Date(String(value).replace(" ", "T"));
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleString("fr-FR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+};
+
+const StepProgressBar = ({ status, transfer }) => {
     const isRefused = status === "REFUSEE";
-    const steps = [
-        { label: "Soumis", doneFrom: 0 },
-        { label: "Validation Source", doneFrom: 2 },
-        { label: "Validation Accueil", doneFrom: 4 },
-    ];
+    const isExternal =
+        transfer?.transfer_mode === "external" || !!transfer?.is_external;
+    const classeSource = transfer?.classe_source;
+    const classeCible = transfer?.classe_cible;
+    const isSameClass =
+        !!classeSource && !!classeCible && classeSource.id === classeCible.id;
+    const isEmancipation = transfer?.type === "member_emancipation";
+
+    const steps = isExternal
+        ? [
+              { key: "soumis", label: "Soumis", doneFrom: 0 },
+              { key: "pasteur", label: "Pasteur", doneFrom: 1 },
+              { key: "terminee", label: "Terminée", doneFrom: 4 },
+          ]
+        : isSameClass || isEmancipation
+          ? [
+              { key: "soumis", label: "Soumis", doneFrom: 0 },
+              { key: "source", label: "Conducteur source", doneFrom: 1 },
+              { key: "terminee", label: "Terminée", doneFrom: 3 },
+          ]
+          : [
+              { key: "soumis", label: "Soumis", doneFrom: 0 },
+              { key: "source", label: "Conducteur source", doneFrom: 1 },
+              { key: "accueil", label: "Conducteur destinataire", doneFrom: 3 },
+              { key: "terminee", label: "Terminée", doneFrom: 5 },
+          ];
     const order = [
         "SOUMISE",
         "EN_ATTENTE_SOURCE",
         "VALIDEE_SOURCE",
         "EN_ATTENTE_ACCUEIL",
         "VALIDEE_ACCUEIL",
+        "EN_ATTENTE_PASTEUR",
         "TERMINEE",
     ];
     const currentIdx = order.indexOf(status);
+
+    const detailFor = (key) => {
+        if (!transfer) return null;
+        if (key === "soumis")
+            return {
+                nom: transfer.created_by?.nom ?? null,
+                date: formatDateTimeFrStep(transfer.created_at),
+            };
+        if (key === "source")
+            return {
+                nom: transfer.validated_source?.nom ?? null,
+                date: formatDateTimeFrStep(transfer.validated_source?.date),
+            };
+        if (key === "accueil")
+            return {
+                nom: transfer.validated_accueil?.nom ?? null,
+                date: formatDateTimeFrStep(transfer.validated_accueil?.date),
+            };
+        return null;
+    };
 
     return (
         <div
@@ -252,6 +309,8 @@ const StepProgressBar = ({ status }) => {
                 alignItems: "flex-start",
                 gap: 0,
                 padding: "2px 0 0",
+                minWidth: 0,
+                overflowWrap: "anywhere",
             }}
         >
             {steps.map((step, i) => {
@@ -276,16 +335,18 @@ const StepProgressBar = ({ status }) => {
                     : done && !isLast
                       ? "#22c55e"
                       : "#e5e7eb";
+                const detail = detailFor(step.key);
 
                 return (
-                    <Fragment key={step.label}>
+                    <Fragment key={step.key}>
                         <div
                             style={{
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
                                 gap: 5,
-                                flexShrink: 0,
+                                flex: "1 1 0",
+                                minWidth: 0,
                             }}
                         >
                             <div
@@ -358,11 +419,35 @@ const StepProgressBar = ({ status }) => {
                                     color: labelColor,
                                     textTransform: "uppercase",
                                     letterSpacing: "0.04em",
-                                    whiteSpace: "nowrap",
+                                    textAlign: "center",
+                                    overflowWrap: "anywhere",
                                 }}
                             >
                                 {step.label}
                             </span>
+                            {detail?.nom && (
+                                <span
+                                    style={{
+                                        fontSize: 9,
+                                        color: "#475569",
+                                        textAlign: "center",
+                                        overflowWrap: "anywhere",
+                                    }}
+                                >
+                                    {detail.nom}
+                                </span>
+                            )}
+                            {detail?.date && (
+                                <span
+                                    style={{
+                                        fontSize: 9,
+                                        color: "#94a3b8",
+                                        textAlign: "center",
+                                    }}
+                                >
+                                    {detail.date}
+                                </span>
+                            )}
                         </div>
                         {!isLast && (
                             <div
@@ -371,11 +456,12 @@ const StepProgressBar = ({ status }) => {
                                     height: 1.5,
                                     background: lineColor,
                                     marginTop: 8,
-                                    marginBottom: 18,
+                                    marginBottom: 2,
                                     marginLeft: 4,
                                     marginRight: 4,
                                     borderRadius: 2,
                                     transition: "background 0.4s ease",
+                                    alignSelf: "flex-start",
                                 }}
                             />
                         )}
@@ -808,7 +894,7 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                     >
                         Progression
                     </p>
-                    <StepProgressBar status={t.status} />
+                    <StepProgressBar status={t.status} transfer={t} />
                 </div>
 
                 {/* Footer */}
@@ -843,7 +929,7 @@ const TransferCard = ({ t, onClick, delay = 0 }) => {
                                     fontFamily: "DM Mono, monospace",
                                 }}
                             >
-                                {t.created_at}
+                                {formatDateTimeFrStep(t.created_at) ?? t.created_at}
                             </span>
                         </div>
                     ) : (
@@ -986,10 +1072,10 @@ function ExternalPendingCard({ transfer }) {
                                 : safeText(transfer.created_by)}
                         </strong></span>
                     )}
-                    {transfer.created_at && <span>le <strong style={{ color: "#1e1b4b" }}>{transfer.created_at}</strong></span>}
+                    {transfer.created_at && <span>le <strong style={{ color: "#1e1b4b" }}>{formatDateTimeFrStep(transfer.created_at) ?? transfer.created_at}</strong></span>}
                 </div>
                 {transfer.reason && (
-                    <div style={{ fontSize: 13, color: "#334155", background: "#f8fafc", borderRadius: 10, padding: "8px 12px", borderLeft: "3px solid #c4b5fd" }}>
+                    <div style={{ fontSize: 13, color: "#334155", background: "#f8fafc", borderRadius: 10, padding: "8px 12px", border: "1px solid #e2e8f0" }}>
                         {transfer.reason}
                     </div>
                 )}

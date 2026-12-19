@@ -123,6 +123,23 @@ function Badge({ children, bg, color, icon: Icon }) {
   );
 }
 
+/**
+ * Formate une date « Y-m-d H:i » (ou ISO) en « jj/mm/aaaa HH:mm » français.
+ * Aucune date brute ne doit être affichée telle quelle dans l'interface.
+ */
+function formatDateTimeFr(value) {
+  if (!value) return "Non spécifié";
+  const date = new Date(String(value).replace(" ", "T"));
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function formatRoleLabel(role) {
   if (!role) return "Non spécifié";
   const labels = {
@@ -205,6 +222,55 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
     ? `Famille ${member.nom}`
     : null;
 
+  // ── Progression adaptée au réel workflow ──────────────────────────────
+  // Le circuit dépend du type et de la classe de destination :
+  //  - externe (sortie de la paroisse) : Soumis → Pasteur → Terminée ;
+  //  - même classe (ex. émancipation interne) : Soumis → Conducteur source
+  //    → Terminée (pas d'étape « accueil ») ;
+  //  - inter-classes : Soumis → Conducteur source → Conducteur destinataire.
+  // Chaque étape affiche l'intervenant réel (nom) et la date/heure
+  // (jj/mm/aaaa HH:mm) quand elles existent.
+  const isSameClass = !!sourceClass && !!targetClass &&
+    sourceClass.id === targetClass.id;
+  const progressionSteps = isExternal
+    ? [
+        { key: "soumis", label: "Soumis", doneFrom: 0 },
+        { key: "pasteur", label: "Pasteur", doneFrom: 1 },
+        { key: "terminee", label: "Terminée", doneFrom: 4 },
+      ]
+    : isSameClass || isEmancipation
+      ? [
+          { key: "soumis", label: "Soumis", doneFrom: 0 },
+          { key: "source", label: "Conducteur source", doneFrom: 1 },
+          { key: "terminee", label: "Terminée", doneFrom: 3 },
+        ]
+      : [
+          { key: "soumis", label: "Soumis", doneFrom: 0 },
+          { key: "source", label: "Conducteur source", doneFrom: 1 },
+          { key: "accueil", label: "Conducteur destinataire", doneFrom: 3 },
+          { key: "terminee", label: "Terminée", doneFrom: 5 },
+        ];
+  const progressOrder = [
+    "SOUMISE",
+    "EN_ATTENTE_SOURCE",
+    "VALIDEE_SOURCE",
+    "EN_ATTENTE_ACCUEIL",
+    "VALIDEE_ACCUEIL",
+    "EN_ATTENTE_PASTEUR",
+    "TERMINEE",
+  ];
+  const currentProgressIdx = progressOrder.indexOf(transfer.status);
+  const isRefused = transfer.status === "REFUSEE";
+  const stepDetail = {
+    soumis: createdBy ? safeText(createdBy.nom) : null,
+    soumissionDate: formatDateTimeFr(transfer.created_at),
+    source: validatedSource?.nom ? safeText(validatedSource.nom) : null,
+    sourceDate: validatedSource?.date ? formatDateTimeFr(validatedSource.date) : null,
+    accueil: validatedAccueil?.nom ? safeText(validatedAccueil.nom) : null,
+    accueilDate: validatedAccueil?.date ? formatDateTimeFr(validatedAccueil.date) : null,
+    pasteur: null,
+  };
+
   return (
     <div style={modalStyles.overlay} onClick={onClose}>
       <div style={modalStyles.modal} onClick={e => e.stopPropagation()}>
@@ -242,6 +308,73 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
 
         {/* Corps */}
         <div style={modalStyles.body}>
+          {/* 0. Progression du circuit — adaptée au workflow réel */}
+          <div style={{
+            background: isRefused ? "#fff1f2" : "#f8fafc",
+            border: `1px solid ${isRefused ? "#fecdd3" : "#e2e8f0"}`,
+            borderRadius: 14,
+            padding: 16,
+            minWidth: 0,
+            overflowWrap: "anywhere",
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: isRefused ? "#9f1239" : "#475569", textTransform: "uppercase", marginBottom: 12 }}>
+              {isRefused ? "Demande refusée" : "Progression de la demande"}
+            </div>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 0, flexWrap: "wrap", rowGap: 14 }}>
+              {progressionSteps.map((step, i) => {
+                const done = !isRefused && currentProgressIdx >= step.doneFrom;
+                const current = !isRefused &&
+                  currentProgressIdx >= step.doneFrom &&
+                  (i === progressionSteps.length - 1 || currentProgressIdx < progressionSteps[i + 1].doneFrom);
+                const intervenant = stepDetail[step.key];
+                const dateEtape = step.key === "soumis"
+                  ? stepDetail.soumissionDate
+                  : step.key === "source"
+                    ? stepDetail.sourceDate
+                    : step.key === "accueil"
+                      ? stepDetail.accueilDate
+                      : null;
+                return (
+                  <div key={step.key} style={{ display: "flex", alignItems: "flex-start", flex: "1 1 0", minWidth: 120 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0, flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", width: "100%" }}>
+                        <div style={{
+                          width: 26, height: 26, borderRadius: "50%", flexShrink: 0,
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 12, fontWeight: 800,
+                          background: isRefused && i === 0 ? "#fecdd3" : done ? "#16a34a" : current ? "#f59e0b" : "#e2e8f0",
+                          color: done || current ? "#fff" : "#64748b",
+                        }}>
+                          {done && !current ? <CheckCircle size={14} /> : current ? "…" : i + 1}
+                        </div>
+                        {i < progressionSteps.length - 1 && (
+                          <div style={{ flex: 1, height: 2, background: done && currentProgressIdx >= progressionSteps[i + 1].doneFrom ? "#16a34a" : "#e2e8f0" }} />
+                        )}
+                      </div>
+                      <div style={{ marginTop: 6, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: isRefused ? "#9f1239" : done ? "#166534" : current ? "#92400e" : "#64748b" }}>
+                          {step.label}
+                        </div>
+                        {intervenant && (
+                          <div style={{ fontSize: 11, color: "#334155", overflowWrap: "anywhere" }}>{intervenant}</div>
+                        )}
+                        {dateEtape && (
+                          <div style={{ fontSize: 11, color: "#64748b" }}>{dateEtape}</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {isRefused && (
+              <div style={{ marginTop: 10, fontSize: 12, color: "#9f1239", overflowWrap: "anywhere" }}>
+                La demande a été refusée par {validatedSource?.nom ? safeText(validatedSource.nom) : "un responsable"}
+                {validatedSource?.date ? ` le ${formatDateTimeFr(validatedSource.date)}` : ""}.
+              </div>
+            )}
+          </div>
+
           {/* 1. Bénéficiaire & Situation actuelle */}
           {member && (
             <Section title="Bénéficiaire & Situation actuelle" icon={User} iconColor={isEmancipation ? "#22c55e" : isAttach ? "#a855f7" : "#f97316"}>
@@ -416,10 +549,10 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
                 {(validatedSource || validatedAccueil) && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 12, color: "#9f1239" }}>
                     {validatedSource && (
-                      <span>Refusé par le conducteur source : <strong>{safeText(validatedSource.nom)}</strong> ({formatRoleLabel(validatedSource.role)}) le {validatedSource.date}</span>
+                      <span>Refusé par le conducteur source : <strong>{safeText(validatedSource.nom)}</strong> ({formatRoleLabel(validatedSource.role)}) le {formatDateTimeFr(validatedSource.date)}</span>
                     )}
                     {validatedAccueil && !validatedSource && (
-                      <span>Refusé par le conducteur d'accueil : <strong>{safeText(validatedAccueil.nom)}</strong> ({formatRoleLabel(validatedAccueil.role)}) le {validatedAccueil.date}</span>
+                      <span>Refusé par le conducteur destinataire : <strong>{safeText(validatedAccueil.nom)}</strong> ({formatRoleLabel(validatedAccueil.role)}) le {formatDateTimeFr(validatedAccueil.date)}</span>
                     )}
                   </div>
                 )}
@@ -430,7 +563,7 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
           {(validatedSource || validatedAccueil) && (
             <Section title="Historique des validations" icon={Shield} iconColor="#64748b">
               {validatedSource && (
-                <InfoCard icon={CheckCircle} label="Validation source" value={validatedSource.date}>
+                <InfoCard icon={CheckCircle} label="Conducteur source" value={formatDateTimeFr(validatedSource.date)}>
                   <div style={{ marginTop: 4 }}>
                     <Badge bg="#dbeafe" color="#1e40af">{safeText(validatedSource.nom)}</Badge>
                     <Badge bg="#f1f5f9" color="#475569">{formatRoleLabel(validatedSource.role)}</Badge>
@@ -438,7 +571,7 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
                 </InfoCard>
               )}
               {validatedAccueil && (
-                <InfoCard icon={CheckCircle} label="Validation accueil" value={validatedAccueil.date}>
+                <InfoCard icon={CheckCircle} label="Conducteur destinataire" value={formatDateTimeFr(validatedAccueil.date)}>
                   <div style={{ marginTop: 4 }}>
                     <Badge bg="#dcfce7" color="#166534">{safeText(validatedAccueil.nom)}</Badge>
                     <Badge bg="#f1f5f9" color="#475569">{formatRoleLabel(validatedAccueil.role)}</Badge>
@@ -446,7 +579,7 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
                 </InfoCard>
               )}
               {createdBy && !validatedSource && (
-                <InfoCard icon={User} label="Demandeur" value={createdBy.date}>
+                <InfoCard icon={User} label="Demandeur" value={formatDateTimeFr(transfer.created_at)}>
                   <div style={{ marginTop: 4 }}>
                     <Badge bg="#f1f5f9" color="#475569">{safeText(createdBy.nom)}</Badge>
                     <Badge bg="#f1f5f9" color="#475569">{formatRoleLabel(createdBy.role)}</Badge>
@@ -461,7 +594,7 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
             <Section title="Demandeur" icon={User} iconColor="#64748b">
               <InfoCard icon={User} label="Nom" value={safeText(createdBy.nom)} />
               <InfoCard icon={Shield} label="Rôle" value={formatRoleLabel(createdBy.role)} />
-              <InfoCard icon={Clock} label="Date de soumission" value={safeText(transfer.created_at)} />
+              <InfoCard icon={Clock} label="Date de soumission" value={formatDateTimeFr(transfer.created_at)} />
             </Section>
           )}
 
@@ -493,7 +626,7 @@ export default function TransferDetailModal({ transfer, onApprove, onRefuse, onC
                 <strong style={{ color: "#1d4ed8" }}>En attente du conducteur d'accueil.</strong>{" "}
                 <span>Validé par </span>
                 <strong>{safeText(validatedSource.nom)}</strong>
-                <span>{` le ${validatedSource.date}. La demande attend la classe `}</span>
+                <span>{` le ${formatDateTimeFr(validatedSource.date)}. La demande attend la classe `}</span>
                 <strong>{safeText(targetClass?.nom, "d'accueil")}</strong>
                 <span>{"."}</span>
               </div>

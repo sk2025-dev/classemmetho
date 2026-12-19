@@ -28,6 +28,22 @@ function safeText(val, fallback = "—") {
 }
 
 /**
+ * Formatage central des dates : jj/mm/aaaa HH:mm (aucune date ISO affichée).
+ */
+function formatDateTimeFr(value) {
+  if (!value) return null;
+  const d = new Date(String(value).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
  * Calcule la destination d'un transfert (membre, famille, sortie externe).
  * Helper de module : pur et partagé entre la carte et les onglets d'historique
  * (il était auparavant exposé via window pendant le rendu, ce que
@@ -674,8 +690,8 @@ export default function TransfersWorkflow() {
                             <div className="glass" style={{ borderRadius: 22, padding: "56px 22px", textAlign: "center", color: "#fff" }}>Aucune demande en attente.</div>
                         ) : (
                             <div style={{ display: "grid", gap: 30 }}>
-                                {grouped.source.length > 0 && <Section title="Validation source" desc="Demandes qui attendent votre accord dans votre classe." count={grouped.source.length} color="#f97316"><PaginatedTransferList transfers={grouped.source} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
-                                {grouped.accueil.length > 0 && <Section title="Validation accueil" desc="Demandes recues d'une autre classe." count={grouped.accueil.length} color="#06b6d4"><PaginatedTransferList transfers={grouped.accueil} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
+                                {grouped.source.length > 0 && <Section title="Conducteur source" desc="Demandes qui attendent votre accord dans votre classe." count={grouped.source.length} color="#f97316"><PaginatedTransferList transfers={grouped.source} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
+                                {grouped.accueil.length > 0 && <Section title="Conducteur destinataire" desc="Demandes reçues d'une autre classe." count={grouped.accueil.length} color="#06b6d4"><PaginatedTransferList transfers={grouped.accueil} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
                                 {grouped.outgoing.length > 0 && <Section title="Demandes envoyees" desc="Demandes deja validees cote source et en attente ailleurs." count={grouped.outgoing.length} color="#2563eb"><PaginatedTransferList transfers={grouped.outgoing} onApprove={approve} onRefuse={refuse} onViewDetail={setSelectedTransfer} /></Section>}
                             </div>
                         )
@@ -718,7 +734,7 @@ export default function TransfersWorkflow() {
                                                             </div>
                                                             {t.reason && <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 3 }}>{t.reason}</div>}
                                                         </td>
-                                                        <td style={cell}>{t.created_at || "Non spécifié"}</td>
+                                                        <td style={cell}>{formatDateTimeFr(t.created_at) ?? t.created_at ?? "Non spécifié"}</td>
                                                         <td style={{ ...cell, textAlign: "right" }}><StatusPill status={t.status} /></td>
                                                         <td style={cell}>
                                                             <button
@@ -778,7 +794,7 @@ export default function TransfersWorkflow() {
                                                                     <strong style={{ color: "#0f172a" }}>{computeTransferTarget(t)}</strong>
                                                                 </div>
                                                             </td>
-                                                            <td style={cell}>{t.created_at || "Non spécifié"}</td>
+                                                            <td style={cell}>{formatDateTimeFr(t.created_at) ?? t.created_at ?? "Non spécifié"}</td>
                                                             <td style={{ ...cell, textAlign: "right" }}><StatusPill status={t.status} /></td>
                                                             <td style={cell}>
                                                                 <button
