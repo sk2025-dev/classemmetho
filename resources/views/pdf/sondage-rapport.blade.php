@@ -48,6 +48,8 @@
         .meta div {
             margin-bottom: 4px;
         }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 <body>

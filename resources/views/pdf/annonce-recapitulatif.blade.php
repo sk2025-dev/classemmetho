@@ -260,6 +260,8 @@ $statusLabels = [
             font-size: 11px;
             color: #9ca3af;
         }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 

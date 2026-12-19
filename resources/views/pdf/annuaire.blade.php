@@ -30,6 +30,8 @@
         td { padding: 3px 5px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
         tr:nth-child(even) td { background: #f8fafc; }
         .pied { margin-top: 10px; font-size: 8px; color: #9ca3af; }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 <body>

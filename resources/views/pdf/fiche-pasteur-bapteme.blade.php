@@ -233,6 +233,8 @@ $methoSrc = $methoDataUri ?? null;
             border-top: 1px solid #e5e7eb;
             padding-top: 4px;
         }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 

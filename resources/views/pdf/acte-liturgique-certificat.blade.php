@@ -22,7 +22,8 @@
             height: 210mm;
             overflow: hidden;
             background: #fff;
-            font-family: Georgia, 'Times New Roman', serif;
+            /* DejaVu Serif en premier : Georgia n'existe pas dans DomPDF. */
+            font-family: "DejaVu Serif", Georgia, 'Times New Roman', serif;
             color: #1a1e2e;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
@@ -142,6 +143,8 @@
             height: 32mm;
             vertical-align: bottom;
         }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 

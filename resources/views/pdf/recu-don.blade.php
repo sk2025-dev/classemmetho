@@ -10,7 +10,8 @@
             width: 210mm;
             height: 297mm;
             background: #fff;
-            font-family: Arial, Helvetica, sans-serif;
+            /* DejaVu en premier : DomPDF ne dispose pas d'Arial. */
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             color: #1a1e2e;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
@@ -113,6 +114,8 @@
         /* ── Bande tricolore ── */
         .triband { width: 55%; border-collapse: collapse; margin: 2mm auto 0; }
         .triband td { height: 3px; font-size: 0; }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 <body>

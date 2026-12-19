@@ -252,9 +252,17 @@ $contactsTel = collect([
             margin: 0;
             color: #1a1a1a;
             background: #ffffff;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            /* DejaVu en premier : DomPDF ne dispose pas d'Arial — évite
+               les glyphes manquants (accents français). */
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 14px;
             line-height: 1.6;
+        }
+
+        /* Anti-débordement DomPDF : les mots longs sont cassés. */
+        td, th {
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         .page {
@@ -265,7 +273,7 @@ $contactsTel = collect([
             position: fixed;
             left: 0; right: 0; bottom: 4mm;
             text-align: center;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 9.5px;
             color: #7b8697;
             padding-top: 3mm;
@@ -313,7 +321,7 @@ $contactsTel = collect([
         }
 
         .header-kicker {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 15px;
             font-weight: 700;
             letter-spacing: 1.1px;
@@ -329,7 +337,7 @@ $contactsTel = collect([
         }
 
         .header-sub {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 13px;
             font-weight: 700;
             letter-spacing: 1px;
@@ -352,7 +360,7 @@ $contactsTel = collect([
         }
 
         .title-label {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 17px;
             font-weight: 800;
             letter-spacing: 1.8px;
@@ -374,7 +382,7 @@ $contactsTel = collect([
 
         .meta-label {
             width: 155px;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 9.3px;
             font-weight: 700;
             letter-spacing: .8px;
@@ -404,7 +412,7 @@ $contactsTel = collect([
         .verse-ref {
             margin-top: 5px;
             text-align: right;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 9.3px;
             font-weight: 700;
             color: #6b7280;
@@ -443,7 +451,7 @@ $contactsTel = collect([
 
         .support-ref {
             text-align: right;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 9.3px;
             font-weight: 700;
             color: #6b7280;
@@ -464,7 +472,7 @@ $contactsTel = collect([
         }
 
         .signature-role {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 9.6px;
             font-weight: 700;
             text-transform: uppercase;
@@ -494,7 +502,7 @@ $contactsTel = collect([
 
         .signature-name {
             margin-top: 12px;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 10px;
             font-weight: 800;
             text-transform: uppercase;
@@ -503,7 +511,7 @@ $contactsTel = collect([
 
         .signature-missing {
             margin-top: 18px;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 8.9px;
             font-style: italic;
             color: #8b95a5;
@@ -514,7 +522,7 @@ $contactsTel = collect([
             padding-top: 3mm;
             border-top: 1px solid #dce2eb;
             text-align: center;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 9.5px;
             color: #7b8697;
         }
@@ -562,7 +570,7 @@ $contactsTel = collect([
             object-fit: contain;
         }
         .sign-block .sign-name {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-weight: 800;
             font-size: 12px;
             text-transform: uppercase;
@@ -572,7 +580,7 @@ $contactsTel = collect([
         .poster { padding: 4mm 2mm 6mm; }
         .poster-title { text-align: center; margin-bottom: 4mm; }
         .poster-title .sub {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 15px;
             font-weight: 800;
             letter-spacing: 1.6px;
@@ -587,17 +595,17 @@ $contactsTel = collect([
             width: 110px; height: 138px; border: 3px solid #b8860b;
         }
         .poster-name {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 15px; font-weight: 800; color: #0f2557; letter-spacing: .5px;
         }
         .poster-name-sub {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 10px; text-transform: uppercase; letter-spacing: .8px;
             margin-top: 1.5mm; color: #4b5563;
         }
         .day-band {
             background: #b8860b; color: #ffffff;
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-weight: 800; font-size: 11.5px; letter-spacing: 1px;
             padding: 2.6mm 4mm; margin: 6mm 0 0; text-transform: uppercase;
         }
@@ -606,7 +614,7 @@ $contactsTel = collect([
             padding: 2.8mm 3mm; vertical-align: top; border-bottom: 1px solid #e2e6ec;
         }
         .ev-time {
-            width: 96px; font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            width: 96px; font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-weight: 800; font-size: 12px; color: #0f2557; white-space: nowrap;
         }
         .ev-desc { font-size: 11.3px; color: #1f2937; }
@@ -615,7 +623,7 @@ $contactsTel = collect([
         }
         .poster-box { margin-top: 5mm; }
         .poster-box .k {
-            font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-weight: 800; color: #b8860b; font-size: 11.5px; letter-spacing: 1px;
         }
         .poster-box .v { color: #1f2937; font-size: 11.5px; }

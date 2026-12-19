@@ -399,7 +399,9 @@ $messageContent = trim((string) ($details['contenu'] ?? $details['titre'] ?? '')
       font-style: italic;
       display: block;
     }
-  </style>
+          /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
+    </style>
 </head>
 
 <body>

@@ -394,6 +394,8 @@ $signatureBureauConducteurDataUri = $signatureBureauConducteurDataUri ?? $toSign
             min-height: 14px;
             white-space: nowrap;
         }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 

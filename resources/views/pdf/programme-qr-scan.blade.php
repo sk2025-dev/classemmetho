@@ -153,6 +153,8 @@
             color: #475569;
             font-size: 11px;
         }
+            /* Anti-debordement DomPDF : cassage des mots longs. */
+        td, th { word-wrap: break-word; overflow-wrap: break-word; }
     </style>
 </head>
 
